@@ -11,5 +11,9 @@ Things noticed outside the current ticket's scope. Each item names where it came
   (T-43). See DECISIONS P-4.
 - (T-02) Trilinear sampling costs about 90 ns per sample: the brick cache thrashes when the 8 corners straddle
   bricks. A 2×2×2 brick neighbourhood cache would help the raycaster (T-08) and meshing (T-03).
+- (T-03) Clip meshing to the tile extent (P-6) so the world's edge is an open edge exactly on the tile border; today
+  the mesh ends half a cell past the last generated voxel. Belongs to T-07 with the extent.
+- (T-03) The mesher's local copy reads voxels one by one through the sampler; a per-brick bulk copy would roughly
+  halve the cost of large regions (T-43).
 - (Spec) Could items not ticketed: ST-15 mesh stamps, FO-16 foliage on objects, WI-09 interactive grass, PO-11 data
   instances, DY-10 simulation LOD, MM-08 to MM-10 map extras.

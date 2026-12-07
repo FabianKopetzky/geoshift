@@ -175,7 +175,33 @@ about 87 ns. The two-level layout is no longer needed. The Requirements Specific
 - **Affected:** `FieldSnapshot.DefaultValue`, `FieldGenerator` (air bricks below ground are stored),
   `SyntheticTerrainSource.SolidGround`. The world host (T-07) sets the ground level from the flat start height.
 
-## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
+## T-03
+
+### T03-1 · Region ownership and padding
+A region owns the voxel edges that start inside it. It computes vertices for cells from one voxel below its lower
+faces up to its upper faces, so it reads voxels from 2 below (for gradients) to 1 above. Every edge is meshed by
+exactly one region, and both neighbours compute the shared cells from the same field data. Border vertices agree to
+within float rounding (below 1e-4 m in tests; the position is stored relative to each region's origin), not bit for
+bit. The quad diagonal is chosen from positions relative to the quad's own voxel, so neighbours always split the same way.
+
+### T03-2 · Jitter as a smooth displacement field
+TC-05 asks for a seeded per-vertex jitter. Independent random offsets folded triangles over on a plain sphere at any
+useful amplitude (skinny Surface Nets triangles). The jitter is therefore a smooth seeded Perlin displacement
+(amplitude up to 0.45 voxel, frequency 0.4 per voxel), projected back onto the surface and clamped to the cell. A
+displacement whose slope stays below 1 cannot fold triangles; tests check watertightness and outward winding at jitter 1.
+
+### T03-3 · Vertex format and materials
+`TerrainVertex` is 20 bytes: float3 position (relative to the region origin), normal as SNorm8×4 and the material bytes
+as UNorm8×4 colour (MatA, MatB, Blend, Tint). Quantised positions are left to the bake (T-16), as section 3.8 says.
+A vertex takes the materials of the solid cell corner closest to the surface; blending across more materials is T-13's
+job (O-3). `MeshUploader` uses 16-bit indices up to 65,535 vertices.
+
+### T03-4 · Measured cost
+Meshing one dense 8³ brick at 1 m with jitter 0.5 takes **0.11 ms** (Burst, single thread, average over 1,004 dense
+bricks of the synthetic terrain, about 96 triangles each). Gate: under 0.5 ms. The job compiles synchronously
+(`CompileSynchronously`) so the first remesh in the editor is not run as managed code.
+
+ (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)
 - **4 × 4 km stays the target.** Worlds usually start smaller; some may reach about 6 × 6 km.

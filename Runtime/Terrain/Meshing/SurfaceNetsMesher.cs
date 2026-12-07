@@ -1,0 +1,457 @@
+using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Terrain.Fields;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+
+namespace LowPolyWorldbuilder.Terrain.Meshing
+{
+    /// <summary>
+    /// Surface Nets mesher (TC-06): turns a brick-aligned region of a <see cref="FieldSnapshot"/> into a triangle mesh.
+    /// Stateless and pure; the work runs in the Burst job <see cref="SurfaceNetsJob"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>One vertex per cell that straddles the surface, at the average of its edge crossings (optionally jittered,
+    /// TC-05). Every voxel edge with a sign change becomes a quad between the four cells around it, split along the
+    /// shorter diagonal. Normals are the field gradient (smooth); faceting happens in the shader (T-05).</para>
+    /// <para>A region owns the edges that start at its voxels and reads one voxel beyond its upper faces and two below
+    /// its lower faces. Because vertices depend only on the field and the cell, adjacent regions produce identical
+    /// vertices on shared borders and no edge is meshed twice.</para>
+    /// </remarks>
+    public static class SurfaceNetsMesher
+    {
+        /// <summary>World origin of a region: the position of its first voxel.</summary>
+        public static float3 RegionOrigin(in FieldSnapshot snapshot, int3 brickMin) => (float3)(brickMin << snapshot.BrickShift) * snapshot.VoxelSize;
+
+        /// <summary>
+        /// Schedules meshing of the inclusive brick range <paramref name="brickMin"/>..<paramref name="brickMax"/> into
+        /// <paramref name="result"/> (cleared first; its <see cref="MeshBuildResult.Origin"/> is set here).
+        /// </summary>
+        public static JobHandle Schedule(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings,
+            ref MeshBuildResult result, JobHandle dependency = default)
+        {
+            result.Origin = RegionOrigin(snapshot, brickMin);
+            return CreateJob(snapshot, brickMin, brickMax, settings, result).Schedule(dependency);
+        }
+
+        /// <summary>Meshes a region on the calling thread (Burst compiled) into an existing result.</summary>
+        public static void Build(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings, ref MeshBuildResult result)
+        {
+            result.Origin = RegionOrigin(snapshot, brickMin);
+            CreateJob(snapshot, brickMin, brickMax, settings, result).Run();
+        }
+
+        /// <summary>Meshes a region on the calling thread into a new result, which the caller disposes.</summary>
+        public static MeshBuildResult Build(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings, Allocator allocator)
+        {
+            MeshBuildResult result = MeshBuildResult.Create(allocator);
+            Build(snapshot, brickMin, brickMax, settings, ref result);
+            return result;
+        }
+
+        private static SurfaceNetsJob CreateJob(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings, in MeshBuildResult result)
+        {
+            return new SurfaceNetsJob
+            {
+                Snapshot = snapshot,
+                VoxelMin = brickMin << snapshot.BrickShift,
+                VoxelMax = (brickMax + 1) << snapshot.BrickShift,
+                Settings = settings,
+                Vertices = result.Vertices,
+                Indices = result.Indices,
+                Bounds = result.Bounds,
+            };
+        }
+    }
+
+    /// <summary>The Surface Nets job. Usually created through <see cref="SurfaceNetsMesher"/>.</summary>
+    [BurstCompile(CompileSynchronously = true)]
+    public unsafe struct SurfaceNetsJob : IJob
+    {
+        /// <summary>The field.</summary>
+        public FieldSnapshot Snapshot;
+
+        /// <summary>First voxel of the region.</summary>
+        public int3 VoxelMin;
+
+        /// <summary>One past the last voxel of the region.</summary>
+        public int3 VoxelMax;
+
+        /// <summary>Mesher settings.</summary>
+        public MeshSettings Settings;
+
+        /// <summary>Output vertices.</summary>
+        public NativeList<TerrainVertex> Vertices;
+
+        /// <summary>Output indices.</summary>
+        public NativeList<uint> Indices;
+
+        /// <summary>Output bounds (minimum, maximum).</summary>
+        public NativeArray<float3> Bounds;
+
+        /// <inheritdoc/>
+        public void Execute()
+        {
+            Vertices.Clear();
+            Indices.Clear();
+            Bounds[0] = float3.zero;
+            Bounds[1] = float3.zero;
+            if (IsTriviallyEmpty())
+            {
+                return;
+            }
+
+            int3 size = VoxelMax - VoxelMin;
+
+            // Local copy of voxels [min - 2, max + 1]: cells need [min - 1, max], their gradients one more on each side.
+            int3 localMin = VoxelMin - 2;
+            int3 localDims = size + 4;
+            int localCount = localDims.x * localDims.y * localDims.z;
+            var distances = new NativeArray<float>(localCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            var materials = new NativeArray<uint>(localCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            var sampler = new FieldSampler(Snapshot);
+            int li = 0;
+            for (int z = 0; z < localDims.z; z++)
+            {
+                for (int y = 0; y < localDims.y; y++)
+                {
+                    for (int x = 0; x < localDims.x; x++)
+                    {
+                        Voxel v = sampler.GetVoxel(localMin + new int3(x, y, z));
+                        distances[li] = v.DistanceVoxels;
+                        materials[li] = v.MaterialBits;
+                        li++;
+                    }
+                }
+            }
+
+            var local = new LocalField { Distances = distances, Min = localMin, Dims = localDims };
+
+            // Cells [min - 1, max - 1]; -1 means no vertex.
+            int3 cellMin = VoxelMin - 1;
+            int3 cellDims = size + 1;
+            var cellVertex = new NativeArray<int>(cellDims.x * cellDims.y * cellDims.z, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            var cellOffsets = new NativeList<float3>(256, Allocator.Temp);
+            float3 boundsMin = new float3(float.MaxValue);
+            float3 boundsMax = new float3(float.MinValue);
+            float voxelSize = Snapshot.VoxelSize;
+            float* corners = stackalloc float[8];
+
+            int ci = 0;
+            for (int z = 0; z < cellDims.z; z++)
+            {
+                for (int y = 0; y < cellDims.y; y++)
+                {
+                    for (int x = 0; x < cellDims.x; x++, ci++)
+                    {
+                        int3 cell = cellMin + new int3(x, y, z);
+                        int mask = 0;
+                        for (int c = 0; c < 8; c++)
+                        {
+                            float d = local.At(cell + Corner(c));
+                            corners[c] = d;
+                            mask |= d < 0f ? 1 << c : 0;
+                        }
+
+                        if (mask == 0 || mask == 0xFF)
+                        {
+                            cellVertex[ci] = -1;
+                            continue;
+                        }
+
+                        float3 offset = MassPoint(corners);
+                        if (Settings.Jitter > 0f)
+                        {
+                            offset = Jitter(cell, offset, corners, local);
+                        }
+
+                        float3 gradient = local.CellGradient(cell, offset);
+                        uint material = materials[local.Index(cell + Corner(SurfaceCorner(corners)))];
+
+                        float3 position = ((float3)(cell - VoxelMin) + offset) * voxelSize;
+                        boundsMin = math.min(boundsMin, position);
+                        boundsMax = math.max(boundsMax, position);
+                        cellVertex[ci] = Vertices.Length;
+                        cellOffsets.Add(offset);
+                        Vertices.Add(new TerrainVertex
+                        {
+                            Position = position,
+                            Normal = TerrainVertex.PackNormal(math.normalizesafe(gradient, new float3(0f, 1f, 0f))),
+                            Materials = material,
+                        });
+                    }
+                }
+            }
+
+            // Quads for edges starting at voxels [min, max).
+            for (int z = VoxelMin.z; z < VoxelMax.z; z++)
+            {
+                for (int y = VoxelMin.y; y < VoxelMax.y; y++)
+                {
+                    for (int x = VoxelMin.x; x < VoxelMax.x; x++)
+                    {
+                        var p = new int3(x, y, z);
+                        bool solid = local.At(p) < 0f;
+                        for (int axis = 0; axis < 3; axis++)
+                        {
+                            int3 ea = Unit(axis);
+                            if (local.At(p + ea) < 0f == solid)
+                            {
+                                continue;
+                            }
+
+                            int3 eu = Unit((axis + 1) % 3);
+                            int3 ev = Unit((axis + 2) % 3);
+                            int v00 = cellVertex[CellIndex(p - eu - ev, cellMin, cellDims)];
+                            int v10 = cellVertex[CellIndex(p - ev, cellMin, cellDims)];
+                            int v11 = cellVertex[CellIndex(p, cellMin, cellDims)];
+                            int v01 = cellVertex[CellIndex(p - eu, cellMin, cellDims)];
+
+                            // (v00, v10, v11, v01) winds around +axis; the front face must point from solid to air.
+                            if (!solid)
+                            {
+                                int t = v10;
+                                v10 = v01;
+                                v01 = t;
+                            }
+
+                            EmitQuad(v00, v10, v11, v01, eu, ev, cellOffsets, solid);
+                        }
+                    }
+                }
+            }
+
+            if (Vertices.Length > 0)
+            {
+                Bounds[0] = boundsMin;
+                Bounds[1] = boundsMax;
+            }
+
+            distances.Dispose();
+            materials.Dispose();
+            cellVertex.Dispose();
+            cellOffsets.Dispose();
+        }
+
+        private bool IsTriviallyEmpty()
+        {
+            // Empty if every brick touched (voxels [min - 1, max]) has a uniform distance of the same sign.
+            int3 brickMin = (VoxelMin - 1) >> Snapshot.BrickShift;
+            int3 brickMax = VoxelMax >> Snapshot.BrickShift;
+            int sign = 0;
+            for (int z = brickMin.z; z <= brickMax.z; z++)
+            {
+                for (int y = brickMin.y; y <= brickMax.y; y++)
+                {
+                    for (int x = brickMin.x; x <= brickMax.x; x++)
+                    {
+                        var brick = new int3(x, y, z);
+                        short distance;
+                        if (Snapshot.TryGetRecord(brick, out BrickRecord record))
+                        {
+                            if (record.Distances != System.IntPtr.Zero)
+                            {
+                                return false;
+                            }
+
+                            distance = record.Uniform.Distance;
+                        }
+                        else
+                        {
+                            distance = Snapshot.DefaultValue(brick).Distance;
+                        }
+
+                        int s = distance < 0 ? -1 : 1;
+                        if (sign != 0 && s != sign)
+                        {
+                            return false;
+                        }
+
+                        sign = s;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        private void EmitQuad(int a, int b, int c, int d, int3 eu, int3 ev, NativeList<float3> offsets, bool solid)
+        {
+            float3 pa = Vertices[a].Position;
+            float3 pb = Vertices[b].Position;
+            float3 pc = Vertices[c].Position;
+            float3 pd = Vertices[d].Position;
+
+            // Choose the diagonal from positions relative to the quad's own voxel, which do not depend on the region,
+            // so neighbouring regions make the same choice even when both diagonals are (nearly) equally long.
+            int3 cb = solid ? -ev : -eu;
+            int3 cd = solid ? -eu : -ev;
+            float3 qa = offsets[a] - eu - ev;
+            float3 qb = offsets[b] + cb;
+            float3 qc = offsets[c];
+            float3 qd = offsets[d] + cd;
+            if (math.distancesq(qa, qc) <= math.distancesq(qb, qd))
+            {
+                EmitTriangle(a, b, c, pa, pb, pc);
+                EmitTriangle(a, c, d, pa, pc, pd);
+            }
+            else
+            {
+                EmitTriangle(b, c, d, pb, pc, pd);
+                EmitTriangle(b, d, a, pb, pd, pa);
+            }
+        }
+
+        private void EmitTriangle(int a, int b, int c, float3 pa, float3 pb, float3 pc)
+        {
+            float minArea = 1e-6f * Snapshot.VoxelSize * Snapshot.VoxelSize;
+            if (math.lengthsq(math.cross(pb - pa, pc - pa)) <= minArea * minArea)
+            {
+                return; // degenerate
+            }
+
+            Indices.Add((uint)a);
+            Indices.Add((uint)b);
+            Indices.Add((uint)c);
+        }
+
+        /// <summary>Average of the edge crossings of a cell, relative to its first corner.</summary>
+        private static float3 MassPoint(float* corners)
+        {
+            float3 sum = float3.zero;
+            int count = 0;
+            for (int c = 0; c < 8; c++)
+            {
+                for (int bit = 1; bit < 8; bit <<= 1)
+                {
+                    if ((c & bit) != 0)
+                    {
+                        continue;
+                    }
+
+                    float d0 = corners[c];
+                    float d1 = corners[c | bit];
+                    if (d0 < 0f == d1 < 0f)
+                    {
+                        continue;
+                    }
+
+                    float t = d0 / (d0 - d1);
+                    float3 p = Corner(c);
+                    p[math.tzcnt(bit)] += t;
+                    sum += p;
+                    count++;
+                }
+            }
+
+            return sum / count;
+        }
+
+        /// <summary>The solid corner closest to the surface (its material is the vertex material).</summary>
+        private static int SurfaceCorner(float* corners)
+        {
+            int best = -1;
+            float bestDistance = float.MinValue;
+            for (int c = 0; c < 8; c++)
+            {
+                float d = corners[c];
+                if (d < 0f && d > bestDistance)
+                {
+                    best = c;
+                    bestDistance = d;
+                }
+            }
+
+            return best;
+        }
+
+        private float3 Jitter(int3 cell, float3 offset, float* corners, in LocalField local)
+        {
+            // A smooth displacement field instead of independent random offsets: while its slope stays below 1 the
+            // displacement cannot fold triangles over, however close neighbouring vertices are.
+            float3 p = (float3)cell + offset;
+            float3 q = p * MeshSettings.JitterFrequency;
+            uint seed = Settings.Seed;
+            var displacement = new float3(
+                Noise.Perlin(q, seed),
+                Noise.Perlin(q, seed + 0x9E3779B9u),
+                Noise.Perlin(q, seed + 0x3C6EF372u));
+            float3 f = offset + displacement * (math.saturate(Settings.Jitter) * MeshSettings.MaxJitterVoxels);
+
+            // Project back onto the cell's trilinear surface so only the tangential part of the offset remains.
+            f = math.clamp(f, 0f, 1f);
+            float3 g = local.CellGradient(cell, f);
+            float d = Trilinear(corners, f);
+            float gg = math.lengthsq(g);
+            if (gg > 1e-8f)
+            {
+                f -= g * (d / gg);
+            }
+
+            return math.clamp(f, 0.01f, 0.99f);
+        }
+
+        private static float Trilinear(float* c, float3 f)
+        {
+            float x00 = math.lerp(c[0], c[1], f.x);
+            float x10 = math.lerp(c[2], c[3], f.x);
+            float x01 = math.lerp(c[4], c[5], f.x);
+            float x11 = math.lerp(c[6], c[7], f.x);
+            return math.lerp(math.lerp(x00, x10, f.y), math.lerp(x01, x11, f.y), f.z);
+        }
+
+        private static int3 Corner(int c) => new int3(c & 1, (c >> 1) & 1, (c >> 2) & 1);
+
+        private static int3 Unit(int axis) => new int3(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0);
+
+        private static int CellIndex(int3 cell, int3 cellMin, int3 cellDims)
+        {
+            int3 l = cell - cellMin;
+            return l.x + cellDims.x * (l.y + cellDims.y * l.z);
+        }
+
+        /// <summary>The job's local copy of distances with grid helpers.</summary>
+        private struct LocalField
+        {
+            public NativeArray<float> Distances;
+            public int3 Min;
+            public int3 Dims;
+
+            public int Index(int3 voxel)
+            {
+                int3 l = voxel - Min;
+                return l.x + Dims.x * (l.y + Dims.y * l.z);
+            }
+
+            public float At(int3 voxel) => Distances[Index(voxel)];
+
+            /// <summary>Central-difference gradient at a voxel.</summary>
+            public float3 VoxelGradient(int3 v)
+            {
+                return new float3(
+                    At(v + new int3(1, 0, 0)) - At(v - new int3(1, 0, 0)),
+                    At(v + new int3(0, 1, 0)) - At(v - new int3(0, 1, 0)),
+                    At(v + new int3(0, 0, 1)) - At(v - new int3(0, 0, 1))) * 0.5f;
+            }
+
+            /// <summary>Gradient inside a cell: trilinear blend of the corner gradients.</summary>
+            public float3 CellGradient(int3 cell, float3 f)
+            {
+                float3 g000 = VoxelGradient(cell);
+                float3 g100 = VoxelGradient(cell + new int3(1, 0, 0));
+                float3 g010 = VoxelGradient(cell + new int3(0, 1, 0));
+                float3 g110 = VoxelGradient(cell + new int3(1, 1, 0));
+                float3 g001 = VoxelGradient(cell + new int3(0, 0, 1));
+                float3 g101 = VoxelGradient(cell + new int3(1, 0, 1));
+                float3 g011 = VoxelGradient(cell + new int3(0, 1, 1));
+                float3 g111 = VoxelGradient(cell + new int3(1, 1, 1));
+                float3 x00 = math.lerp(g000, g100, f.x);
+                float3 x10 = math.lerp(g010, g110, f.x);
+                float3 x01 = math.lerp(g001, g101, f.x);
+                float3 x11 = math.lerp(g011, g111, f.x);
+                return math.lerp(math.lerp(x00, x10, f.y), math.lerp(x01, x11, f.y), f.z);
+            }
+        }
+    }
+}

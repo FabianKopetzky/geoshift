@@ -4,6 +4,17 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-03 · Surface Nets mesher
+- `Terrain.Meshing`: `SurfaceNetsMesher` and the Burst job `SurfaceNetsJob` (one vertex per surface cell at the mass
+  point of edge crossings, quads split along the shorter diagonal, gradient normals, degenerate triangle removal,
+  seamless region borders), `MeshSettings` (seeded smooth jitter 0 to 1, LOD placeholder), `MeshBuildResult`,
+  `TerrainVertex` (20 bytes), `MeshUploader` (`SetVertexBufferData`/`SetIndexBufferData`, 16-bit indices when possible).
+- `Terrain.Fields.TorusFieldSource` for tests and demos.
+- Tests: watertight sphere and torus (with and without jitter, Euler characteristic), outward winding, normals,
+  no zero-area triangles, brick-by-brick meshing equals whole-region meshing, empty and solid regions, flat ground on
+  the implicit ground (no underside or walls), jitter determinism, Unity mesh upload, timing (0.11 ms per dense brick).
+- Demo scene `Samples/Tickets/T-03/T-03_SurfaceNets.unity`: noise terrain with caves, sphere and torus, jitter slider.
+
 ### T-02 revision · 1 m target resolution
 - Brick size 8³ (was 16³), chosen by the benchmark at 1 m voxels: `Docs/Benchmarks/T-02_BrickSize_1m.md`.
 - Bricks store distance and material as separate channels: distances 2 bytes per voxel, materials uniform, as a
