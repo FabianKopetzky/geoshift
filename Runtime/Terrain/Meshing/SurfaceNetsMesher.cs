@@ -2,6 +2,7 @@ using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Terrain.Fields;
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 
@@ -29,28 +30,31 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
         /// <paramref name="result"/> (cleared first; its <see cref="MeshBuildResult.Origin"/> is set here).
         /// </summary>
         public static JobHandle Schedule(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings,
-            ref MeshBuildResult result, JobHandle dependency = default)
+            ref MeshBuildResult result, JobHandle dependency = default, TileExtent extent = default)
         {
             result.Origin = RegionOrigin(snapshot, brickMin);
-            return CreateJob(snapshot, brickMin, brickMax, settings, result).Schedule(dependency);
+            return CreateJob(snapshot, brickMin, brickMax, settings, result, extent).Schedule(dependency);
         }
 
         /// <summary>Meshes a region on the calling thread (Burst compiled) into an existing result.</summary>
-        public static void Build(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings, ref MeshBuildResult result)
+        public static void Build(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings, ref MeshBuildResult result,
+            TileExtent extent = default)
         {
             result.Origin = RegionOrigin(snapshot, brickMin);
-            CreateJob(snapshot, brickMin, brickMax, settings, result).Run();
+            CreateJob(snapshot, brickMin, brickMax, settings, result, extent).Run();
         }
 
         /// <summary>Meshes a region on the calling thread into a new result, which the caller disposes.</summary>
-        public static MeshBuildResult Build(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings, Allocator allocator)
+        public static MeshBuildResult Build(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings, Allocator allocator,
+            TileExtent extent = default)
         {
             MeshBuildResult result = MeshBuildResult.Create(allocator);
-            Build(snapshot, brickMin, brickMax, settings, ref result);
+            Build(snapshot, brickMin, brickMax, settings, ref result, extent);
             return result;
         }
 
-        private static SurfaceNetsJob CreateJob(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings, in MeshBuildResult result)
+        private static SurfaceNetsJob CreateJob(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings, in MeshBuildResult result,
+            in TileExtent extent)
         {
             return new SurfaceNetsJob
             {
@@ -61,6 +65,9 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                 Vertices = result.Vertices,
                 Indices = result.Indices,
                 Bounds = result.Bounds,
+                ExtentTiles = extent.Tiles,
+                ExtentTileBricks = extent.TileBricks,
+                ClipToExtent = extent.IsCreated,
             };
         }
     }
@@ -89,6 +96,16 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
 
         /// <summary>Output bounds (minimum, maximum).</summary>
         public NativeArray<float3> Bounds;
+
+        /// <summary>Tiles of the extent (read only when <see cref="ClipToExtent"/> is set).</summary>
+        [ReadOnly, NativeDisableContainerSafetyRestriction]
+        public NativeParallelHashSet<int2> ExtentTiles;
+
+        /// <summary>Tile edge length in bricks.</summary>
+        public int ExtentTileBricks;
+
+        /// <summary>Emit only quads whose edge starts in a voxel column inside the extent (DECISIONS.md P-6, T07-2).</summary>
+        public bool ClipToExtent;
 
         /// <inheritdoc/>
         public void Execute()
@@ -124,6 +141,14 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                         li++;
                     }
                 }
+            }
+
+            // Extent clipping: mark the columns inside the extent, and let columns just outside continue the nearest
+            // inside column, so border cells see an open edge instead of whatever lies beyond the extent.
+            var columnInside = new NativeArray<byte>(ClipToExtent ? localDims.x * localDims.z : 0, Allocator.Temp);
+            if (ClipToExtent)
+            {
+                ExtendExtentColumns(localMin, localDims, distances, materials, columnInside);
             }
 
             var local = new LocalField { Distances = distances, Min = localMin, Dims = localDims };
@@ -191,6 +216,11 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                 {
                     for (int x = VoxelMin.x; x < VoxelMax.x; x++)
                     {
+                        if (ClipToExtent && columnInside[(z - localMin.z) * localDims.x + (x - localMin.x)] == 0)
+                        {
+                            continue;
+                        }
+
                         var p = new int3(x, y, z);
                         bool solid = local.At(p) < 0f;
                         for (int axis = 0; axis < 3; axis++)
@@ -232,6 +262,7 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             materials.Dispose();
             cellVertex.Dispose();
             cellOffsets.Dispose();
+            columnInside.Dispose();
         }
 
         private bool IsTriviallyEmpty()
@@ -274,6 +305,66 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             }
 
             return true;
+        }
+
+        private void ExtendExtentColumns(int3 localMin, int3 localDims, NativeArray<float> distances, NativeArray<uint> materials,
+            NativeArray<byte> columnInside)
+        {
+            for (int z = 0; z < localDims.z; z++)
+            {
+                for (int x = 0; x < localDims.x; x++)
+                {
+                    int2 tile = CoordMath.FloorDiv(new int2(localMin.x + x, localMin.z + z) >> Snapshot.BrickShift, ExtentTileBricks);
+                    columnInside[z * localDims.x + x] = (byte)(ExtentTiles.Contains(tile) ? 1 : 0);
+                }
+            }
+
+            // Cells and gradients reach at most two columns beyond an inside column.
+            for (int z = 0; z < localDims.z; z++)
+            {
+                for (int x = 0; x < localDims.x; x++)
+                {
+                    if (columnInside[z * localDims.x + x] != 0)
+                    {
+                        continue;
+                    }
+
+                    int best = -1;
+                    int bestDistance = int.MaxValue;
+                    for (int dz = -2; dz <= 2; dz++)
+                    {
+                        for (int dx = -2; dx <= 2; dx++)
+                        {
+                            int sx = x + dx;
+                            int sz = z + dz;
+                            int d = dx * dx + dz * dz;
+                            if (d == 0 || d >= bestDistance || sx < 0 || sz < 0 || sx >= localDims.x || sz >= localDims.z ||
+                                columnInside[sz * localDims.x + sx] == 0)
+                            {
+                                continue;
+                            }
+
+                            best = sz * localDims.x + sx;
+                            bestDistance = d;
+                        }
+                    }
+
+                    if (best < 0)
+                    {
+                        continue;
+                    }
+
+                    int bx = best % localDims.x;
+                    int bz = best / localDims.x;
+                    for (int y = 0; y < localDims.y; y++)
+                    {
+                        int target = (z * localDims.y + y) * localDims.x + x;
+                        int source = (bz * localDims.y + y) * localDims.x + bx;
+                        distances[target] = distances[source];
+                        materials[target] = materials[source];
+                    }
+                }
+            }
         }
 
         private void EmitQuad(int a, int b, int c, int d, int3 eu, int3 ev, NativeList<float3> offsets, bool solid)

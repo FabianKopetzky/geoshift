@@ -4,6 +4,20 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-07 · World scene, editor world view and setup wizard
+- `WorldAuthoring` (scene root `World`, references the asset only), `AuthoringContext` (field, storage, store,
+  tile extent, mesh view, `AddTile`, `Save`).
+- `Editor.Core.EditorWorldHost`: loads worlds in Edit Mode and Play Mode with hidden, non-saved renderers, saves on
+  scene save and before domain reloads.
+- `Editor.Core.WorldCreator` and the setup wizard (*Tools > Low Poly Worldbuilder > New World...*): name, folder,
+  resolution preset or custom, chunk size, tile size, tile count, Empty or Flat at a height.
+- Scene view overlay "Low Poly World": bricks, sections, triangles, chunk grid and bounds toggles, Save terrain.
+- Terrain: `TileExtent`, extent clipping with open edges in `SurfaceNetsMesher`, `HeightfieldSource`, `TileOperations`
+  (flat tiles, blended tile expansion, surface height query).
+- Tests: clipping, blended expansion (including a base height below the ground level), wizard creation, scene size
+  and contents, scene reopen reloads, adding a tile saves it, Play Mode keeps the terrain.
+- Demo scene `Samples/Tickets/T-07/T-07_WorldExtent.unity`.
+
 ### T-06 · World asset and data store
 - `WorldAsset` (*Assets > Create > Low Poly Worldbuilder > World*): GUID, voxel size, chunk size, shading defaults
   (`ShadingStyle`, hybrid angle, jitter), data folder name, ground level, and the tile extent (tile size 64/128/256 m,

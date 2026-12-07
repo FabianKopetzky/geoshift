@@ -269,6 +269,42 @@ works on chunks anyway (T-16 to T-19).
   asset later keeps the folder.
 - `Crc32` and `FormatRegistry` are instances (no static state). The migrator chain runs one step per version.
 
+## T-07
+
+### T07-1 · Editor host without static state
+- Each `WorldAuthoring` owns its `AuthoringContext` (field, storage, data store, tile extent, mesh view). The
+  `[InitializeOnLoad]` class `Editor.Core.EditorWorldHost` has no fields; it subscribes to editor events and finds
+  the world roots each editor update (`FindObjectsByType`). It drives meshing from the scene view camera in Edit Mode
+  and the main camera in Play Mode; it is the only code that knows the difference.
+- Saving: scene save writes changed tiles, and so does the overlay's "Save terrain" button. **Before a domain reload**
+  (script change, entering Play Mode) changed tiles are saved automatically, because a reload would discard them. On
+  editor quit nothing is saved automatically, which respects "Don't Save".
+- Unity unloads assets that only managed code references when a new scene opens. `WorldCreator` reloads the asset by
+  path after `NewScene` (otherwise the scene would reference a destroyed object).
+
+### T07-2 · Extent clipping in the mesher
+- `TileExtent` (a native set of tiles plus the tile size in bricks) is passed to the mesher. A quad is emitted only if
+  its edge starts in a voxel column inside the extent. The decision depends on the column alone, so neighbouring
+  sections agree.
+- Columns up to two voxels outside the extent copy the nearest inside column in the mesher's local buffer, so border
+  cells see an **open edge** (no side walls, no underside, no step towards the implicit ground outside).
+
+### T07-3 · Tile expansion (P-6)
+- `TileOperations.AddTile` / `AuthoringContext.AddTile`: the new tile starts at the asset's base height. Within the
+  blend width (default 32 m) of each side that touches an existing tile, the height fades from that tile's edge height
+  (topmost surface crossing in the neighbour's border column) to the base height with a smoothstep.
+- Terrain is written through `HeightfieldSource` (one height per voxel column, vertical distance). Bricks between the
+  surface band and the implicit ground level are written explicitly (air above the surface, solid below), so any base
+  height works with any ground level.
+- An interactive expansion UI (click a neighbour tile outline in the scene view) needs field picking and comes with
+  T-08 (BACKLOG). The API and demo exist now.
+
+### T07-4 · Wizard
+- Menu *Tools > Low Poly Worldbuilder > New World...*; the logic sits in `Editor.Core.WorldCreator` (testable).
+- Resolution presets follow P-7 (Coarse 2 m, Standard 1 m, Fine 0.75 m, Very fine 0.5 m, Custom) instead of the
+  ticket's Chunky/Low Poly/Medium/Fine. The wizard adds tile size and the initial tile count (centred on the origin).
+- World bounds overlay = outline of the tile extent; chunk grid = gizmo lines at the base height over the extent.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

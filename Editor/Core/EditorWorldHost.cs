@@ -1,0 +1,123 @@
+using LowPolyWorldbuilder.Core;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace LowPolyWorldbuilder.Editor.Core
+{
+    /// <summary>
+    /// Keeps every enabled <see cref="WorldAuthoring"/> loaded in Edit Mode and Play Mode (T-07): creates its
+    /// <see cref="AuthoringContext"/>, drives meshing from the scene view camera (Edit Mode) or the main camera
+    /// (Play Mode), saves changed tiles when the scene is saved, and releases everything before a domain reload.
+    /// This is the only place that distinguishes Edit Mode from Play Mode. It holds no state of its own: each
+    /// context lives on its <see cref="WorldAuthoring"/>.
+    /// </summary>
+    [InitializeOnLoad]
+    public static class EditorWorldHost
+    {
+        static EditorWorldHost()
+        {
+            EditorApplication.update += Tick;
+            AssemblyReloadEvents.beforeAssemblyReload += SaveAndReleaseAll;
+            EditorApplication.quitting += ReleaseAll;
+            EditorSceneManager.sceneSaved += OnSceneSaved;
+        }
+
+        /// <summary>Loads, updates or releases the contexts of all world roots. Runs every editor update.</summary>
+        public static void Tick()
+        {
+            foreach (WorldAuthoring world in Object.FindObjectsByType<WorldAuthoring>(FindObjectsInactive.Exclude))
+            {
+                Refresh(world);
+            }
+        }
+
+        /// <summary>
+        /// Makes sure a world root has a current context and advances its meshing by one step.
+        /// </summary>
+        /// <returns>The context, or null if the world cannot be loaded (no asset, or the asset is not saved yet).</returns>
+        public static AuthoringContext Refresh(WorldAuthoring world)
+        {
+            if (world == null || !world.isActiveAndEnabled)
+            {
+                return null;
+            }
+
+            if (world.Context != null && world.ContextAsset != world.Asset)
+            {
+                world.ReleaseContext();
+            }
+
+            if (world.Context == null)
+            {
+                string folder = world.Asset != null ? world.Asset.GetDataFolderPath() : null;
+                if (folder == null)
+                {
+                    return null;
+                }
+
+                world.SetContext(new AuthoringContext(world.Asset, folder, world.transform, WorldResources.Load().TerrainShader), world.Asset);
+            }
+
+            AuthoringContext context = world.Context;
+            long before = context.MeshView.TotalSectionsMeshed;
+            context.Update(ViewerPosition());
+            if (!Application.isPlaying && context.MeshView.TotalSectionsMeshed != before)
+            {
+                SceneView.RepaintAll();
+            }
+
+            return context;
+        }
+
+        /// <summary>Releases every loaded world (unsaved changes are lost; scene saves write them first).</summary>
+        public static void ReleaseAll()
+        {
+            foreach (WorldAuthoring world in Object.FindObjectsByType<WorldAuthoring>(FindObjectsInactive.Include))
+            {
+                world.ReleaseContext();
+            }
+        }
+
+        /// <summary>
+        /// Saves changed tiles, then releases every world. Runs before a domain reload (script changes, entering Play
+        /// Mode), which would otherwise discard unsaved terrain edits.
+        /// </summary>
+        public static void SaveAndReleaseAll()
+        {
+            foreach (WorldAuthoring world in Object.FindObjectsByType<WorldAuthoring>(FindObjectsInactive.Include))
+            {
+                if (world.Context != null && world.Context.HasUnsavedChanges)
+                {
+                    world.Context.Save();
+                }
+
+                world.ReleaseContext();
+            }
+        }
+
+        private static float3 ViewerPosition()
+        {
+            if (Application.isPlaying && Camera.main != null)
+            {
+                return Camera.main.transform.position;
+            }
+
+            SceneView view = SceneView.lastActiveSceneView;
+            return view != null && view.camera != null ? (float3)view.camera.transform.position : float3.zero;
+        }
+
+        private static void OnSceneSaved(Scene scene)
+        {
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (WorldAuthoring world in root.GetComponentsInChildren<WorldAuthoring>())
+                {
+                    world.Context?.Save();
+                }
+            }
+        }
+    }
+}

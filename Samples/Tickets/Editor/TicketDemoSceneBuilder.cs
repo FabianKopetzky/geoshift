@@ -25,6 +25,7 @@ namespace LowPolyWorldbuilder.Samples.Tickets
             Build("T-04", "IncrementalRemesh", typeof(T04RemeshDemo));
             Build("T-05", "TerrainShader", typeof(T05ShadingDemo));
             Build("T-06", "WorldDataStore", typeof(T06StorageDemo));
+            Build("T-07", "WorldExtent", typeof(T07ExtentDemo));
             AssetDatabase.SaveAssets();
         }
 

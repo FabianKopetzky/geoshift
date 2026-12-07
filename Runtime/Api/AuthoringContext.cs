@@ -1,0 +1,148 @@
+using System;
+using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Data;
+using LowPolyWorldbuilder.Terrain.Fields;
+using LowPolyWorldbuilder.Terrain.Materials;
+using LowPolyWorldbuilder.Terrain.Meshing;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace LowPolyWorldbuilder
+{
+    /// <summary>
+    /// Everything an authoring tool works with for one world (T-07): the field, its storage and data store, the tile
+    /// extent and the editor mesh view. Created by the editor host; tools never care whether the editor is in Edit Mode
+    /// or Play Mode. Undo joins in T-09.
+    /// </summary>
+    public sealed class AuthoringContext : IDisposable
+    {
+        private readonly NativeScope _scope;
+        private readonly PaletteBinder _palette;
+        private readonly Material _material;
+        private TileExtent _extent;
+
+        /// <summary>Loads a world from its data folder and starts meshing it under <paramref name="parent"/>.</summary>
+        /// <param name="asset">World settings and extent.</param>
+        /// <param name="dataFolder">Absolute path of the world's data folder.</param>
+        /// <param name="parent">Transform the hidden, non-saved section renderers are created under.</param>
+        /// <param name="terrainShader">Terrain shader (normally <see cref="WorldResources.TerrainShader"/>).</param>
+        public AuthoringContext(WorldAsset asset, string dataFolder, Transform parent, Shader terrainShader)
+        {
+            Asset = asset ? asset : throw new ArgumentNullException(nameof(asset));
+            _scope = new NativeScope("Authoring " + asset.name);
+            Storage = new WorldStorage(asset, new WorldDataStore(dataFolder));
+            Field = Storage.CreateField(_scope);
+            Storage.LoadAll(Field);
+            Storage.Attach(Field);
+
+            _extent = TileExtent.Create(asset.TileSizeBricks, Allocator.Persistent, math.max(16, asset.Tiles.Count * 2));
+            foreach (Vector2Int t in asset.Tiles)
+            {
+                _extent.Tiles.Add(new int2(t.x, t.y));
+            }
+
+            _palette = new PaletteBinder();
+            _material = new Material(terrainShader) { name = "LPW Terrain (" + asset.name + ")", hideFlags = HideFlags.HideAndDontSave };
+            ApplyShading();
+            MeshView = new FieldMeshView(Field, parent, new FieldMeshViewSettings
+            {
+                Material = _material,
+                Mesh = new MeshSettings { Jitter = asset.Jitter, Seed = SeedFromGuid(asset.Guid) },
+                MaxSectionsPerFrame = 64,
+                HideFlags = HideFlags.HideAndDontSave,
+                Extent = _extent,
+            });
+            MeshView.MarkAllDirty();
+        }
+
+        /// <summary>World settings.</summary>
+        public WorldAsset Asset { get; }
+
+        /// <summary>The authoring field.</summary>
+        public TerrainField Field { get; }
+
+        /// <summary>Loads and saves the field.</summary>
+        public WorldStorage Storage { get; }
+
+        /// <summary>The world's data folder.</summary>
+        public WorldDataStore Store => Storage.Store;
+
+        /// <summary>The tile extent (mirrors <see cref="WorldAsset.Tiles"/>).</summary>
+        public TileExtent Extent => _extent;
+
+        /// <summary>Editor mesh view of the field.</summary>
+        public FieldMeshView MeshView { get; }
+
+        /// <summary>True when field changes have not been saved yet.</summary>
+        public bool HasUnsavedChanges
+        {
+            get
+            {
+                Storage.CollectChanges();
+                return Store.DirtyTiles.Count > 0;
+            }
+        }
+
+        /// <summary>Remeshes changed sections nearest to <paramref name="viewer"/> first. Call once per editor or player frame.</summary>
+        public void Update(float3 viewer) => MeshView.Update(viewer);
+
+        /// <summary>Copies shading settings from the asset to the terrain material.</summary>
+        public void ApplyShading()
+        {
+            _material.SetFloat("_ShadingStyle", (float)Asset.ShadingStyle);
+            _material.SetFloat("_HybridAngle", Asset.HybridAngle);
+        }
+
+        /// <summary>
+        /// Adds a tile to the extent: it starts flat at the asset's base height and blends into neighbouring tiles
+        /// (DECISIONS.md P-6). The asset is changed too; the caller records undo and marks the asset dirty.
+        /// </summary>
+        /// <returns>False if the tile already exists.</returns>
+        public bool AddTile(int2 tile, float blendMetres = TileOperations.DefaultBlendMetres)
+        {
+            if (!TileOperations.AddTile(Field, ref _extent, tile, Asset.BaseHeight, SyntheticTerrainSource.GrassMaterial, blendMetres))
+            {
+                return false;
+            }
+
+            Asset.AddTile(tile);
+            return true;
+        }
+
+        /// <summary>Writes changed tiles to the data folder.</summary>
+        /// <returns>Number of tile files written or deleted.</returns>
+        public int Save() => Storage.SaveDirty();
+
+        private static uint SeedFromGuid(string guid)
+        {
+            uint seed = 0u;
+            foreach (char c in guid ?? "")
+            {
+                seed = Hash.Combine(seed, c);
+            }
+
+            return seed;
+        }
+
+        /// <summary>Stops meshing, destroys the renderers and frees native memory. Unsaved changes are lost.</summary>
+        public void Dispose()
+        {
+            MeshView.Dispose();
+            Storage.Dispose();
+            Field.Dispose();
+            _extent.Dispose();
+            _palette.Dispose();
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(_material);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(_material);
+            }
+
+            _scope.Dispose();
+        }
+    }
+}

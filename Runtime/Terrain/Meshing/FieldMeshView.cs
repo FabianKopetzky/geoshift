@@ -36,6 +36,12 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
 
         /// <summary>Shadow casting of the section renderers.</summary>
         public ShadowCastingMode Shadows = ShadowCastingMode.On;
+
+        /// <summary>
+        /// Tile extent to clip the surface to (DECISIONS.md P-6); default means no clipping. The view does not own it:
+        /// the owner keeps it alive and changes it only between <see cref="FieldMeshView.Update"/> calls.
+        /// </summary>
+        public TileExtent Extent;
     }
 
     /// <summary>
@@ -257,7 +263,7 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                 _slots[i].Section = section;
                 _slots[i].Ready = true;
                 int3 brickMin = section * s;
-                _handles[scheduled++] = SurfaceNetsMesher.Schedule(snapshot, brickMin, brickMin + (s - 1), _settings.Mesh, ref _slots[i].Result);
+                _handles[scheduled++] = SurfaceNetsMesher.Schedule(snapshot, brickMin, brickMin + (s - 1), _settings.Mesh, ref _slots[i].Result, default, _settings.Extent);
             }
 
             if (scheduled == 0)

@@ -1,0 +1,63 @@
+using UnityEditor;
+using UnityEditor.Overlays;
+using UnityEngine;
+
+namespace LowPolyWorldbuilder.Editor.Core
+{
+    /// <summary>
+    /// Scene view overlay (UX-02, UX-04 partial, CH-06): statistics of the loaded world, grid and bounds toggles, and
+    /// saving changed tiles.
+    /// </summary>
+    [Overlay(typeof(SceneView), OverlayId, "Low Poly World", true)]
+    public sealed class WorldSceneOverlay : IMGUIOverlay
+    {
+        /// <summary>Overlay identifier.</summary>
+        public const string OverlayId = "lpw-world-overlay";
+
+        /// <inheritdoc/>
+        public override void OnGUI()
+        {
+            WorldAuthoring world = Object.FindAnyObjectByType<WorldAuthoring>();
+            if (world == null)
+            {
+                GUILayout.Label("No World in the open scenes.");
+                if (GUILayout.Button("New World..."))
+                {
+                    Windows.WorldSetupWizard.Open();
+                }
+
+                return;
+            }
+
+            AuthoringContext context = world.Context;
+            if (context == null)
+            {
+                GUILayout.Label(world.Asset == null ? "World has no World Asset." : "Loading...");
+                return;
+            }
+
+            GUILayout.Label($"{world.Asset.name}: {world.Asset.Tiles.Count} tiles of {world.Asset.TileWorldSize:F0} m, voxel {world.Asset.VoxelSize:0.##} m");
+            GUILayout.Label($"Bricks {context.Field.BrickCount:N0} ({context.Field.DenseBrickCount:N0} dense)");
+            GUILayout.Label($"Sections {context.MeshView.ActiveSectionCount:N0}, triangles {context.MeshView.TriangleCount:N0}, pending {context.MeshView.PendingCount}");
+
+            EditorGUI.BeginChangeCheck();
+            bool grid = GUILayout.Toggle(world.ShowChunkGrid, "Chunk grid");
+            bool bounds = GUILayout.Toggle(world.ShowBounds, "World bounds");
+            if (EditorGUI.EndChangeCheck())
+            {
+                Undo.RecordObject(world, "Toggle World Overlay");
+                world.ShowChunkGrid = grid;
+                world.ShowBounds = bounds;
+                SceneView.RepaintAll();
+            }
+
+            using (new EditorGUI.DisabledScope(!context.HasUnsavedChanges))
+            {
+                if (GUILayout.Button("Save terrain"))
+                {
+                    context.Save();
+                }
+            }
+        }
+    }
+}
