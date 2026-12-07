@@ -1,0 +1,22 @@
+{
+    "name": "LowPolyWorldbuilder.Editor",
+    "rootNamespace": "LowPolyWorldbuilder.Editor",
+    "references": [
+        "LowPolyWorldbuilder.Runtime",
+        "Unity.Burst",
+        "Unity.Collections",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

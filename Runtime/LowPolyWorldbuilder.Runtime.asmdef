@@ -1,0 +1,19 @@
+{
+    "name": "LowPolyWorldbuilder.Runtime",
+    "rootNamespace": "LowPolyWorldbuilder",
+    "references": [
+        "Unity.Burst",
+        "Unity.Collections",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

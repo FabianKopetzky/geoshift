@@ -1,0 +1,28 @@
+{
+    "name": "LowPolyWorldbuilder.Tests.EditMode",
+    "rootNamespace": "LowPolyWorldbuilder.Tests",
+    "references": [
+        "LowPolyWorldbuilder.Runtime",
+        "LowPolyWorldbuilder.Editor",
+        "Unity.Burst",
+        "Unity.Collections",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "Mono.Cecil.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

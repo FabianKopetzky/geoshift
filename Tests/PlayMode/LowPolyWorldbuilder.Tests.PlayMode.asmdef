@@ -1,0 +1,23 @@
+{
+    "name": "LowPolyWorldbuilder.Tests.PlayMode",
+    "rootNamespace": "LowPolyWorldbuilder.Tests",
+    "references": [
+        "LowPolyWorldbuilder.Runtime",
+        "Unity.Burst",
+        "Unity.Collections",
+        "UnityEngine.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
