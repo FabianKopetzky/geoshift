@@ -226,7 +226,22 @@ works on chunks anyway (T-16 to T-19).
 - Measured (`RemeshDemoPerformanceTests`): the carve demo (256 × 256 m terrain, a 5 m sphere carved every frame with
   managed `SetVoxel` calls) averages 6.5 ms per frame, worst 8.3 ms.
 
-## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
+## T-05
+
+### T05-1 · Shader structure
+- Hand-written URP HLSL shader `LowPolyWorldbuilder/Terrain` with ForwardLit (`UniversalForward`), ShadowCaster,
+  DepthOnly and DepthNormals passes. Lighting goes through URP's `UniversalFragmentPBR`, so main and additional
+  lights, Forward+ (`_CLUSTER_LIGHT_LOOP` in URP 17), soft shadows, SSAO and fog behave like URP Lit.
+- One `UnityPerMaterial` constant buffer shared by all passes (SRP Batcher). The shading style is a float property
+  (`_ShadingStyle` 0 Faceted, 1 Smooth, 2 Hybrid; `_HybridAngle`), never a keyword.
+- Faceted normal: cross product of screen-space derivatives of the world position, flipped to agree with the vertex
+  normal, so it is correct on every graphics API. Hybrid uses the faceted normal where it deviates from the smooth
+  normal by more than the threshold angle (crisp edges and ridges) and the smooth normal elsewhere.
+- The shader is referenced from `WorldResources.TerrainShader`, so player builds include it without `Shader.Find`.
+- Tint is provisional until T-13: 0 neutral, 1 to 255 scale brightness from 0.6 to 1.4.
+- No GBuffer pass yet: in URP's Deferred path the terrain would not draw. Deferred is a Should item (TC-21); see BACKLOG.
+
+, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)
 - **4 × 4 km stays the target.** Worlds usually start smaller; some may reach about 6 × 6 km.

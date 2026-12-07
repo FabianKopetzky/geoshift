@@ -10,6 +10,9 @@ namespace LowPolyWorldbuilder.Core
     /// <remarks>Fields are added by later tickets (terrain shader in T-05, palette defaults in T-13, ...).</remarks>
     public sealed class WorldResources : ScriptableObject
     {
+        /// <summary>The terrain shader <c>LowPolyWorldbuilder/Terrain</c> (T-05). Referenced here so player builds include it.</summary>
+        public Shader TerrainShader;
+
         /// <summary>Loads the shared resources asset. The caller should cache the result; this method does not.</summary>
         /// <returns>The asset, or null if it is missing (an error is logged).</returns>
         public static WorldResources Load()

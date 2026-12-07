@@ -12,3 +12,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3100c0aab55a4e08bcb885c484df0a8c, type: 3}
   m_Name: WorldResources
   m_EditorClassIdentifier: 
+  TerrainShader: {fileID: 4800000, guid: 27022d8669364ef98db0675158852a37, type: 3}

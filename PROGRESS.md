@@ -9,8 +9,21 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-02 | Sparse terrain field | Approved | Revised for 1 m: 8³ bricks, split channels, implicit ground, 719 MB for 4 × 4 km |
 | T-03 | Surface Nets mesher | Approved | EditMode 82/82, PlayMode 6/6, 0 warnings, 0.11 ms per dense 8³ brick |
 | T-04 | Field mesh view and incremental remeshing | Done, awaiting review | EditMode 89/89, PlayMode 8/8, 0 warnings, carve demo 6.5 ms/frame |
-| T-05 | Terrain shader v1 (URP) | Not started | |
+| T-05 | Terrain shader v1 (URP) | Done, awaiting review | EditMode 93/93, PlayMode 9/9, 0 warnings. Manual: Frame Debugger (SRP Batcher), Forward and Forward+ renderers, shadows |
+| T-06 | World asset and data store | Not started | Must include the tile extent (DECISIONS.md P-6) |
 
 ## Next session
-1. Start T-05 (terrain shader v1: faceted, smooth and hybrid shading).
+1. Start T-06 (world asset and data store) with the tile extent from DECISIONS.md P-6.
 2. T-06/T-07 must implement the tile extent model from DECISIONS.md P-6 (tiles, flat start, expand with edge blending).
+
+## Handoff notes for the next agent
+- The product owner approved T-00 to T-03 and asked to continue ticket by ticket; mark finished tickets
+  "Done, awaiting review". Their answers on world size, tiles, resolution are in DECISIONS.md P-4 to P-7.
+- Target resolution 1 m voxels, 8³ bricks, implicit ground (`TerrainField` ctor `groundBrickY`). Demos use
+  `SyntheticTerrainSource { SolidGround = true, GroundY = -8 }`.
+- Meshing: `SurfaceNetsMesher` (pure, Burst) and `FieldMeshView` (sections of 4³ bricks, `Update(viewer)` per frame).
+- Editing docs with Python from Bash: write files with `newline='
+'` (repo uses LF); keep `## ` headings intact
+  when inserting before them. Long shell commands fail on Windows: write a script file first.
+- Batch commands: see the lowpoly-worldbuilder skill. The demo scene list is in
+  `Samples/Tickets/Editor/TicketDemoSceneBuilder.BuildAll`.

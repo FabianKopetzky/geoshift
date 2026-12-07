@@ -15,5 +15,6 @@ Things noticed outside the current ticket's scope. Each item names where it came
   the mesh ends half a cell past the last generated voxel. Belongs to T-07 with the extent.
 - (T-03) The mesher's local copy reads voxels one by one through the sampler; a per-brick bulk copy would roughly
   halve the cost of large regions (T-43).
+- (T-05) GBuffer pass so the terrain also draws in URP's Deferred renderer (TC-21 Should).
 - (Spec) Could items not ticketed: ST-15 mesh stamps, FO-16 foliage on objects, WI-09 interactive grass, PO-11 data
   instances, DY-10 simulation LOD, MM-08 to MM-10 map extras.

@@ -4,6 +4,19 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-05 · Terrain shader v1 (URP)
+- `Shaders/Terrain/LPWTerrain.shader` (`LowPolyWorldbuilder/Terrain`): ForwardLit, ShadowCaster, DepthOnly and
+  DepthNormals passes; Faceted, Smooth and Hybrid shading as a material property; palette colours from the vertex
+  colour (MatA, MatB, Blend, provisional Tint); fog, main and additional lights, Forward+, shadows; SRP Batcher
+  compatible constant buffer.
+- `Shaders/Include/LPWCommon.hlsl`: material decode, palette lookup, shading normals (shared with later shaders).
+- `Terrain.Materials.PaletteBinder`: 32 × 1 palette texture bound globally as `_LPW_PaletteTex`, with a test palette.
+- `WorldResources.TerrainShader` references the shader.
+- Tests: shader compiles without errors, the four URP passes and light modes, style switching adds no keywords,
+  palette binding.
+- Demo scene `Samples/Tickets/T-05/T-05_TerrainShader.unity`: the same field three times in Faceted, Smooth and
+  Hybrid style, buttons to switch all instantly, hybrid angle slider.
+
 ### T-04 · Field mesh view and incremental remeshing
 - `Terrain.Meshing.FieldMeshView`: renders a `TerrainField` in any scene with pooled `TerrainSectionRenderer`s;
   own dirty channel, affected-section marking across borders, nearest-first parallel remeshing with a per-frame cap,

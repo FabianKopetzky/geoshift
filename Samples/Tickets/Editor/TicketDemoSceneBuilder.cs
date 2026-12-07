@@ -23,6 +23,7 @@ namespace LowPolyWorldbuilder.Samples.Tickets
             Build("T-02", "SparseField", typeof(T02BrickVisualizer));
             Build("T-03", "SurfaceNets", typeof(T03MesherDemo));
             Build("T-04", "IncrementalRemesh", typeof(T04RemeshDemo));
+            Build("T-05", "TerrainShader", typeof(T05ShadingDemo));
             AssetDatabase.SaveAssets();
         }
 
