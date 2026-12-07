@@ -117,7 +117,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
                     switch (classes[i])
                     {
                         case BrickClass.Air:
-                            field.RemoveBrick(brick);
+                            field.SetBrickUniform(brick, FieldConstants.Air); // removes the brick unless it lies below the ground level
                             break;
                         case BrickClass.Solid:
                             field.SetBrickUniform(brick, solids[i]);
@@ -147,7 +147,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             where T : unmanaged, IFieldSource
         {
             int volume = field.BrickVolume;
-            int batch = (int)math.max(1, math.min(surface.Length, StagingBytes / field.DenseBrickBytes));
+            int batch = (int)math.max(1, math.min(surface.Length, StagingBytes / field.DecodedBrickBytes));
             var staging = new NativeArray<Voxel>(batch * volume, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             var uniform = new NativeArray<int>(batch, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             try
@@ -177,7 +177,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
                         }
                         else
                         {
-                            field.WriteDenseUnchecked(brick, data);
+                            field.WriteBrick(brick, data);
                             stats.DenseBricks++;
                         }
                     }

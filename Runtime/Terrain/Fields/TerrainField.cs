@@ -10,40 +10,53 @@ using Unity.Mathematics;
 namespace LowPolyWorldbuilder.Terrain.Fields
 {
     /// <summary>
-    /// Sparse signed distance field of the terrain (TR-01): a hash map from brick coordinate to a brick that is either
-    /// uniform (one voxel value) or dense (BrickSize³ voxels in one native block). Space without bricks is air, so
-    /// writing anywhere simply creates data and the world has no bounds (WA-03).
+    /// Sparse signed distance field of the terrain (TR-01): a hash map from brick coordinate to a brick whose distance
+    /// and material channels are each either uniform or stored per voxel. Space without bricks has a default value:
+    /// air, or solid ground below an optional ground level (DECISIONS.md T02-4). Writing anywhere simply creates data.
     /// </summary>
     /// <remarks>
-    /// <para>Main-thread facade. Jobs read through <see cref="Snapshot"/>. Single-voxel writes expand uniform bricks
-    /// on demand; <see cref="CommitEdits"/> collapses bricks that became uniform and flushes the
-    /// <see cref="Dirty"/> tracker.</para>
-    /// <para>Dense blocks are allocated through the owner's <see cref="NativeScope"/> and recycled through a small
-    /// free list.</para>
+    /// <para>Main-thread facade. Jobs read through <see cref="Snapshot"/>. Single-voxel writes expand uniform channels
+    /// on demand; <see cref="CommitEdits"/> collapses channels that became uniform, removes bricks equal to the default
+    /// and flushes the <see cref="Dirty"/> tracker.</para>
+    /// <para>Storage (DECISIONS.md T02-3): distances as 16-bit values per voxel; materials as one value, a 16-entry
+    /// palette with 4-bit indices, or raw 32-bit values. Blocks are allocated through the owner's
+    /// <see cref="NativeScope"/> and recycled through small free lists.</para>
     /// </remarks>
     public sealed unsafe class TerrainField : IDisposable
     {
-        private const string DenseTag = "Field.DenseBrick";
+        private const string DistanceTag = "Field.Distances";
+        private const string PaletteTag = "Field.MaterialPalette";
+        private const string RawTag = "Field.MaterialRaw";
         private const int MaxPooledBlocks = 256;
 
         private readonly NativeScope _scope;
         private NativeParallelHashMap<int3, int> _lookup;
         private NativeList<BrickRecord> _records;
         private NativeParallelHashSet<int3> _collapseCandidates;
-        private readonly Stack<IntPtr> _freeBlocks = new Stack<IntPtr>();
+        private readonly Stack<IntPtr> _freeDistances = new Stack<IntPtr>();
+        private readonly Stack<IntPtr> _freePalettes = new Stack<IntPtr>();
+        private readonly Stack<IntPtr> _freeRaw = new Stack<IntPtr>();
+        private readonly List<int3> _pendingRemoval = new List<int3>();
         private readonly IntPtr _containerToken;
         private int _denseCount;
+        private int _distanceBlocks;
+        private int _paletteBlocks;
+        private int _rawBlocks;
         private IntAabb _denseBounds = IntAabb.Empty;
         private bool _boundsDirty;
         private bool _disposed;
 
         /// <summary>Creates an empty field.</summary>
-        /// <param name="scope">Native memory owner used for dense bricks.</param>
-        /// <param name="voxelSize">Voxel edge length in metres.</param>
+        /// <param name="scope">Native memory owner used for brick data.</param>
+        /// <param name="voxelSize">Voxel edge length in metres (target 1 m, DECISIONS.md P-3).</param>
         /// <param name="brickShift">log2 of the brick edge length (3 to 5). Defaults to <see cref="FieldConstants.BrickShift"/>;
         /// other values exist for benchmarks and tests.</param>
         /// <param name="initialCapacity">Expected number of bricks.</param>
-        public TerrainField(NativeScope scope, float voxelSize = 2f, int brickShift = FieldConstants.BrickShift, int initialCapacity = 1024)
+        /// <param name="groundBrickY">Absent bricks with a smaller Y coordinate are solid ground;
+        /// <see cref="FieldConstants.NoGround"/> (default) makes all absent space air.</param>
+        /// <param name="groundMaterial">Material of the implicit ground.</param>
+        public TerrainField(NativeScope scope, float voxelSize = 1f, int brickShift = FieldConstants.BrickShift, int initialCapacity = 1024,
+            int groundBrickY = FieldConstants.NoGround, byte groundMaterial = FieldConstants.DefaultMaterial)
         {
             if (brickShift < 3 || brickShift > 5)
             {
@@ -58,6 +71,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             _scope = scope ?? throw new ArgumentNullException(nameof(scope));
             VoxelSize = voxelSize;
             BrickShift = brickShift;
+            GroundBrickY = groundBrickY;
+            GroundValue = FieldConstants.Solid(groundMaterial);
             _lookup = new NativeParallelHashMap<int3, int>(initialCapacity, Allocator.Persistent);
             _records = new NativeList<BrickRecord>(initialCapacity, Allocator.Persistent);
             _collapseCandidates = new NativeParallelHashSet<int3>(64, Allocator.Persistent);
@@ -77,8 +92,23 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         /// <summary>Voxels per brick.</summary>
         public int BrickVolume => 1 << (3 * BrickShift);
 
-        /// <summary>Bytes of one dense brick.</summary>
-        public int DenseBrickBytes => BrickVolume * sizeof(Voxel);
+        /// <summary>Bytes of one brick decoded into a <see cref="Voxel"/> array (staging buffers, <see cref="ReadBrick"/>).</summary>
+        public int DecodedBrickBytes => BrickVolume * sizeof(Voxel);
+
+        /// <summary>Bytes of a per-voxel distance block.</summary>
+        public int DistanceBlockBytes => BrickVolume * sizeof(short);
+
+        /// <summary>Bytes of a palette-encoded material block.</summary>
+        public int PaletteBlockBytes => FieldConstants.PaletteHeaderBytes + BrickVolume / 2;
+
+        /// <summary>Bytes of a raw material block.</summary>
+        public int RawBlockBytes => BrickVolume * sizeof(uint);
+
+        /// <summary>Absent bricks with a smaller Y coordinate are <see cref="GroundValue"/>; <see cref="FieldConstants.NoGround"/> if there is no ground.</summary>
+        public int GroundBrickY { get; }
+
+        /// <summary>Value of absent bricks below the ground level.</summary>
+        public Voxel GroundValue { get; }
 
         /// <summary>Changed-brick tracker. Edits mark bricks here; consumers create channels.</summary>
         public DirtyTracker Dirty { get; }
@@ -86,11 +116,23 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         /// <summary>Number of stored bricks (uniform and dense).</summary>
         public int BrickCount => _records.Length;
 
-        /// <summary>Number of dense bricks.</summary>
+        /// <summary>Number of bricks with at least one per-voxel channel.</summary>
         public int DenseBrickCount => _denseCount;
 
         /// <summary>Number of uniform bricks.</summary>
         public int UniformBrickCount => _records.Length - _denseCount;
+
+        /// <summary>Number of per-voxel distance blocks in use.</summary>
+        public int DistanceBlockCount => _distanceBlocks;
+
+        /// <summary>Number of palette-encoded material blocks in use.</summary>
+        public int PaletteBlockCount => _paletteBlocks;
+
+        /// <summary>Number of raw material blocks in use.</summary>
+        public int RawBlockCount => _rawBlocks;
+
+        /// <summary>Bytes of all per-voxel blocks in use (excluding pooled ones and tables).</summary>
+        public long DenseDataBytes => (long)_distanceBlocks * DistanceBlockBytes + (long)_paletteBlocks * PaletteBlockBytes + (long)_rawBlocks * RawBlockBytes;
 
         /// <summary>Read-only view for jobs. Valid until bricks are added or removed.</summary>
         public FieldSnapshot Snapshot => new FieldSnapshot
@@ -99,6 +141,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             Records = _records.AsArray(),
             BrickShift = BrickShift,
             VoxelSize = VoxelSize,
+            GroundBrickY = GroundBrickY,
+            GroundValue = GroundValue,
         };
 
         /// <summary>Inclusive brick range covering all dense (surface-carrying) bricks; invalid when there are none.</summary>
@@ -115,7 +159,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             }
         }
 
-        /// <summary>World-space bounds of all dense bricks (the authored extent, WA-03); invalid when empty.</summary>
+        /// <summary>World-space bounds of all dense bricks; invalid when empty.</summary>
         public Aabb WorldBounds
         {
             get
@@ -131,10 +175,19 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             }
         }
 
+        /// <summary>Value of every voxel of an absent brick: ground below the ground level, otherwise air.</summary>
+        public Voxel DefaultValue(int3 brick) => brick.y < GroundBrickY ? GroundValue : FieldConstants.Air;
+
         /// <summary>Storage state of a brick.</summary>
         public BrickState GetBrickState(int3 brick)
         {
             return _lookup.TryGetValue(brick, out int index) ? _records[index].State : BrickState.Absent;
+        }
+
+        /// <summary>Material encoding of a stored brick; <see cref="MaterialEncoding.Uniform"/> for absent bricks.</summary>
+        public MaterialEncoding GetMaterialEncoding(int3 brick)
+        {
+            return _lookup.TryGetValue(brick, out int index) ? _records[index].Encoding : MaterialEncoding.Uniform;
         }
 
         /// <summary>Reads one voxel.</summary>
@@ -142,7 +195,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
 
         /// <summary>
         /// Writes one voxel, creating or expanding its brick as needed, and marks the brick dirty.
-        /// For bulk edits use jobs (T-09) or <see cref="WriteBrick"/>.
+        /// For bulk edits use jobs (T-09) or <see cref="WriteBrick(int3, NativeArray{Voxel}, int)"/>.
         /// </summary>
         public void SetVoxel(int3 voxel, Voxel value)
         {
@@ -151,44 +204,57 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             int3 l = voxel & mask;
             int index = l.x + (l.y << BrickShift) + (l.z << (2 * BrickShift));
 
-            if (_lookup.TryGetValue(brick, out int recordIndex))
+            bool exists = _lookup.TryGetValue(brick, out int recordIndex);
+            BrickRecord record;
+            if (exists)
             {
-                BrickRecord record = _records[recordIndex];
-                if (record.Dense == IntPtr.Zero)
+                record = _records[recordIndex];
+                if (FieldSnapshot.ReadIndex(record, index).Equals(value))
                 {
-                    if (record.Uniform.Equals(value))
-                    {
-                        return;
-                    }
-
-                    record.Dense = AllocateDense(record.Uniform);
-                    _records[recordIndex] = record;
-                    _denseCount++;
-                    _boundsDirty = true;
+                    return;
                 }
-
-                ((Voxel*)record.Dense)[index] = value;
             }
             else
             {
-                if (value.Equals(FieldConstants.Air))
+                Voxel fill = DefaultValue(brick);
+                if (fill.Equals(value))
                 {
                     return;
                 }
 
-                IntPtr dense = AllocateDense(FieldConstants.Air);
-                ((Voxel*)dense)[index] = value;
-                AddRecord(new BrickRecord { Coord = brick, Uniform = FieldConstants.Air, Dense = dense });
+                record = new BrickRecord { Coord = brick, Uniform = fill };
+            }
+
+            if (record.Distances == IntPtr.Zero && record.Uniform.Distance != value.Distance)
+            {
+                record.Distances = AllocateDistances();
+                FieldBurst.FillShort((short*)record.Distances, BrickVolume, record.Uniform.Distance);
+            }
+
+            if (record.Distances != IntPtr.Zero)
+            {
+                ((short*)record.Distances)[index] = value.Distance;
+            }
+
+            WriteMaterial(ref record, index, value.MaterialBits);
+
+            if (exists)
+            {
+                Store(recordIndex, record);
+            }
+            else
+            {
+                AddRecord(record);
             }
 
             _collapseCandidates.Add(brick);
             Dirty.MarkDirty(brick);
         }
 
-        /// <summary>Sets every voxel of a brick to one value. Air removes the brick.</summary>
+        /// <summary>Sets every voxel of a brick to one value. The brick's default value removes the brick.</summary>
         public void SetBrickUniform(int3 brick, Voxel value)
         {
-            if (value.Equals(FieldConstants.Air))
+            if (value.Equals(DefaultValue(brick)))
             {
                 RemoveBrick(brick);
                 return;
@@ -197,14 +263,14 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             if (_lookup.TryGetValue(brick, out int index))
             {
                 BrickRecord record = _records[index];
-                if (record.Dense == IntPtr.Zero && record.Uniform.Equals(value))
+                if (record.State == BrickState.Uniform && record.Uniform.Equals(value))
                 {
                     return;
                 }
 
-                ReleaseDense(ref record);
+                ReleaseBlocks(ref record);
                 record.Uniform = value;
-                _records[index] = record;
+                Store(index, record);
             }
             else
             {
@@ -221,65 +287,77 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             var dst = (Voxel*)destination.GetUnsafePtr() + offset;
             if (!_lookup.TryGetValue(brick, out int index))
             {
-                FieldBurst.Fill(dst, BrickVolume, FieldConstants.Air);
+                FieldBurst.Fill(dst, BrickVolume, DefaultValue(brick));
                 return;
             }
 
             BrickRecord record = _records[index];
-            if (record.Dense == IntPtr.Zero)
-            {
-                FieldBurst.Fill(dst, BrickVolume, record.Uniform);
-            }
-            else
-            {
-                UnsafeUtility.MemCpy(dst, (void*)record.Dense, DenseBrickBytes);
-            }
+            FieldBurst.Decode(&record, dst, BrickVolume);
         }
 
         /// <summary>
-        /// Replaces a whole brick with BrickVolume voxels from <paramref name="source"/>. Uniform content is stored
-        /// as a uniform brick (or removed if it is air), so the result is always collapsed.
+        /// Replaces a whole brick with BrickVolume voxels from <paramref name="source"/>. Each channel is stored in its
+        /// most compact form and content equal to the default value removes the brick, so the result is always collapsed.
         /// </summary>
         public void WriteBrick(int3 brick, NativeArray<Voxel> source, int offset = 0)
         {
             CheckRange(source.Length, offset);
-            var src = (Voxel*)source.GetUnsafeReadOnlyPtr() + offset;
-            if (FieldBurst.IsUniform(src, BrickVolume) != 0)
+            WriteBrick(brick, (Voxel*)source.GetUnsafeReadOnlyPtr() + offset);
+        }
+
+        /// <summary>Pointer form of <see cref="WriteBrick(int3, NativeArray{Voxel}, int)"/>: BrickVolume voxels at <paramref name="source"/>.</summary>
+        internal void WriteBrick(int3 brick, Voxel* source)
+        {
+            int volume = BrickVolume;
+            short distance = source[0].Distance;
+            bool distanceUniform = FieldBurst.IsDistanceUniform(source, volume) != 0;
+            uint* palette = stackalloc uint[FieldConstants.PaletteCapacity];
+            int paletteCount = FieldBurst.CollectPalette(source, volume, palette);
+            if (distanceUniform && paletteCount == 1)
             {
-                SetBrickUniform(brick, src[0]);
+                SetBrickUniform(brick, Voxel.FromBits(distance, palette[0]));
                 return;
             }
 
-            WriteDenseUnchecked(brick, src);
-        }
+            bool exists = _lookup.TryGetValue(brick, out int index);
+            BrickRecord record = exists ? _records[index] : new BrickRecord { Coord = brick };
+            ReleaseBlocks(ref record);
 
-        /// <summary>Writes dense content without the uniform check. The caller guarantees the content is not uniform.</summary>
-        internal void WriteDenseUnchecked(int3 brick, Voxel* source)
-        {
-            if (_lookup.TryGetValue(brick, out int index))
+            if (!distanceUniform)
             {
-                BrickRecord record = _records[index];
-                if (record.Dense == IntPtr.Zero)
-                {
-                    record.Dense = AllocateDenseUninitialized();
-                    _records[index] = record;
-                    _denseCount++;
-                    _boundsDirty = true;
-                }
+                record.Distances = AllocateDistances();
+                FieldBurst.ExtractDistances(source, (short*)record.Distances, volume);
+            }
 
-                UnsafeUtility.MemCpy((void*)record.Dense, source, DenseBrickBytes);
+            if (paletteCount > FieldConstants.PaletteCapacity)
+            {
+                record.Materials = AllocateRaw();
+                record.Encoding = MaterialEncoding.Raw;
+                FieldBurst.ExtractMaterials(source, (uint*)record.Materials, volume);
+            }
+            else if (paletteCount > 1)
+            {
+                record.Materials = AllocatePalette();
+                record.Encoding = MaterialEncoding.Palette;
+                record.PaletteCount = (byte)paletteCount;
+                FieldBurst.EncodePalette(source, volume, palette, paletteCount, (byte*)record.Materials);
+            }
+
+            record.Uniform = Voxel.FromBits(distance, palette[0]);
+            if (exists)
+            {
+                Store(index, record);
             }
             else
             {
-                IntPtr dense = AllocateDenseUninitialized();
-                UnsafeUtility.MemCpy((void*)dense, source, DenseBrickBytes);
-                AddRecord(new BrickRecord { Coord = brick, Uniform = FieldConstants.Air, Dense = dense });
+                AddRecord(record);
             }
 
+            _collapseCandidates.Remove(brick);
             Dirty.MarkDirty(brick);
         }
 
-        /// <summary>Removes a brick (its space becomes air).</summary>
+        /// <summary>Removes a brick (its space takes the default value).</summary>
         public void RemoveBrick(int3 brick)
         {
             if (!_lookup.TryGetValue(brick, out int index))
@@ -288,7 +366,13 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             }
 
             BrickRecord record = _records[index];
-            ReleaseDense(ref record);
+            if (record.State == BrickState.Dense)
+            {
+                _denseCount--;
+                _boundsDirty = true;
+            }
+
+            ReleaseBlocks(ref record);
             int last = _records.Length - 1;
             if (index != last)
             {
@@ -303,11 +387,17 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             Dirty.MarkDirty(brick);
         }
 
-        /// <summary>Converts dense bricks written since the last call whose voxels are all equal into uniform bricks.</summary>
-        /// <returns>Number of bricks collapsed.</returns>
+        /// <summary>
+        /// Re-encodes bricks written by <see cref="SetVoxel"/> since the last call: channels whose values are all equal
+        /// become uniform, palettes are compacted, raw materials with few values become palettes, and bricks equal to
+        /// their default value are removed.
+        /// </summary>
+        /// <returns>Number of bricks that became uniform or absent.</returns>
         public int CollapseUniformBricks()
         {
             int collapsed = 0;
+            int volume = BrickVolume;
+            uint* palette = stackalloc uint[FieldConstants.PaletteCapacity];
             foreach (int3 brick in _collapseCandidates)
             {
                 if (!_lookup.TryGetValue(brick, out int index))
@@ -316,28 +406,63 @@ namespace LowPolyWorldbuilder.Terrain.Fields
                 }
 
                 BrickRecord record = _records[index];
-                if (record.Dense == IntPtr.Zero || FieldBurst.IsUniform((Voxel*)record.Dense, BrickVolume) == 0)
+                if (record.State == BrickState.Uniform)
                 {
                     continue;
                 }
 
-                Voxel value = *(Voxel*)record.Dense;
-                // Deferred: removing while iterating the set is not allowed, and SetBrickUniform may remove.
-                _pendingUniform.Add((brick, value));
-                collapsed++;
+                if (record.Distances != IntPtr.Zero && FieldBurst.IsUniformShort((short*)record.Distances, volume) != 0)
+                {
+                    record.Uniform.Distance = *(short*)record.Distances;
+                    ReleaseDistances(ref record);
+                }
+
+                if (record.Encoding == MaterialEncoding.Palette)
+                {
+                    record.PaletteCount = (byte)FieldBurst.CompactPalette((byte*)record.Materials, record.PaletteCount, volume);
+                    if (record.PaletteCount == 1)
+                    {
+                        SetUniformMaterial(ref record, *(uint*)record.Materials);
+                    }
+                }
+                else if (record.Encoding == MaterialEncoding.Raw)
+                {
+                    int count = FieldBurst.CollectPaletteRaw((uint*)record.Materials, volume, palette);
+                    if (count == 1)
+                    {
+                        SetUniformMaterial(ref record, palette[0]);
+                    }
+                    else if (count <= FieldConstants.PaletteCapacity)
+                    {
+                        IntPtr block = AllocatePalette();
+                        FieldBurst.EncodePaletteFromRaw((uint*)record.Materials, volume, palette, count, (byte*)block);
+                        ReleaseMaterials(ref record);
+                        record.Materials = block;
+                        record.Encoding = MaterialEncoding.Palette;
+                        record.PaletteCount = (byte)count;
+                    }
+                }
+
+                Store(index, record);
+                if (record.State == BrickState.Uniform)
+                {
+                    collapsed++;
+                    if (record.Uniform.Equals(DefaultValue(brick)))
+                    {
+                        _pendingRemoval.Add(brick);
+                    }
+                }
             }
 
             _collapseCandidates.Clear();
-            foreach ((int3 brick, Voxel value) in _pendingUniform)
+            foreach (int3 brick in _pendingRemoval)
             {
-                SetBrickUniform(brick, value);
+                RemoveBrick(brick);
             }
 
-            _pendingUniform.Clear();
+            _pendingRemoval.Clear();
             return collapsed;
         }
-
-        private readonly List<(int3, Voxel)> _pendingUniform = new List<(int3, Voxel)>();
 
         /// <summary>Finishes a batch of edits: collapses uniform bricks and flushes the dirty tracker.</summary>
         public void CommitEdits()
@@ -356,8 +481,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         }
 
         /// <summary>
-        /// Order-independent 64-bit hash of the field content (brick coordinates, states and voxels). Two fields with
-        /// the same content hash equal regardless of edit order, provided both were committed (<see cref="CommitEdits"/>).
+        /// Order-independent 64-bit hash of the field content (brick coordinates and decoded voxel values). Two fields
+        /// with the same content hash equal regardless of edit order, provided both were committed (<see cref="CommitEdits"/>).
         /// </summary>
         public ulong ComputeContentHash()
         {
@@ -369,7 +494,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             var hashes = new NativeArray<ulong>(_records.Length, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             try
             {
-                new BrickHashJob { Records = _records.AsArray(), Hashes = hashes, DenseBytes = DenseBrickBytes }
+                new BrickHashJob { Records = _records.AsArray(), Hashes = hashes, Volume = BrickVolume }
                     .Schedule(_records.Length, 16).Complete();
                 ulong sum = 0UL;
                 for (int i = 0; i < hashes.Length; i++)
@@ -385,13 +510,14 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             }
         }
 
-        /// <summary>Estimated native memory used by this field: dense blocks (including pooled ones) and tables.</summary>
+        /// <summary>Estimated native memory used by this field: blocks in use and pooled, and the tables.</summary>
         public long EstimateMemoryBytes()
         {
             long tables = (long)_lookup.Capacity * (sizeof(int3) + sizeof(int) + sizeof(int) + 2 * sizeof(int))
                           + (long)_records.Capacity * sizeof(BrickRecord);
             _scope.UpdateContainer(_containerToken, tables);
-            return tables + (long)(_denseCount + _freeBlocks.Count) * DenseBrickBytes;
+            return tables + DenseDataBytes + (long)_freeDistances.Count * DistanceBlockBytes
+                   + (long)_freePalettes.Count * PaletteBlockBytes + (long)_freeRaw.Count * RawBlockBytes;
         }
 
         /// <summary>Removes all bricks.</summary>
@@ -401,12 +527,13 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             {
                 BrickRecord record = _records[i];
                 Dirty.MarkDirty(record.Coord);
-                ReleaseDense(ref record);
+                ReleaseBlocks(ref record);
             }
 
             _records.Clear();
             _lookup.Clear();
             _collapseCandidates.Clear();
+            _denseCount = 0;
             _boundsDirty = true;
         }
 
@@ -421,17 +548,13 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             _disposed = true;
             for (int i = 0; i < _records.Length; i++)
             {
-                if (_records[i].Dense != IntPtr.Zero)
-                {
-                    _scope.Free((void*)_records[i].Dense);
-                }
+                FreeBlock(_records[i].Distances);
+                FreeBlock(_records[i].Materials);
             }
 
-            while (_freeBlocks.Count > 0)
-            {
-                _scope.Free((void*)_freeBlocks.Pop());
-            }
-
+            FreePool(_freeDistances);
+            FreePool(_freePalettes);
+            FreePool(_freeRaw);
             _scope.UntrackContainer(_containerToken);
             _lookup.Dispose();
             _records.Dispose();
@@ -439,50 +562,182 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             Dirty.Dispose();
         }
 
-        private void AddRecord(BrickRecord record)
+        private void WriteMaterial(ref BrickRecord record, int index, uint material)
+        {
+            switch (record.Encoding)
+            {
+                case MaterialEncoding.Uniform:
+                {
+                    uint current = record.Uniform.MaterialBits;
+                    if (current == material)
+                    {
+                        return;
+                    }
+
+                    record.Materials = AllocatePalette();
+                    record.Encoding = MaterialEncoding.Palette;
+                    record.PaletteCount = 2;
+                    var palette = (uint*)record.Materials;
+                    palette[0] = current;
+                    palette[1] = material;
+                    UnsafeUtility.MemClear((byte*)record.Materials + FieldConstants.PaletteHeaderBytes, BrickVolume / 2);
+                    FieldBurst.SetNibble((byte*)record.Materials, index, 1);
+                    return;
+                }
+
+                case MaterialEncoding.Palette:
+                {
+                    var block = (byte*)record.Materials;
+                    int slot = FieldBurst.FindInPalette((uint*)block, record.PaletteCount, material);
+                    if (slot < 0 && record.PaletteCount == FieldConstants.PaletteCapacity)
+                    {
+                        record.PaletteCount = (byte)FieldBurst.CompactPalette(block, record.PaletteCount, BrickVolume);
+                    }
+
+                    if (slot < 0 && record.PaletteCount < FieldConstants.PaletteCapacity)
+                    {
+                        slot = record.PaletteCount++;
+                        ((uint*)block)[slot] = material;
+                    }
+
+                    if (slot >= 0)
+                    {
+                        FieldBurst.SetNibble(block, index, slot);
+                        return;
+                    }
+
+                    // More than 16 distinct values: switch to raw storage.
+                    IntPtr raw = AllocateRaw();
+                    FieldBurst.DecodePalette(block, (uint*)raw, BrickVolume);
+                    ReleaseMaterials(ref record);
+                    record.Materials = raw;
+                    record.Encoding = MaterialEncoding.Raw;
+                    ((uint*)raw)[index] = material;
+                    return;
+                }
+
+                default:
+                    ((uint*)record.Materials)[index] = material;
+                    return;
+            }
+        }
+
+        private void SetUniformMaterial(ref BrickRecord record, uint material)
+        {
+            ReleaseMaterials(ref record);
+            record.Uniform = Voxel.FromBits(record.Uniform.Distance, material);
+        }
+
+        private void Store(int index, in BrickRecord record)
+        {
+            BrickState old = _records[index].State;
+            _records[index] = record;
+            if (old != record.State)
+            {
+                _denseCount += record.State == BrickState.Dense ? 1 : -1;
+                _boundsDirty = true;
+            }
+        }
+
+        private void AddRecord(in BrickRecord record)
         {
             _lookup.Add(record.Coord, _records.Length);
             _records.Add(record);
-            if (record.Dense != IntPtr.Zero)
+            if (record.State == BrickState.Dense)
             {
                 _denseCount++;
                 _boundsDirty = true;
             }
         }
 
-        private IntPtr AllocateDenseUninitialized()
+        private IntPtr AllocateDistances()
         {
-            return _freeBlocks.Count > 0
-                ? _freeBlocks.Pop()
-                : (IntPtr)_scope.Malloc(DenseBrickBytes, 16, Allocator.Persistent, DenseTag);
+            _distanceBlocks++;
+            return Allocate(_freeDistances, DistanceBlockBytes, DistanceTag);
         }
 
-        private IntPtr AllocateDense(Voxel fill)
+        private IntPtr AllocatePalette()
         {
-            IntPtr block = AllocateDenseUninitialized();
-            FieldBurst.Fill((Voxel*)block, BrickVolume, fill);
-            return block;
+            _paletteBlocks++;
+            return Allocate(_freePalettes, PaletteBlockBytes, PaletteTag);
         }
 
-        private void ReleaseDense(ref BrickRecord record)
+        private IntPtr AllocateRaw()
         {
-            if (record.Dense == IntPtr.Zero)
+            _rawBlocks++;
+            return Allocate(_freeRaw, RawBlockBytes, RawTag);
+        }
+
+        private IntPtr Allocate(Stack<IntPtr> pool, int bytes, string tag)
+        {
+            return pool.Count > 0 ? pool.Pop() : (IntPtr)_scope.Malloc(bytes, 16, Allocator.Persistent, tag);
+        }
+
+        private void ReleaseBlocks(ref BrickRecord record)
+        {
+            ReleaseDistances(ref record);
+            ReleaseMaterials(ref record);
+        }
+
+        private void ReleaseDistances(ref BrickRecord record)
+        {
+            if (record.Distances == IntPtr.Zero)
             {
                 return;
             }
 
-            if (_freeBlocks.Count < MaxPooledBlocks)
+            Release(_freeDistances, record.Distances);
+            record.Distances = IntPtr.Zero;
+            _distanceBlocks--;
+        }
+
+        private void ReleaseMaterials(ref BrickRecord record)
+        {
+            if (record.Materials != IntPtr.Zero)
             {
-                _freeBlocks.Push(record.Dense);
+                if (record.Encoding == MaterialEncoding.Palette)
+                {
+                    Release(_freePalettes, record.Materials);
+                    _paletteBlocks--;
+                }
+                else
+                {
+                    Release(_freeRaw, record.Materials);
+                    _rawBlocks--;
+                }
+            }
+
+            record.Materials = IntPtr.Zero;
+            record.Encoding = MaterialEncoding.Uniform;
+            record.PaletteCount = 0;
+        }
+
+        private void Release(Stack<IntPtr> pool, IntPtr block)
+        {
+            if (pool.Count < MaxPooledBlocks)
+            {
+                pool.Push(block);
             }
             else
             {
-                _scope.Free((void*)record.Dense);
+                _scope.Free((void*)block);
             }
+        }
 
-            record.Dense = IntPtr.Zero;
-            _denseCount--;
-            _boundsDirty = true;
+        private void FreeBlock(IntPtr block)
+        {
+            if (block != IntPtr.Zero)
+            {
+                _scope.Free((void*)block);
+            }
+        }
+
+        private void FreePool(Stack<IntPtr> pool)
+        {
+            while (pool.Count > 0)
+            {
+                _scope.Free((void*)pool.Pop());
+            }
         }
 
         private void RecomputeBounds()
@@ -490,7 +745,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             IntAabb bounds = IntAabb.Empty;
             for (int i = 0; i < _records.Length; i++)
             {
-                if (_records[i].Dense != IntPtr.Zero)
+                if (_records[i].State == BrickState.Dense)
                 {
                     bounds = bounds.Encapsulate(_records[i].Coord);
                 }
@@ -513,17 +768,46 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         {
             [ReadOnly] public NativeArray<BrickRecord> Records;
             [WriteOnly] public NativeArray<ulong> Hashes;
-            public int DenseBytes;
+            public int Volume;
 
             public void Execute(int index)
             {
                 BrickRecord r = Records[index];
-                uint2 h = r.Dense == IntPtr.Zero
-                    ? xxHash3.Hash64(&r.Uniform, sizeof(Voxel), 0x55)
-                    : xxHash3.Hash64((void*)r.Dense, DenseBytes, 0xDD);
-                uint coordHash = Hash.Hash32(r.Coord, h.x);
-                ulong combined = ((ulong)h.y << 32 | coordHash) ^ ((ulong)coordHash << 17);
-                Hashes[index] = SplitMix(combined);
+                var state = new xxHash3.StreamingState(true, 0x1D);
+                state.Update(r.Coord);
+                int flags = (r.Distances != IntPtr.Zero ? 1 : 0) | (r.Encoding != MaterialEncoding.Uniform ? 2 : 0);
+                state.Update(flags);
+                if (r.Distances != IntPtr.Zero)
+                {
+                    state.Update((void*)r.Distances, Volume * sizeof(short));
+                }
+                else
+                {
+                    state.Update(r.Uniform.Distance);
+                }
+
+                if (r.Encoding == MaterialEncoding.Uniform)
+                {
+                    state.Update(r.Uniform.MaterialBits);
+                }
+                else
+                {
+                    // Decoded values, so the palette order (which depends on edit order) does not matter.
+                    const int chunk = 64;
+                    uint* buffer = stackalloc uint[chunk];
+                    for (int start = 0; start < Volume; start += chunk)
+                    {
+                        for (int i = 0; i < chunk; i++)
+                        {
+                            buffer[i] = FieldSnapshot.ReadIndex(r, start + i).MaterialBits;
+                        }
+
+                        state.Update(buffer, chunk * sizeof(uint));
+                    }
+                }
+
+                uint2 h = state.DigestHash64();
+                Hashes[index] = SplitMix(((ulong)h.y << 32) | h.x);
             }
 
             private static ulong SplitMix(ulong z)
@@ -555,6 +839,38 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             return 1;
         }
 
+        /// <summary>Returns 1 if all voxels have the distance of the first one.</summary>
+        [BurstCompile]
+        public static int IsDistanceUniform(Voxel* voxels, int count)
+        {
+            short first = voxels[0].Distance;
+            for (int i = 1; i < count; i++)
+            {
+                if (voxels[i].Distance != first)
+                {
+                    return 0;
+                }
+            }
+
+            return 1;
+        }
+
+        /// <summary>Returns 1 if all values equal the first one.</summary>
+        [BurstCompile]
+        public static int IsUniformShort(short* values, int count)
+        {
+            short first = values[0];
+            for (int i = 1; i < count; i++)
+            {
+                if (values[i] != first)
+                {
+                    return 0;
+                }
+            }
+
+            return 1;
+        }
+
         /// <summary>Sets <paramref name="count"/> voxels to <paramref name="value"/>.</summary>
         [BurstCompile]
         public static void Fill(Voxel* voxels, int count, in Voxel value)
@@ -562,6 +878,215 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             for (int i = 0; i < count; i++)
             {
                 voxels[i] = value;
+            }
+        }
+
+        /// <summary>Sets <paramref name="count"/> values to <paramref name="value"/>.</summary>
+        [BurstCompile]
+        public static void FillShort(short* values, int count, short value)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                values[i] = value;
+            }
+        }
+
+        /// <summary>Copies the distance channel of voxels.</summary>
+        [BurstCompile]
+        public static void ExtractDistances(Voxel* source, short* destination, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                destination[i] = source[i].Distance;
+            }
+        }
+
+        /// <summary>Copies the packed material channel of voxels.</summary>
+        [BurstCompile]
+        public static void ExtractMaterials(Voxel* source, uint* destination, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                destination[i] = source[i].MaterialBits;
+            }
+        }
+
+        /// <summary>
+        /// Collects the distinct material values of voxels into <paramref name="palette"/> (capacity
+        /// <see cref="FieldConstants.PaletteCapacity"/>) in order of first appearance.
+        /// </summary>
+        /// <returns>The number of distinct values, or PaletteCapacity + 1 if there are more.</returns>
+        [BurstCompile]
+        public static int CollectPalette(Voxel* source, int count, uint* palette)
+        {
+            int n = 0;
+            uint last = 0;
+            for (int i = 0; i < count; i++)
+            {
+                uint m = source[i].MaterialBits;
+                if (n > 0 && m == last)
+                {
+                    continue;
+                }
+
+                last = m;
+                if (FindInPalette(palette, n, m) >= 0)
+                {
+                    continue;
+                }
+
+                if (n == FieldConstants.PaletteCapacity)
+                {
+                    return n + 1;
+                }
+
+                palette[n++] = m;
+            }
+
+            return n;
+        }
+
+        /// <summary>Like <see cref="CollectPalette"/> for raw packed materials.</summary>
+        [BurstCompile]
+        public static int CollectPaletteRaw(uint* source, int count, uint* palette)
+        {
+            int n = 0;
+            uint last = 0;
+            for (int i = 0; i < count; i++)
+            {
+                uint m = source[i];
+                if (n > 0 && m == last)
+                {
+                    continue;
+                }
+
+                last = m;
+                if (FindInPalette(palette, n, m) >= 0)
+                {
+                    continue;
+                }
+
+                if (n == FieldConstants.PaletteCapacity)
+                {
+                    return n + 1;
+                }
+
+                palette[n++] = m;
+            }
+
+            return n;
+        }
+
+        /// <summary>Index of a value in a palette, or -1.</summary>
+        public static int FindInPalette(uint* palette, int count, uint value)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (palette[i] == value)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>Sets the 4-bit palette index of a voxel in a palette block.</summary>
+        public static void SetNibble(byte* block, int index, int slot)
+        {
+            byte* b = block + FieldConstants.PaletteHeaderBytes + (index >> 1);
+            int shift = (index & 1) << 2;
+            *b = (byte)((*b & ~(15 << shift)) | (slot << shift));
+        }
+
+        /// <summary>Writes a palette block (header and indices) for voxels whose materials are all in <paramref name="palette"/>.</summary>
+        [BurstCompile]
+        public static void EncodePalette(Voxel* source, int count, uint* palette, int paletteCount, byte* block)
+        {
+            UnsafeUtility.MemCpy(block, palette, paletteCount * sizeof(uint));
+            byte* indices = block + FieldConstants.PaletteHeaderBytes;
+            for (int i = 0; i < count; i += 2)
+            {
+                int a = FindInPalette(palette, paletteCount, source[i].MaterialBits);
+                int b = FindInPalette(palette, paletteCount, source[i + 1].MaterialBits);
+                indices[i >> 1] = (byte)(a | (b << 4));
+            }
+        }
+
+        /// <summary>Like <see cref="EncodePalette"/> for raw packed materials.</summary>
+        [BurstCompile]
+        public static void EncodePaletteFromRaw(uint* source, int count, uint* palette, int paletteCount, byte* block)
+        {
+            UnsafeUtility.MemCpy(block, palette, paletteCount * sizeof(uint));
+            byte* indices = block + FieldConstants.PaletteHeaderBytes;
+            for (int i = 0; i < count; i += 2)
+            {
+                int a = FindInPalette(palette, paletteCount, source[i]);
+                int b = FindInPalette(palette, paletteCount, source[i + 1]);
+                indices[i >> 1] = (byte)(a | (b << 4));
+            }
+        }
+
+        /// <summary>Expands a palette block into raw packed materials.</summary>
+        [BurstCompile]
+        public static void DecodePalette(byte* block, uint* destination, int count)
+        {
+            var palette = (uint*)block;
+            byte* indices = block + FieldConstants.PaletteHeaderBytes;
+            for (int i = 0; i < count; i += 2)
+            {
+                byte b = indices[i >> 1];
+                destination[i] = palette[b & 15];
+                destination[i + 1] = palette[b >> 4];
+            }
+        }
+
+        /// <summary>Removes unused palette entries and renumbers the indices, keeping the order of the used entries.</summary>
+        /// <returns>The new palette count.</returns>
+        [BurstCompile]
+        public static int CompactPalette(byte* block, int paletteCount, int count)
+        {
+            byte* indices = block + FieldConstants.PaletteHeaderBytes;
+            int used = 0;
+            for (int i = 0; i < count / 2; i++)
+            {
+                used |= (1 << (indices[i] & 15)) | (1 << (indices[i] >> 4));
+            }
+
+            int full = (1 << paletteCount) - 1;
+            if ((used & full) == full)
+            {
+                return paletteCount;
+            }
+
+            var palette = (uint*)block;
+            byte* remap = stackalloc byte[FieldConstants.PaletteCapacity];
+            int n = 0;
+            for (int i = 0; i < paletteCount; i++)
+            {
+                if ((used & (1 << i)) != 0)
+                {
+                    remap[i] = (byte)n;
+                    palette[n++] = palette[i];
+                }
+            }
+
+            for (int i = 0; i < count / 2; i++)
+            {
+                byte b = indices[i];
+                indices[i] = (byte)(remap[b & 15] | (remap[b >> 4] << 4));
+            }
+
+            return n;
+        }
+
+        /// <summary>Decodes a stored brick into voxels.</summary>
+        [BurstCompile]
+        public static void Decode(BrickRecord* record, Voxel* destination, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                destination[i] = FieldSnapshot.ReadIndex(*record, i);
             }
         }
     }

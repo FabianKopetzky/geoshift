@@ -41,6 +41,16 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         /// <summary>Height of the slab's flat underside in metres.</summary>
         public float BottomY;
 
+        /// <summary>
+        /// If true, the terrain is a piece of an endless solid ground (DECISIONS.md T02-4): no air below
+        /// <see cref="BottomY"/> and no walls at the world's sides. Generate it into a field whose ground level is
+        /// <see cref="GroundBrickY"/> and whose ground material is <see cref="RockMaterial"/>.
+        /// </summary>
+        public bool SolidGround;
+
+        /// <summary>Height in metres below which <see cref="SolidGround"/> terrain is left to the field's implicit ground.</summary>
+        public float GroundY;
+
         /// <summary>Thickness of the top material layer in metres.</summary>
         public float TopLayerDepth;
 
@@ -80,13 +90,17 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             return source;
         }
 
+        /// <summary>Ground level (brick Y) to pass to the field for <see cref="SolidGround"/> terrain.</summary>
+        public int GroundBrickY(float voxelSize, int brickSize) => (int)math.floor(GroundY / (brickSize * voxelSize));
+
         /// <summary>Inclusive brick range covering the whole terrain.</summary>
         public IntAabb BrickBounds(float voxelSize, int brickSize)
         {
             float brickWorld = brickSize * voxelSize;
             float pad = (FieldConstants.MaxDistance + 1f) * voxelSize;
-            var min = new float3(-HalfExtent - pad, BottomY - pad, -HalfExtent - pad);
-            var max = new float3(HalfExtent + pad, HillAmplitude + pad, HalfExtent + pad);
+            float horizontalPad = SolidGround ? -0.5f * voxelSize : pad;
+            var min = new float3(-HalfExtent - horizontalPad, BottomY - pad, -HalfExtent - horizontalPad);
+            var max = new float3(HalfExtent + horizontalPad, HillAmplitude + pad, HalfExtent + horizontalPad);
             return new IntAabb((int3)math.floor(min / brickWorld), (int3)math.floor(max / brickWorld));
         }
 
@@ -111,8 +125,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             float3 max = (float3)(voxelMin + size - 1) * voxelSize;
             float band = (FieldConstants.MaxDistance + 0.5f) * voxelSize;
 
-            if (min.x > HalfExtent + band || min.z > HalfExtent + band || max.x < -HalfExtent - band ||
-                max.z < -HalfExtent - band || max.y < BottomY - band)
+            if (!SolidGround && (min.x > HalfExtent + band || min.z > HalfExtent + band || max.x < -HalfExtent - band ||
+                                 max.z < -HalfExtent - band || max.y < BottomY - band))
             {
                 return BrickClass.Air;
             }
@@ -152,8 +166,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields
                 return BrickClass.Air;
             }
 
-            bool inside = min.x > -HalfExtent + band && max.x < HalfExtent - band &&
-                          min.z > -HalfExtent + band && max.z < HalfExtent - band && min.y > BottomY + band;
+            bool inside = SolidGround || (min.x > -HalfExtent + band && max.x < HalfExtent - band &&
+                                          min.z > -HalfExtent + band && max.z < HalfExtent - band && min.y > BottomY + band);
             if (!inside || max.y > hMin - verticalBand)
             {
                 return BrickClass.Surface;
@@ -213,8 +227,11 @@ namespace LowPolyWorldbuilder.Terrain.Fields
                         float gz = (heights[hi + stride] - heights[hi - stride]) * inv2Voxel;
                         float d = (p.y - h) / math.sqrt(1f + gx * gx + gz * gz);
 
-                        float edge = math.max(math.abs(p.x), math.abs(p.z)) - HalfExtent;
-                        d = math.max(d, edge);
+                        if (!SolidGround)
+                        {
+                            float edge = math.max(math.abs(p.x), math.abs(p.z)) - HalfExtent;
+                            d = math.max(d, edge);
+                        }
                         byte material = h - p.y < TopLayerDepth ? GrassMaterial : RockMaterial;
 
                         for (int c = 0; c < nearCaves.Length; c++)
@@ -232,7 +249,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
                             }
                         }
 
-                        if (p.y < BottomY)
+                        if (!SolidGround && p.y < BottomY)
                         {
                             d = FieldConstants.MaxDistance * voxelSize;
                         }

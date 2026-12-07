@@ -6,10 +6,9 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 |---|---|---|---|
 | T-00 | Project skeleton and conventions | Done, awaiting review | EditMode 15/15, PlayMode 2/2, 0 warnings |
 | T-01 | Core primitives | Done, awaiting review | EditMode 56/56, PlayMode 2/2, 0 warnings |
-| T-02 | Sparse terrain field | Done, awaiting review | EditMode 68/68, PlayMode 5/5, 0 warnings, 16³ = 633 MB |
-| T-03 | Surface Nets mesher | Not started | Blocked on review of T-00 to T-02 |
+| T-02 | Sparse terrain field | Done, awaiting review | Revised for 1 m: 8³ bricks, split channels, implicit ground, 719 MB for 4 × 4 km |
+| T-03 | Surface Nets mesher | In progress | |
 
 ## Next session
-1. Ask the product owner questions Q-1 to Q-5 from `DECISIONS.md` (target voxel size is now 1 m, decision P-3).
-2. Re-run the T-02 benchmark at 1 m voxels (`FieldBenchmark`, change `VoxelSize`) and settle Q-3.
-3. Then start T-03 (Surface Nets mesher), using 1 m voxels in demos.
+1. Continue T-03 (Surface Nets mesher) at 1 m voxels and 8³ bricks.
+2. T-06/T-07 must implement the tile extent model from DECISIONS.md P-6 (tiles, flat start, expand with edge blending).

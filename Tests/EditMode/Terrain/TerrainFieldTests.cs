@@ -362,12 +362,16 @@ namespace LowPolyWorldbuilder.Tests
         [Test]
         public void SyntheticWorldMemoryExtrapolatesBelowBudget()
         {
-            // 1 Ã— 1 km sample of the benchmark world (half flat, half hills), extrapolated to 4 Ã— 4 km (TR-02).
+            // 1 × 1 km sample of the benchmark world at the 1 m target resolution (half flat, half hills) with the
+            // implicit solid ground, extrapolated to 4 × 4 km (TR-02, DECISIONS.md T02-1).
             SyntheticTerrainSource source = SyntheticTerrainSource.Create(20261207u, 500f, 3, Allocator.Persistent);
-            var field = new TerrainField(_scope, 2f);
+            source.SolidGround = true;
+            source.GroundY = -8f;
+            var field = new TerrainField(_scope, 1f, FieldConstants.BrickShift, 1 << 14,
+                source.GroundBrickY(1f, FieldConstants.BrickSize), SyntheticTerrainSource.RockMaterial);
             try
             {
-                FieldGenerator.Generate(field, source, source.BrickBounds(2f, field.BrickSize));
+                FieldGenerator.Generate(field, source, source.BrickBounds(1f, field.BrickSize));
                 long extrapolated = field.EstimateMemoryBytes() * 16;
                 Assert.That(extrapolated, Is.LessThan(1024L * 1024 * 1024), "Extrapolated bytes: " + extrapolated);
             }
@@ -376,6 +380,118 @@ namespace LowPolyWorldbuilder.Tests
                 field.Dispose();
                 source.Dispose();
             }
+        }
+
+        [Test]
+        public void AbsentSpaceBelowGroundLevelIsSolid()
+        {
+            using (var scope = new NativeScope("Ground"))
+            {
+                var field = new TerrainField(scope, 1f, FieldConstants.BrickShift, 64, groundBrickY: 0, groundMaterial: 4);
+                try
+                {
+                    int s = field.BrickSize;
+                    Assert.That(field.GetVoxel(new int3(5, -1, -7)), Is.EqualTo(FieldConstants.Solid(4)));
+                    Assert.That(field.GetVoxel(new int3(5, 0, -7)), Is.EqualTo(FieldConstants.Air));
+                    var sampler = new FieldSampler(field.Snapshot);
+                    Assert.That(sampler.GetVoxel(new int3(-100, -3 * s, 9)).IsSolid);
+
+                    // Writing the default creates nothing; carving air below ground creates a brick.
+                    field.SetVoxel(new int3(1, -2, 1), FieldConstants.Solid(4));
+                    field.SetBrickUniform(new int3(3, -1, 3), FieldConstants.Solid(4));
+                    Assert.That(field.BrickCount, Is.EqualTo(0));
+                    field.SetVoxel(new int3(1, -2, 1), FieldConstants.Air);
+                    Assert.That(field.GetVoxel(new int3(1, -2, 1)), Is.EqualTo(FieldConstants.Air));
+                    Assert.That(field.GetVoxel(new int3(2, -2, 1)), Is.EqualTo(FieldConstants.Solid(4)), "The rest of the brick stays ground.");
+
+                    // Filling the hole again collapses the brick back to the default and removes it.
+                    field.SetVoxel(new int3(1, -2, 1), FieldConstants.Solid(4));
+                    field.CommitEdits();
+                    Assert.That(field.BrickCount, Is.EqualTo(0));
+
+                    // A whole air brick below ground is stored; a whole ground brick above ground is stored.
+                    field.SetBrickUniform(new int3(0, -1, 0), FieldConstants.Air);
+                    field.SetBrickUniform(new int3(0, 2, 0), FieldConstants.Solid(4));
+                    Assert.That(field.GetBrickState(new int3(0, -1, 0)), Is.EqualTo(BrickState.Uniform));
+                    Assert.That(field.GetBrickState(new int3(0, 2, 0)), Is.EqualTo(BrickState.Uniform));
+                }
+                finally
+                {
+                    field.Dispose();
+                }
+
+                scope.AssertNoLeaks();
+            }
+        }
+
+        [Test]
+        public void MaterialChannelMovesBetweenUniformPaletteAndRaw()
+        {
+            int s = _field.BrickSize;
+            var brick = new int3(2, -3, 1);
+            int3 origin = brick * s;
+            Voxel solid = FieldConstants.Solid(1);
+            _field.SetBrickUniform(brick, solid);
+
+            // One different material: palette with two entries, distance stays uniform.
+            _field.SetVoxel(origin, FieldConstants.Solid(2));
+            Assert.That(_field.GetMaterialEncoding(brick), Is.EqualTo(MaterialEncoding.Palette));
+            Assert.That(_field.DistanceBlockCount, Is.EqualTo(0));
+
+            // Twenty materials: more than the palette holds, so the channel becomes raw.
+            for (int i = 0; i < 20; i++)
+            {
+                _field.SetVoxel(origin + new int3(i % s, i / s, 1), new Voxel(-500, (byte)(10 + i), 3, (byte)i, 0));
+            }
+
+            Assert.That(_field.GetMaterialEncoding(brick), Is.EqualTo(MaterialEncoding.Raw));
+            for (int i = 0; i < 20; i++)
+            {
+                Assert.That(_field.GetVoxel(origin + new int3(i % s, i / s, 1)), Is.EqualTo(new Voxel(-500, (byte)(10 + i), 3, (byte)i, 0)));
+            }
+
+            Assert.That(_field.GetVoxel(origin), Is.EqualTo(FieldConstants.Solid(2)));
+            Assert.That(_field.GetVoxel(origin + new int3(s - 1, s - 1, s - 1)), Is.EqualTo(solid));
+
+            // Overwrite most of them again: commit re-encodes raw as palette, and finally as uniform.
+            for (int i = 0; i < 20; i++)
+            {
+                _field.SetVoxel(origin + new int3(i % s, i / s, 1), i < 3 ? FieldConstants.Solid(7) : solid);
+            }
+
+            _field.CommitEdits();
+            Assert.That(_field.GetMaterialEncoding(brick), Is.EqualTo(MaterialEncoding.Palette));
+            Assert.That(_field.RawBlockCount, Is.EqualTo(0));
+
+            _field.SetVoxel(origin, solid);
+            for (int i = 0; i < 3; i++)
+            {
+                _field.SetVoxel(origin + new int3(i, 0, 1), solid);
+            }
+
+            _field.CommitEdits();
+            Assert.That(_field.GetBrickState(brick), Is.EqualTo(BrickState.Uniform));
+            Assert.That(_field.PaletteBlockCount, Is.EqualTo(0));
+            Assert.That(_field.GetVoxel(origin), Is.EqualTo(solid));
+        }
+
+        [Test]
+        public void FullPaletteIsCompactedBeforeGoingRaw()
+        {
+            int s = _field.BrickSize;
+            var brick = new int3(0, 0, 0);
+            Voxel solid = FieldConstants.Solid(1);
+            _field.SetBrickUniform(brick, solid);
+
+            // Write 15 new materials to one voxel in turn: only two values are ever in use.
+            for (int m = 2; m < 40; m++)
+            {
+                _field.SetVoxel(new int3(3, 3, 3), FieldConstants.Solid((byte)m));
+            }
+
+            Assert.That(_field.GetMaterialEncoding(brick), Is.EqualTo(MaterialEncoding.Palette), "Unused entries are reclaimed.");
+            Assert.That(_field.GetVoxel(new int3(3, 3, 3)), Is.EqualTo(FieldConstants.Solid(39)));
+            Assert.That(_field.GetVoxel(new int3(s - 1, 0, 0)), Is.EqualTo(solid));
         }
     }
 }

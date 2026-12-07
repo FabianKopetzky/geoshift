@@ -4,10 +4,19 @@ namespace LowPolyWorldbuilder.Terrain.Fields
     public static class FieldConstants
     {
         /// <summary>
-        /// log2 of the default brick edge length in voxels. 16³ was chosen by the T-02 benchmark
-        /// (see <c>Docs/Benchmarks/T-02_BrickSize.md</c> and DECISIONS.md T02-1).
+        /// log2 of the default brick edge length in voxels. 8³ was chosen by the T-02 benchmark at the 1 m target
+        /// resolution (see <c>Docs/Benchmarks/T-02_BrickSize_1m.md</c> and DECISIONS.md T02-1).
         /// </summary>
-        public const int BrickShift = 4;
+        public const int BrickShift = 3;
+
+        /// <summary>Entries of a brick's material palette (4-bit indices).</summary>
+        public const int PaletteCapacity = 16;
+
+        /// <summary>Bytes of the palette header of a palette-encoded material block.</summary>
+        public const int PaletteHeaderBytes = PaletteCapacity * sizeof(uint);
+
+        /// <summary>Ground level meaning "no ground": all space without data is air.</summary>
+        public const int NoGround = int.MinValue;
 
         /// <summary>Default brick edge length in voxels.</summary>
         public const int BrickSize = 1 << BrickShift;

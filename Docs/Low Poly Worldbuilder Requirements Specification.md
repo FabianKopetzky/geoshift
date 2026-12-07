@@ -81,7 +81,7 @@ These were confirmed with the product owner and are fixed inputs to everything b
 - Mesh with **Surface Nets** by default: clean topology and good triangle quality for low poly. An optional feature-preserving mode (dual-contouring style) gives crisper cliff edges (TC-07).
 - Alternatives rejected: heightmaps (cannot represent caves/overhangs), Marching Cubes (irregular triangles, heavy output), direct vertex sculpting (topology and retopology problems at scale).
 
-**TR-02 (Must)** Memory and disk for authoring data must scale with surface area. For a 4 × 4 km world at 2 m resolution, resident authoring data in the editor must stay under 1 GB (target to validate).
+**TR-02 (Must)** Memory and disk for authoring data must scale with surface area. For a 4 × 4 km world at 2 m resolution (validated at 1 m, DECISIONS.md P-4), resident authoring data in the editor must stay under 1 GB (target to validate).
 
 **TR-03 (Must)** Because CD-1 makes runtime read-only, the runtime never needs the field. It loads only meshes, colliders and instance data produced by the bake.
 
@@ -149,7 +149,7 @@ These were confirmed with the product owner and are fixed inputs to everything b
 
 **WA-02 (Must)** The **World Scene** is a normal Unity scene with a `World` root object referencing the World Asset. Opening it shows the whole world, streamed with editor LODs and a configurable editor view distance. All authoring (terrain, materials, foliage, objects, zones, map markers) happens here.
 
-**WA-03 (Must)** The world has no predefined bounds. Its extent is the union of authored content. Sculpting or painting beyond the current extent simply creates new data. The current bounds are shown in the editor.
+**WA-03 (Must)** The world has no predefined bounds. Its extent is the union of authored content. Sculpting or painting beyond the current extent simply creates new data. The current bounds are shown in the editor. *Revised by the product owner (DECISIONS.md P-6): the extent is a set of equal square terrain tiles (64, 128 or 256 m) that the user expands tile by tile in any direction; a new tile starts flat and blends into its neighbours.*
 
 **WA-04 (Must)** Starting states at creation: **Empty**, **Flat ground** at a chosen height. **(Should)** **Noise hills** (seed, scale, amplitude, live preview) and **Heightmap import** (RAW/PNG, with scale and offset).
 
@@ -312,7 +312,7 @@ Caves must look natural out of the box (automatic noise and smooth blending with
 
 **ST-21 (Must)** Brush picking raycasts the field directly (ray-marching with empty-brick skipping), so it works inside caves, on overhangs and without colliders. Foliage and placed objects can be optionally ignored by picking.
 
-**ST-22 (Must)** Editing outside existing data extends the world automatically (WA-03).
+**ST-22 (Must)** Editing outside existing data extends the world automatically (WA-03). *Revised (DECISIONS.md P-6): edits stay inside the tile extent; the world grows by adding tiles.*
 
 **ST-23 (Should)** **Protection mask:** protect regions from edits (box or painted), to guard finished areas.
 
@@ -912,7 +912,7 @@ Each question has a recommended default that the document already assumes.
 Starting values for all main settings. All are adjustable, and numeric budgets are validated in Milestone 0.
 
 - **Resolution (voxel size):** 2 m (*Low Poly* preset)
-- **Authoring brick size:** 16³ voxels (chosen by the T-02 benchmark; 32³ exceeded TR-02)
+- **Authoring brick size:** 8³ voxels with separate distance and material channels (chosen by the T-02 benchmark at 1 m; see DECISIONS.md T02-1, T02-3)
 - **Chunk size:** 64 m (range 16–512 m, multiple of voxel size)
 - **Terrain LOD levels:** 4, each doubling the voxel size
 - **Layer radii:** terrain visual 1.5 km, far proxy 3 km, foliage 250 m, objects 400 m, collision 150 m

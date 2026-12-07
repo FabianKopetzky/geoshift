@@ -68,6 +68,23 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             return (short)math.clamp(q, -FieldConstants.MaxQuantizedDistance, FieldConstants.MaxQuantizedDistance);
         }
 
+        /// <summary>
+        /// The four material bytes packed into a uint (<see cref="MatA"/> lowest, <see cref="Tint"/> highest).
+        /// The field stores this channel separately from the distance (DECISIONS.md T02-3).
+        /// </summary>
+        public uint MaterialBits
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => MatA | ((uint)MatB << 8) | ((uint)Blend << 16) | ((uint)Tint << 24);
+        }
+
+        /// <summary>Builds a voxel from a quantised distance and packed <see cref="MaterialBits"/>.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Voxel FromBits(short distance, uint materialBits)
+        {
+            return new Voxel(distance, (byte)materialBits, (byte)(materialBits >> 8), (byte)(materialBits >> 16), (byte)(materialBits >> 24));
+        }
+
         /// <summary>The six bytes packed into a long, for fast comparisons and hashing.</summary>
         public ulong Packed
         {

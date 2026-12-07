@@ -15,8 +15,9 @@ using UnityEngine;
 namespace LowPolyWorldbuilder.Editor.Benchmarks
 {
     /// <summary>
-    /// T-02 benchmark: builds the synthetic 4 × 4 km world (2 m voxels, flat ground, noise hills, 50 spherical caves)
-    /// with several brick sizes and compares memory and access cost. Writes <c>Docs/Benchmarks/T-02_BrickSize.md</c>.
+    /// T-02 benchmark: builds the synthetic 4 × 4 km world (flat ground, noise hills, 50 spherical caves) with several
+    /// brick sizes and compares memory and access cost. Writes <c>Docs/Benchmarks/T-02_BrickSize.md</c> (2 m voxels)
+    /// or <c>Docs/Benchmarks/T-02_BrickSize_1m.md</c> (1 m voxels).
     /// </summary>
     public static class FieldBenchmark
     {
@@ -25,6 +26,14 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         {
             /// <summary>Brick edge length in voxels.</summary>
             public int BrickSize;
+            /// <summary>True if the world used the implicit solid ground (DECISIONS.md T02-4).</summary>
+            public bool SolidGround;
+            /// <summary>Per-voxel distance blocks.</summary>
+            public int DistanceBlocks;
+            /// <summary>Palette-encoded material blocks.</summary>
+            public int PaletteBlocks;
+            /// <summary>Raw material blocks.</summary>
+            public int RawBlocks;
             /// <summary>Generation statistics.</summary>
             public FieldGenerationStats Generation;
             /// <summary>Stored bricks.</summary>
@@ -45,7 +54,6 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             public double HashMs;
         }
 
-        private const float VoxelSize = 2f;
         private const float HalfExtent = 2000f;
         private const int CaveCount = 50;
         private const uint Seed = 20261207u;
@@ -54,29 +62,78 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         [MenuItem("Window/Low Poly Worldbuilder/Development/Run Field Benchmark (T-02)")]
         public static void RunAndReport()
         {
-            var results = new[] { Run(3), Run(4), Run(5) };
-            string path = WriteReport(results);
+            WarmUp();
+            var results = new[] { Run(3, 2f, false), Run(4, 2f, false), Run(5, 2f, false) };
+            string path = WriteReport(results, 2f, "T-02_BrickSize.md");
             UnityEngine.Debug.Log("[LPW] Field benchmark written to " + path);
+        }
+
+        /// <summary>
+        /// Runs the benchmark at the 1 m target resolution (DECISIONS.md P-3) with 8³ and 16³ bricks
+        /// (32³ already fails the budget at 2 m) and writes <c>Docs/Benchmarks/T-02_BrickSize_1m.md</c>.
+        /// </summary>
+        [MenuItem("Window/Low Poly Worldbuilder/Development/Run Field Benchmark at 1 m (T-02)")]
+        public static void RunAndReportOneMetre()
+        {
+            WarmUp();
+            var results = new[] { Run(3, 1f, false), Run(3, 1f, true), Run(4, 1f, true) };
+            string path = WriteReport(results, 1f, "T-02_BrickSize_1m.md");
+            UnityEngine.Debug.Log("[LPW] Field benchmark written to " + path);
+        }
+
+        /// <summary>
+        /// Generates a small world once per brick size so Burst has compiled every job (the editor compiles
+        /// asynchronously and runs managed code until then) before anything is timed.
+        /// </summary>
+        private static void WarmUp()
+        {
+            for (int shift = 3; shift <= 5; shift++)
+            {
+                using (var scope = new NativeScope("BenchmarkWarmUp"))
+                {
+                    SyntheticTerrainSource source = SyntheticTerrainSource.Create(Seed, 64f, 2, Allocator.Persistent);
+                    var field = new TerrainField(scope, 1f, shift);
+                    try
+                    {
+                        FieldGenerator.Generate(field, source, source.BrickBounds(1f, field.BrickSize));
+                        field.ComputeContentHash();
+                    }
+                    finally
+                    {
+                        field.Dispose();
+                        source.Dispose();
+                    }
+                }
+            }
         }
 
         /// <summary>Entry point for <c>-executeMethod</c>.</summary>
         public static void RunFromCommandLine() => RunAndReport();
 
-        /// <summary>Builds the synthetic world with the given brick shift and measures it.</summary>
-        public static Result Run(int brickShift)
+        /// <summary>Entry point for <c>-executeMethod</c> (1 m voxels).</summary>
+        public static void RunOneMetreFromCommandLine() => RunAndReportOneMetre();
+
+        /// <summary>Builds the synthetic world with the given brick shift and voxel size and measures it.</summary>
+        public static Result Run(int brickShift, float voxelSize, bool solidGround)
         {
             var scope = new NativeScope("Benchmark");
-            var field = new TerrainField(scope, VoxelSize, brickShift, 1 << 16);
             SyntheticTerrainSource source = SyntheticTerrainSource.Create(Seed, HalfExtent, CaveCount, Allocator.Persistent);
+            source.SolidGround = solidGround;
+            source.GroundY = -8f;
+            int ground = solidGround ? source.GroundBrickY(voxelSize, 1 << brickShift) : FieldConstants.NoGround;
+            var field = new TerrainField(scope, voxelSize, brickShift, 1 << 16, ground, SyntheticTerrainSource.RockMaterial);
             try
             {
-                var result = new Result { BrickSize = 1 << brickShift };
-                result.Generation = FieldGenerator.Generate(field, source, source.BrickBounds(VoxelSize, field.BrickSize));
+                var result = new Result { BrickSize = 1 << brickShift, SolidGround = solidGround };
+                result.Generation = FieldGenerator.Generate(field, source, source.BrickBounds(voxelSize, field.BrickSize));
                 result.Bricks = field.BrickCount;
                 result.DenseBricks = field.DenseBrickCount;
                 result.UniformBricks = field.UniformBrickCount;
                 result.MemoryBytes = field.EstimateMemoryBytes();
-                result.DenseBytes = (long)field.DenseBrickCount * field.DenseBrickBytes;
+                result.DenseBytes = field.DenseDataBytes;
+                result.DistanceBlocks = field.DistanceBlockCount;
+                result.PaletteBlocks = field.PaletteBlockCount;
+                result.RawBlocks = field.RawBlockCount;
 
                 const int reads = 2_000_000;
                 const int rays = 20_000;
@@ -92,13 +149,13 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                     {
                         float2 xz = rng.NextFloat2() * (HalfExtent * 1.9f) - HalfExtent * 0.95f;
                         float y = source.Height(xz) + rng.NextFloat(-6f, 6f);
-                        points[i] = (int3)math.floor(new float3(xz.x, y, xz.y) / VoxelSize);
+                        points[i] = (int3)math.floor(new float3(xz.x, y, xz.y) / voxelSize);
                     }
 
                     for (int i = 0; i < rays; i++)
                     {
                         float2 xz = rng.NextFloat2() * (HalfExtent * 1.9f) - HalfExtent * 0.95f;
-                        origins[i] = new float3(xz.x, source.Height(xz) + 4f, xz.y) / VoxelSize;
+                        origins[i] = new float3(xz.x, source.Height(xz) + 4f, xz.y) / voxelSize;
                         directions[i] = rng.NextDirection() * 0.5f;
                     }
 
@@ -136,13 +193,13 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             }
         }
 
-        private static string WriteReport(Result[] results)
+        private static string WriteReport(Result[] results, float voxelSize, string fileName)
         {
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
             sb.AppendLine("# T-02 Benchmark: brick size");
             sb.AppendLine();
-            sb.AppendLine("Synthetic world: 4 × 4 km, 2 m voxels, flat west half, noise hills up to 150 m in the east half, " +
+            sb.AppendLine("Synthetic world: 4 × 4 km, " + voxelSize.ToString(ci) + " m voxels, flat west half, noise hills up to 150 m in the east half, " +
                           "solid slab down to -64 m, 50 spherical caves (radius 8 to 24 m). Narrow band ±" +
                           FieldConstants.MaxDistance.ToString(ci) + " voxels, 6-byte voxels.");
             sb.AppendLine();
@@ -150,24 +207,28 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                           $"{SystemInfo.systemMemorySize / 1024} GB RAM. Unity {Application.unityVersion}. " +
                           $"Generated {DateTime.Now:yyyy-MM-dd} by `FieldBenchmark` (menu *Window > Low Poly Worldbuilder > Development*).");
             sb.AppendLine();
-            sb.AppendLine("| Brick | Stored bricks | Dense | Uniform | Dense data | Total memory | Generation | Random read | Trilinear sample | Content hash |");
-            sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
+            sb.AppendLine("| Brick | Ground | Stored bricks | Dense | Uniform | Distance / palette / raw blocks | Dense data | Total memory | Generation | Random read | Trilinear sample | Content hash |");
+            sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|");
             foreach (Result r in results)
             {
                 sb.AppendLine(string.Format(ci,
-                    "| {0}³ | {1:N0} | {2:N0} | {3:N0} | {4:N0} MB | **{5:N0} MB** | {6:N1} s | {7:N1} ns | {8:N1} ns | {9:N0} ms |",
-                    r.BrickSize, r.Bricks, r.DenseBricks, r.UniformBricks, r.DenseBytes / 1048576.0, r.MemoryBytes / 1048576.0,
+                    "| {0}³ | {1} | {2:N0} | {3:N0} | {4:N0} | {5:N0} / {6:N0} / {7:N0} | {8:N0} MB | **{9:N0} MB** | {10:N1} s | {11:N1} ns | {12:N1} ns | {13:N0} ms |",
+                    r.BrickSize, r.SolidGround ? "implicit" : "slab", r.Bricks, r.DenseBricks, r.UniformBricks,
+                    r.DistanceBlocks, r.PaletteBlocks, r.RawBlocks, r.DenseBytes / 1048576.0, r.MemoryBytes / 1048576.0,
                     r.Generation.Milliseconds / 1000.0, r.RandomReadNs, r.TrilinearNs, r.HashMs));
             }
 
             sb.AppendLine();
             sb.AppendLine("- *Random read*: single-threaded Burst job, 2 M point reads at random positions within ±6 m of the surface (hash lookup per read).");
             sb.AppendLine("- *Trilinear sample*: single-threaded Burst job, 20 k short random rays near the surface, 64 samples each, with the sampler's brick cache.");
-            sb.AppendLine("- *Total memory*: dense blocks plus brick table capacity. TR-02 budget: under 1 GB (1024 MB).");
+            sb.AppendLine("- *Ground*: `slab` stores the solid down to -64 m as uniform bricks; `implicit` leaves everything below -8 m to the " +
+                          "field's implicit solid ground (DECISIONS.md T02-4) and has no walls at the world's sides.");
+            sb.AppendLine("- *Storage*: distances 2 bytes per voxel, materials uniform, 16-entry palette with 4-bit indices, or raw 4 bytes (DECISIONS.md T02-3).");
+            sb.AppendLine("- *Total memory*: data blocks plus brick table capacity. TR-02 budget: under 1 GB (1024 MB).");
 
             string folder = Path.Combine(PackagePaths.ToolRootFullPath, "Docs", "Benchmarks");
             Directory.CreateDirectory(folder);
-            string path = Path.Combine(folder, "T-02_BrickSize.md");
+            string path = Path.Combine(folder, fileName);
             File.WriteAllText(path, sb.ToString().Replace("\r\n", "\n"));
             return path;
         }

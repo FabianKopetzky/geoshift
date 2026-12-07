@@ -24,6 +24,16 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         /// <summary>Voxel edge length in metres.</summary>
         public float VoxelSize;
 
+        /// <summary>Bricks with a Y coordinate below this read as <see cref="GroundValue"/> when absent; <see cref="FieldConstants.NoGround"/> for none.</summary>
+        public int GroundBrickY;
+
+        /// <summary>Value of absent bricks below the ground level.</summary>
+        public Voxel GroundValue;
+
+        /// <summary>Value of every voxel of an absent brick: solid ground below the ground level, otherwise air.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Voxel DefaultValue(int3 brick) => brick.y < GroundBrickY ? GroundValue : FieldConstants.Air;
+
         /// <summary>Brick edge length in voxels.</summary>
         public int BrickSize => 1 << BrickShift;
 
@@ -32,7 +42,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         public int3 VoxelToBrick(int3 voxel) => voxel >> BrickShift;
 
         /// <summary>Looks up a brick record.</summary>
-        /// <returns>False if the brick is absent (all air).</returns>
+        /// <returns>False if the brick is absent (every voxel is <see cref="DefaultValue"/>).</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryGetRecord(int3 brick, out BrickRecord record)
         {
@@ -46,12 +56,13 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             return false;
         }
 
-        /// <summary>Reads one voxel. Space without data reads as <see cref="FieldConstants.Air"/>.</summary>
+        /// <summary>Reads one voxel. Space without data reads as <see cref="DefaultValue"/>.</summary>
         public Voxel GetVoxel(int3 voxel)
         {
-            if (!TryGetRecord(voxel >> BrickShift, out BrickRecord record))
+            int3 brick = voxel >> BrickShift;
+            if (!TryGetRecord(brick, out BrickRecord record))
             {
-                return FieldConstants.Air;
+                return DefaultValue(brick);
             }
 
             return ReadFromRecord(record, voxel, BrickShift);
@@ -61,14 +72,40 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static unsafe Voxel ReadFromRecord(in BrickRecord record, int3 voxel, int brickShift)
         {
-            if (record.Dense == IntPtr.Zero)
+            if (record.Distances == IntPtr.Zero && record.Materials == IntPtr.Zero)
             {
                 return record.Uniform;
             }
 
             int mask = (1 << brickShift) - 1;
             int3 l = voxel & mask;
-            return ((Voxel*)record.Dense)[l.x + (l.y << brickShift) + (l.z << (2 * brickShift))];
+            return ReadIndex(record, l.x + (l.y << brickShift) + (l.z << (2 * brickShift)));
+        }
+
+        /// <summary>Reads the voxel at a linear index inside a brick (x fastest, then y, then z).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static unsafe Voxel ReadIndex(in BrickRecord record, int index)
+        {
+            short distance = record.Distances == IntPtr.Zero ? record.Uniform.Distance : ((short*)record.Distances)[index];
+            uint material;
+            switch (record.Encoding)
+            {
+                case MaterialEncoding.Palette:
+                {
+                    byte packed = ((byte*)record.Materials)[FieldConstants.PaletteHeaderBytes + (index >> 1)];
+                    material = ((uint*)record.Materials)[(packed >> ((index & 1) << 2)) & 15];
+                    break;
+                }
+
+                case MaterialEncoding.Raw:
+                    material = ((uint*)record.Materials)[index];
+                    break;
+                default:
+                    material = record.Uniform.MaterialBits;
+                    break;
+            }
+
+            return Voxel.FromBits(distance, material);
         }
     }
 
@@ -111,7 +148,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
                 _hasCache = true;
             }
 
-            return _cachedPresent ? FieldSnapshot.ReadFromRecord(_cachedRecord, voxel, _snapshot.BrickShift) : FieldConstants.Air;
+            return _cachedPresent ? FieldSnapshot.ReadFromRecord(_cachedRecord, voxel, _snapshot.BrickShift) : _snapshot.DefaultValue(brick);
         }
 
         /// <summary>Signed distance of one voxel, in voxels.</summary>

@@ -4,6 +4,18 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-02 revision · 1 m target resolution
+- Brick size 8³ (was 16³), chosen by the benchmark at 1 m voxels: `Docs/Benchmarks/T-02_BrickSize_1m.md`.
+- Bricks store distance and material as separate channels: distances 2 bytes per voxel, materials uniform, as a
+  16-entry palette with 4-bit indices, or raw (`MaterialEncoding`). `Voxel` is unchanged as the API value type.
+- Optional implicit ground: absent bricks below a ground level read as solid (`TerrainField` constructor,
+  `FieldSnapshot.DefaultValue`); `SyntheticTerrainSource.SolidGround`.
+- The 4 × 4 km synthetic world at 1 m needs 719 MB (was 1,721 MB at 8³ and 2,789 MB at 16³).
+- `TerrainField.DenseBrickBytes` became `DecodedBrickBytes`; new block counters and `DenseDataBytes`.
+- Default voxel size of `TerrainField` is 1 m.
+- Tests: implicit ground, material encoding transitions (uniform, palette, raw and back), palette compaction,
+  budget extrapolation at 1 m.
+
 ### T-02 · Sparse terrain field
 - `Terrain.Fields`: `FieldConstants` (16³ bricks, ±2 voxel band), 6-byte `Voxel`, `BrickRecord`, `TerrainField`
   (sparse brick table, uniform/dense bricks, automatic collapse and expansion, unbounded writes, bounds, content hash,
