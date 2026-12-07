@@ -4,6 +4,17 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-04 · Field mesh view and incremental remeshing
+- `Terrain.Meshing.FieldMeshView`: renders a `TerrainField` in any scene with pooled `TerrainSectionRenderer`s;
+  own dirty channel, affected-section marking across borders, nearest-first parallel remeshing with a per-frame cap,
+  upload frame budget, `OnSectionMeshed` and `SectionRemoved` events, host-supplied `HideFlags`, statistics.
+- `FieldMeshViewSettings` (section size, mesher settings, budgets, material, layer, shadows).
+- Mesher: edge crossings are kept strictly inside edges, so zero-distance voxels cannot create zero-area triangles.
+- Tests: watertight across sections after the initial build and while a carve crosses section borders, exactly the
+  affected sections remesh, nearest first, empty sections return to the pool, hide flags, disposal; PlayMode frame
+  time of the demo (6.5 ms average).
+- Demo scene `Samples/Tickets/T-04/T-04_IncrementalRemesh.unity`: a sphere carves a trench every frame, with counters.
+
 ### T-03 · Surface Nets mesher
 - `Terrain.Meshing`: `SurfaceNetsMesher` and the Burst job `SurfaceNetsJob` (one vertex per surface cell at the mass
   point of edge crossings, quads split along the shorter diagonal, gradient normals, degenerate triangle removal,

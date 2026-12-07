@@ -316,6 +316,8 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             Indices.Add((uint)c);
         }
 
+        private const float CrossingMargin = 1f / 256f;
+
         /// <summary>Average of the edge crossings of a cell, relative to its first corner.</summary>
         private static float3 MassPoint(float* corners)
         {
@@ -337,7 +339,9 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                         continue;
                     }
 
-                    float t = d0 / (d0 - d1);
+                    // Kept strictly inside the edge: a voxel at exactly zero distance would otherwise put the vertices
+                    // of several cells on the same corner, giving zero-area triangles (and holes once removed).
+                    float t = math.clamp(d0 / (d0 - d1), CrossingMargin, 1f - CrossingMargin);
                     float3 p = Corner(c);
                     p[math.tzcnt(bit)] += t;
                     sum += p;

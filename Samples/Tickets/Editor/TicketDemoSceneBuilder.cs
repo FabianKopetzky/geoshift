@@ -22,6 +22,7 @@ namespace LowPolyWorldbuilder.Samples.Tickets
             Build("T-01", "NoisePreview", typeof(T01NoisePreview));
             Build("T-02", "SparseField", typeof(T02BrickVisualizer));
             Build("T-03", "SurfaceNets", typeof(T03MesherDemo));
+            Build("T-04", "IncrementalRemesh", typeof(T04RemeshDemo));
             AssetDatabase.SaveAssets();
         }
 

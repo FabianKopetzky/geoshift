@@ -201,7 +201,32 @@ Meshing one dense 8³ brick at 1 m with jitter 0.5 takes **0.11 ms** (Burst, sin
 bricks of the synthetic terrain, about 96 triangles each). Gate: under 0.5 ms. The job compiles synchronously
 (`CompileSynchronously`) so the first remesh in the editor is not run as managed code.
 
- (2026-12-07, resolve Q-1 to Q-5)
+### T03-5 · Crossings kept inside edges (found in T-04)
+Voxels at exactly zero distance (a carve brush hits them easily) put the edge crossing on a voxel corner, so several
+cells could place their vertex on the same point: zero-area triangles, and holes once those are removed. Crossings
+are clamped to [1/256, 255/256] of the edge, so every vertex lies strictly inside its own cell.
+
+## T-04
+
+### T04-1 · Section size 4³ bricks
+The ticket suggests one brick per section; at 8³ bricks and 1 m that is an 8 m section, which would mean hundreds of
+thousands of GameObjects for a 4 × 4 km world. Default `SectionBricks = 4` (32 m); configurable. The streamer later
+works on chunks anyway (T-16 to T-19).
+
+### T04-2 · Scheduling
+- A changed brick marks every section whose meshing reads it: the sections of the bricks one step around it (meshing
+  reads 2 voxels below and 1 above a region). Tests compare the remeshed sections with exactly this set.
+- Dirty sections are meshed nearest to the viewer first (`MinHeap`), up to `MaxSectionsPerFrame` (default 32) as
+  parallel Burst jobs that **complete inside `Update`**, so the field can be edited on the main thread right
+  afterwards without a sync point. Uploads stop when the upload `FrameBudget` (default 2 ms) is spent; at least one
+  upload happens per frame, and meshed but not uploaded sections wait in their slot. Jobs spanning frames are a T-43
+  option.
+- Sections that become empty return their renderer to the pool (`SectionRemoved`); `OnSectionMeshed(section, mesh)`
+  is raised after each upload.
+- Measured (`RemeshDemoPerformanceTests`): the carve demo (256 × 256 m terrain, a 5 m sphere carved every frame with
+  managed `SetVoxel` calls) averages 6.5 ms per frame, worst 8.3 ms.
+
+## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)
 - **4 × 4 km stays the target.** Worlds usually start smaller; some may reach about 6 × 6 km.
