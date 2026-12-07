@@ -219,7 +219,7 @@ T02-3, T02-4).
 ### P-6 · World extent: terrain tiles like Unity terrain (Q-4, resolves O-6)
 Changes WA-03, WA-04 and ST-22 (the Requirements Specification is annotated):
 - The world has an **extent made of square terrain tiles**, like Unity terrain "batches". The tile size is chosen at
-  creation (64, 128 or 256 m; proposal: 128 m default) and is the same for every tile. Data store tiles (T-06) use
+  creation (64, 128 or 256 m; 128 m default, confirmed by the product owner) and is the same for every tile. Data store tiles (T-06) use
   the same footprint.
 - A new world starts with a chosen grid of tiles (for example 4 × 4). It **grows tile by tile in any direction**: the
   user picks where (like Unity's *Create Neighbor Terrains*).
@@ -235,7 +235,7 @@ Changes WA-03, WA-04 and ST-22 (the Requirements Specification is annotated):
 ### P-7 · Resolution and art style (Q-5)
 - The resolution is a **per-world setting**. About **1 m facets** is the normal detailed end (assets of 400 to 500
   triangles next to it); finer resolutions (down to 0.5 m) must stay possible.
-- Wizard presets (T-07), proposal: Coarse 2 m, **Standard 1 m (default)**, Fine 0.75 m, Very fine 0.5 m, plus a custom
+- Wizard presets (T-07), confirmed by the product owner: Coarse 2 m, **Standard 1 m (default)**, Fine 0.75 m, Very fine 0.5 m, plus a custom
   value. Default shading: Faceted (T-05).
 
 ## Open issues found in the documents (to resolve in the named ticket)
