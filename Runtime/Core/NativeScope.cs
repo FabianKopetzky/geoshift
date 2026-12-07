@@ -42,6 +42,7 @@ namespace LowPolyWorldbuilder.Core
         private readonly object _lock = new object();
         private long _liveBytes;
         private long _peakBytes;
+        private long _nextToken;
 
         /// <summary>Creates a scope.</summary>
         /// <param name="name">Owner name shown in reports, for example the world name.</param>
@@ -165,6 +166,42 @@ namespace LowPolyWorldbuilder.Core
 
         /// <summary>Stops tracking memory registered with <see cref="Track"/>. Does not free it.</summary>
         public void Untrack(void* key) => Remove(key);
+
+        /// <summary>
+        /// Registers memory owned by a container that hides its pointer (hash maps, lists) for accounting.
+        /// Returns a token for <see cref="UpdateContainer"/> and <see cref="UntrackContainer"/>.
+        /// </summary>
+        /// <param name="tag">Category for reports.</param>
+        /// <param name="bytes">Current size estimate.</param>
+        public IntPtr TrackContainer(string tag, long bytes)
+        {
+            IntPtr token;
+            lock (_lock)
+            {
+                token = (IntPtr)(-(++_nextToken));
+            }
+
+            Add((void*)token, bytes, Allocator.Persistent, tag, false);
+            return token;
+        }
+
+        /// <summary>Updates the size estimate of a container registered with <see cref="TrackContainer"/>.</summary>
+        public void UpdateContainer(IntPtr token, long bytes)
+        {
+            lock (_lock)
+            {
+                if (_live.TryGetValue(token, out Entry entry))
+                {
+                    _liveBytes += bytes - entry.Bytes;
+                    _peakBytes = Math.Max(_peakBytes, _liveBytes);
+                    entry.Bytes = bytes;
+                    _live[token] = entry;
+                }
+            }
+        }
+
+        /// <summary>Stops tracking a container registered with <see cref="TrackContainer"/>.</summary>
+        public void UntrackContainer(IntPtr token) => Remove((void*)token);
 
         /// <summary>Live allocations grouped by tag, sorted by bytes (largest first).</summary>
         public List<TagStats> GetTagStats()

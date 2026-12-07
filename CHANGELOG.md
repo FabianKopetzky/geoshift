@@ -4,6 +4,21 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-02 · Sparse terrain field
+- `Terrain.Fields`: `FieldConstants` (16³ bricks, ±2 voxel band), 6-byte `Voxel`, `BrickRecord`, `TerrainField`
+  (sparse brick table, uniform/dense bricks, automatic collapse and expansion, unbounded writes, bounds, content hash,
+  memory estimate), `FieldSnapshot` (job view), `FieldSampler` (cached point, trilinear and gradient sampling),
+  `DirtyTracker` with independent `DirtyChannel`s.
+- `FieldGenerator` and `IFieldSource` (Burst brick classification and fill), `SphereFieldSource`,
+  `SyntheticTerrainSource` (benchmark world).
+- `NativeScope` can track container memory (`TrackContainer`).
+- Benchmark harness `Editor/Benchmarks/FieldBenchmark` and report `Docs/Benchmarks/T-02_BrickSize.md`:
+  16³ chosen, 633 MB for the 4 × 4 km synthetic world (TR-02 met).
+- Tests: get/set across brick borders in all octants, collapse and expansion, analytic sphere distance and gradient,
+  Burst snapshot reads, content hash, dirty channels, determinism, memory extrapolation, leak checks.
+- PlayMode smoke test for all ticket demo scenes, with screenshots.
+- Demo scene `Samples/Tickets/T-02/T-02_SparseField.unity`: brick visualiser with switchable brick size.
+
 ### T-01 · Core primitives
 - `CoordMath` (negative-safe `FloorDiv`/`FloorMod`, power-of-two variants, world/voxel/brick/local conversions),
   `Morton` (2D/3D, signed), `Aabb`, `IntAabb`, `ChunkCoord`.

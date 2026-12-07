@@ -103,6 +103,40 @@ maps), by pointer and tag. At `Dispose` it frees leaked raw blocks and reports e
 `MinHeap<T>` pops equal priorities in insertion order, so streaming order is deterministic, and supports O(n)
 `RemoveAll` (cancel obsolete requests) and `Reprioritize` (camera moved).
 
+## T-02
+
+### T02-1 · Brick size 16³ (benchmark)
+`Docs/Benchmarks/T-02_BrickSize.md`: on the synthetic 4 × 4 km world (2 m voxels), 32³ bricks need 1,290 MB and
+**fail TR-02**; 16³ need 633 MB; 8³ (measured as an extra data point) need 388 MB at similar read cost but take about
+twice as long to generate and hold 7× more table entries. Chosen: **16³** (`FieldConstants.BrickShift = 4`), the
+spec's other candidate, within budget with headroom. The Requirements Specification (section 10) was updated from 32³.
+The brick size is a constructor parameter of `TerrainField` (8, 16 or 32), so the choice can be revisited by changing
+one constant. Options if the reference world (T-43) exceeds the budget: 8³ bricks, or a two-level layout
+(32³ bricks of 8³ tiles, about 8³ memory with 32³ table sizes); see BACKLOG.
+
+### T02-2 · Field details
+- Distances are stored in **voxel units** (quantised to 1/16383 voxel within ±2 voxels), so they do not depend on
+  the voxel size; Resample (T-39) only resamples positions.
+- **Absent bricks are air.** Fully saturated air voxels are normalised to the canonical `FieldConstants.Air` value
+  (no material), so empty space always collapses. Saturated solid voxels keep their material (needed for material
+  inheritance, ST-17).
+- `Tint = 0` means "no tint" (neutral). T-13 defines the rest of the encoding around that.
+- Dense blocks: one native block per brick through `NativeScope` with a free list of up to 256 blocks
+  (the suggested "pooled native allocation per brick"). Table: `NativeParallelHashMap<int3, int>` into a
+  `NativeList<BrickRecord>`; removal swaps the last record into the hole.
+- **Dirty tracking with channels:** writers add to a pending set; `Flush` copies it into every `DirtyChannel`.
+  The remesher (T-04) and the data store (T-06) each drain their own channel, so neither steals the other's changes.
+- `FieldSampler` caches the last brick. Its gradient (central differences, one-voxel stencil) is accurate within
+  about ±0.5 voxels of the surface; farther out the stencil reaches the saturated band edge by design.
+- `ComputeContentHash` is an order-independent 64-bit sum of per-brick xxHash3 values, computed in a Burst job.
+- `FieldGenerator` + `IFieldSource`: Burst pipeline that classifies bricks conservatively and fills only surface
+  candidates in memory-bounded batches. Each source registers its generic jobs with `RegisterGenericJobType`.
+- `ArchitectureRules` treats types with `$` in their name (Burst direct-call codegen) as compiler generated.
+
+### T02-3 · Demo scene smoke test
+`Tests/PlayMode/DemoSceneSmokeTests` loads every ticket demo scene, runs ten frames (error logs fail the test) and
+saves a camera capture to `<project>/Logs/LPW/Screens/` for visual review.
+
 ## Open issues found in the documents (to resolve in the named ticket)
 
 - **O-1 (T-17/T-18):** `Terrain.TerrainVisualLayer` and `Terrain.Collision.TerrainCollisionLayer` implement
@@ -114,5 +148,10 @@ maps), by pointer and tag. At `Dispose` it frees leaked raw blocks and reports e
   (MatA, MatB, Blend). Interpolation across a triangle's three vertices can still show more than two materials.
 - **O-4 (T-35/T-37):** the map's zone overlay needs Maps to read Zones, which 2.3 forbids. Proposal: allow
   Maps â†’ Zones (both are leaf modules) or route it through the root API.
+- **O-6 (T-07):** "Flat ground at a chosen height" and "the world has no bounds" (WA-03, WA-04) do not say how far the
+  flat ground extends, or how deep the solid goes. The field treats absent space as air, so a start state is a finite
+  slab: its sides and underside are surfaces that cost triangles. To ask before T-07: a finite flat area of a chosen
+  size (proposal: 1 × 1 km, extended by sculpting), or an infinite ground plane (needs a "solid below Y" default in the
+  field and mesher).
 - **O-5:** UX-10 asks for feature modules as separate assemblies "where practical"; the tickets (by request) use
   only four assemblies. The tickets win.

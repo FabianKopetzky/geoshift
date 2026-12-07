@@ -912,7 +912,7 @@ Each question has a recommended default that the document already assumes.
 Starting values for all main settings. All are adjustable, and numeric budgets are validated in Milestone 0.
 
 - **Resolution (voxel size):** 2 m (*Low Poly* preset)
-- **Authoring brick size:** 32³ voxels
+- **Authoring brick size:** 16³ voxels (chosen by the T-02 benchmark; 32³ exceeded TR-02)
 - **Chunk size:** 64 m (range 16–512 m, multiple of voxel size)
 - **Terrain LOD levels:** 4, each doubling the voxel size
 - **Layer radii:** terrain visual 1.5 km, far proxy 3 km, foliage 250 m, objects 400 m, collision 150 m
