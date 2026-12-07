@@ -10,11 +10,11 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-03 | Surface Nets mesher | Approved | EditMode 82/82, PlayMode 6/6, 0 warnings, 0.11 ms per dense 8³ brick |
 | T-04 | Field mesh view and incremental remeshing | Done, awaiting review | EditMode 89/89, PlayMode 8/8, 0 warnings, carve demo 6.5 ms/frame |
 | T-05 | Terrain shader v1 (URP) | Done, awaiting review | EditMode 93/93, PlayMode 9/9, 0 warnings. Manual: Frame Debugger (SRP Batcher), Forward and Forward+ renderers, shadows |
-| T-06 | World asset and data store | Not started | Must include the tile extent (DECISIONS.md P-6) |
+| T-06 | World asset and data store | Done, awaiting review | EditMode 104/104, PlayMode 10/10, 0 warnings. Gate: hash identical across a real domain reload, crash keeps the old file, the dummy migrator runs |
 
 ## Next session
-1. Start T-06 (world asset and data store) with the tile extent from DECISIONS.md P-6.
-2. T-06/T-07 must implement the tile extent model from DECISIONS.md P-6 (tiles, flat start, expand with edge blending).
+1. Start T-07 (world scene, editor world view, setup wizard). It must add extent clipping (open edges at the extent border, BACKLOG) and tile expansion with a flat start blended to its neighbours (P-6).
+2. The extent data model (tile list, tile size, base height) exists in `WorldAsset` since T-06; T-07 adds its behaviour.
 
 ## Handoff notes for the next agent
 - The product owner approved T-00 to T-03 and asked to continue ticket by ticket; mark finished tickets
@@ -27,3 +27,4 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
   when inserting before them. Long shell commands fail on Windows: write a script file first.
 - Batch commands: see the lowpoly-worldbuilder skill. The demo scene list is in
   `Samples/Tickets/Editor/TicketDemoSceneBuilder.BuildAll`.
+

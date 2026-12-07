@@ -241,7 +241,35 @@ works on chunks anyway (T-16 to T-19).
 - Tint is provisional until T-13: 0 neutral, 1 to 255 scale brightness from 0.6 to 1.4.
 - No GBuffer pass yet: in URP's Deferred path the terrain would not draw. Deferred is a Should item (TC-21); see BACKLOG.
 
-, resolve Q-1 to Q-5)
+## T-06
+
+### T06-1 · Data does not know the terrain field
+- The dependency rule lets `Data` use only `Core`, so `WorldDataStore` works on `TileData` (opaque brick payloads),
+  not on `TerrainField` as the ticket sketches (`LoadTile`/`SaveDirtyTiles` on a field).
+- `Terrain.Fields.FieldTileSerializer` converts a field's bricks inside a tile footprint to `TileData` and back.
+  It stores the channels exactly as the field holds them (uniform, per-voxel distances, palette or raw materials;
+  T02-3), so loading needs no re-encoding and keeps the content hash.
+- The root-API `WorldStorage` glues asset, field and store together: create the field, load all, save all, save dirty.
+  It turns field edits into dirty tiles through its own `DirtyChannel`.
+
+### T06-2 · Storage tiles are the extent tiles
+- DS-03 suggests 256 m storage tiles; here storage tiles equal the extent tiles from P-6 (`WorldAsset.TileSize`
+  64/128/256 m, default 128). A tile is a whole number of bricks, so at 0.75 m voxels a "128 m" tile is 21 bricks
+  (126 m). One grid for extent, expansion and files keeps a tile's data in exactly one file.
+
+### T06-3 · File and integrity details
+- Tile file `tile_x_z.lpwt`: a 16-byte header (magic, version, CRC-32 of the body, length) that never changes, then the
+  body. The body holds a brick table (coordinate, flags, offset, compressed and raw length) and Deflate blobs.
+  `TileFile.TryReadBrick` reads one brick without inflating the others.
+- Atomic write: `.tmp` is flushed to disk, then `File.Replace` swaps it in and keeps `.bak`. A tile without bricks
+  deletes its files.
+- A damaged tile (checksum or format error) loads its `.bak` with a warning. A file from a newer format version is
+  refused with a clear message instead of guessing.
+- The data folder `<AssetName>.worlddata` sits next to the asset. Its name is pinned on first use, so renaming the
+  asset later keeps the folder.
+- `Crc32` and `FormatRegistry` are instances (no static state). The migrator chain runs one step per version.
+
+## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)
 - **4 × 4 km stays the target.** Worlds usually start smaller; some may reach about 6 × 6 km.

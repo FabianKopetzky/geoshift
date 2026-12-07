@@ -4,6 +4,19 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-06 · World asset and data store
+- `WorldAsset` (*Assets > Create > Low Poly Worldbuilder > World*): GUID, voxel size, chunk size, shading defaults
+  (`ShadingStyle`, hybrid angle, jitter), data folder name, ground level, and the tile extent (tile size 64/128/256 m,
+  tile list, base height, tile geometry helpers).
+- `Data`: `Crc32`, `AtomicFile` (temp, replace, `.bak`), `TileData`/`TileFile` (versioned, checksummed,
+  per-brick Deflate, single-brick read), `IFormatMigrator` with `FormatRegistry`, and `WorldDataStore` (data folder,
+  tile read/write, backup fallback, dirty tiles).
+- `Terrain.Fields.FieldTileSerializer` (field and tile conversion) and `TerrainField.WriteEncodedBrick`.
+- `WorldStorage`: create, load, save all and save dirty for a world's field.
+- Tests: CRC reference value, tile round trip and corruption, save/reload hash across a real domain reload, dirty
+  tiles, simulated crash, backup fallback, migrator chain, missing migrator, tile geometry.
+- Demo scene `Samples/Tickets/T-06/T-06_WorldDataStore.unity`.
+
 ### T-05 · Terrain shader v1 (URP)
 - `Shaders/Terrain/LPWTerrain.shader` (`LowPolyWorldbuilder/Terrain`): ForwardLit, ShadowCaster, DepthOnly and
   DepthNormals passes; Faceted, Smooth and Hybrid shading as a material property; palette colours from the vertex

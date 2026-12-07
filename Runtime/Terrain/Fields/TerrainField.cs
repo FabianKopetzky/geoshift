@@ -357,6 +357,54 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             Dirty.MarkDirty(brick);
         }
 
+        /// <summary>
+        /// Stores a brick from its encoded channels as they are (loading, <see cref="FieldTileSerializer"/>). Null
+        /// pointers mean a uniform channel; <paramref name="materials"/> must match <paramref name="encoding"/>.
+        /// A brick equal to its default value is removed.
+        /// </summary>
+        internal void WriteEncodedBrick(int3 brick, Voxel uniform, short* distances, MaterialEncoding encoding, int paletteCount, byte* materials)
+        {
+            if (distances == null && encoding == MaterialEncoding.Uniform)
+            {
+                SetBrickUniform(brick, uniform);
+                return;
+            }
+
+            bool exists = _lookup.TryGetValue(brick, out int index);
+            BrickRecord record = exists ? _records[index] : new BrickRecord { Coord = brick };
+            ReleaseBlocks(ref record);
+            record.Uniform = uniform;
+            if (distances != null)
+            {
+                record.Distances = AllocateDistances();
+                UnsafeUtility.MemCpy((void*)record.Distances, distances, DistanceBlockBytes);
+            }
+
+            if (encoding == MaterialEncoding.Palette)
+            {
+                record.Materials = AllocatePalette();
+                record.PaletteCount = (byte)paletteCount;
+                UnsafeUtility.MemCpy((void*)record.Materials, materials, PaletteBlockBytes);
+            }
+            else if (encoding == MaterialEncoding.Raw)
+            {
+                record.Materials = AllocateRaw();
+                UnsafeUtility.MemCpy((void*)record.Materials, materials, RawBlockBytes);
+            }
+
+            record.Encoding = encoding;
+            if (exists)
+            {
+                Store(index, record);
+            }
+            else
+            {
+                AddRecord(record);
+            }
+
+            Dirty.MarkDirty(brick);
+        }
+
         /// <summary>Removes a brick (its space takes the default value).</summary>
         public void RemoveBrick(int3 brick)
         {

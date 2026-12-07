@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using LowPolyWorldbuilder.Terrain.Fields;
+using LowPolyWorldbuilder.Terrain.Materials;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace LowPolyWorldbuilder
+{
+    /// <summary>
+    /// A world (WA-01, DS-01): settings and the tile extent. Bulk data lives in the sibling data folder
+    /// <c>&lt;WorldName&gt;.worlddata/</c>, never in the asset or the scene.
+    /// </summary>
+    /// <remarks>
+    /// The extent is a set of square terrain tiles (DECISIONS.md P-6) that also serve as storage tiles (DS-03). A tile is a
+    /// whole number of bricks: about <see cref="TileSize"/> metres (exactly, when the brick size divides it).
+    /// </remarks>
+    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/World", fileName = "NewWorld", order = 0)]
+    public sealed class WorldAsset : ScriptableObject
+    {
+        /// <summary>Data folder suffix.</summary>
+        public const string DataFolderSuffix = ".worlddata";
+
+        /// <summary>Supported tile sizes in metres.</summary>
+        public static int[] SupportedTileSizes() => new[] { 64, 128, 256 };
+
+        [SerializeField] private string _guid = "";
+        [SerializeField] private float _voxelSize = 1f;
+        [SerializeField] private int _chunkSize = 64;
+        [SerializeField] private ShadingStyle _shadingStyle = ShadingStyle.Faceted;
+        [SerializeField, Range(1f, 60f)] private float _hybridAngle = 12f;
+        [SerializeField, Range(0f, 1f)] private float _jitter = 0.5f;
+        [SerializeField] private string _dataFolderName = "";
+        [SerializeField] private int _tileSize = 128;
+        [SerializeField] private float _baseHeight;
+        [SerializeField] private int _groundBrickY = FieldConstants.NoGround;
+        [SerializeField] private List<Vector2Int> _tiles = new List<Vector2Int>();
+
+        /// <summary>Stable identifier of the world.</summary>
+        public string Guid => _guid;
+
+        /// <summary>Voxel edge length in metres (the resolution; changing it is a Resample, TC-03).</summary>
+        public float VoxelSize { get => _voxelSize; set => _voxelSize = value; }
+
+        /// <summary>Runtime chunk edge length in metres (used from T-16).</summary>
+        public int ChunkSize { get => _chunkSize; set => _chunkSize = value; }
+
+        /// <summary>Default shading style (TC-04).</summary>
+        public ShadingStyle ShadingStyle { get => _shadingStyle; set => _shadingStyle = value; }
+
+        /// <summary>Hybrid shading threshold in degrees.</summary>
+        public float HybridAngle { get => _hybridAngle; set => _hybridAngle = value; }
+
+        /// <summary>Mesh vertex jitter, 0 to 1 (TC-05).</summary>
+        public float Jitter { get => _jitter; set => _jitter = value; }
+
+        /// <summary>
+        /// Name of the data folder next to the asset: <c>&lt;AssetName&gt;.worlddata</c> until it is pinned by the first
+        /// <see cref="GetDataFolderPath"/> in the editor (renaming the asset afterwards keeps the folder).
+        /// </summary>
+        public string DataFolderName => string.IsNullOrEmpty(_dataFolderName) ? name + DataFolderSuffix : _dataFolderName;
+
+        /// <summary>Nominal tile edge length in metres (64, 128 or 256).</summary>
+        public int TileSize
+        {
+            get => _tileSize;
+            set
+            {
+                if (Array.IndexOf(SupportedTileSizes(), value) < 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value), "Tile size must be 64, 128 or 256 m.");
+                }
+
+                _tileSize = value;
+            }
+        }
+
+        /// <summary>Height of new flat tiles in metres.</summary>
+        public float BaseHeight { get => _baseHeight; set => _baseHeight = value; }
+
+        /// <summary>Ground level of the field (absent bricks below it are solid, DECISIONS.md T02-4).</summary>
+        public int GroundBrickY { get => _groundBrickY; set => _groundBrickY = value; }
+
+        /// <summary>Brick edge length in metres.</summary>
+        public float BrickWorldSize => FieldConstants.BrickSize * _voxelSize;
+
+        /// <summary>Tile edge length in bricks: the nominal size rounded to whole bricks.</summary>
+        public int TileSizeBricks => math.max(1, (int)math.round(_tileSize / BrickWorldSize));
+
+        /// <summary>Actual tile edge length in metres.</summary>
+        public float TileWorldSize => TileSizeBricks * BrickWorldSize;
+
+        /// <summary>Tiles of the extent.</summary>
+        public IReadOnlyList<Vector2Int> Tiles => _tiles;
+
+        /// <summary>True if the tile is part of the extent.</summary>
+        public bool ContainsTile(int2 tile) => _tiles.Contains(new Vector2Int(tile.x, tile.y));
+
+        /// <summary>Adds a tile to the extent. Returns false if it was already there.</summary>
+        public bool AddTile(int2 tile)
+        {
+            if (ContainsTile(tile))
+            {
+                return false;
+            }
+
+            _tiles.Add(new Vector2Int(tile.x, tile.y));
+            return true;
+        }
+
+        /// <summary>Removes a tile from the extent. Returns false if it was not there.</summary>
+        public bool RemoveTile(int2 tile) => _tiles.Remove(new Vector2Int(tile.x, tile.y));
+
+        /// <summary>Replaces the extent with a rectangle of tiles from <paramref name="min"/> to <paramref name="max"/> (inclusive).</summary>
+        public void SetTileRect(int2 min, int2 max)
+        {
+            _tiles.Clear();
+            for (int z = min.y; z <= max.y; z++)
+            {
+                for (int x = min.x; x <= max.x; x++)
+                {
+                    _tiles.Add(new Vector2Int(x, z));
+                }
+            }
+        }
+
+        /// <summary>World-space XZ rectangle of a tile (min, max) in metres.</summary>
+        public float4 TileRect(int2 tile)
+        {
+            float size = TileWorldSize;
+            return new float4((float2)tile * size, (float2)(tile + 1) * size);
+        }
+
+        /// <summary>Tile containing a world position.</summary>
+        public int2 WorldToTile(float3 position) => (int2)math.floor(position.xz / TileWorldSize);
+
+        private void OnEnable()
+        {
+            if (string.IsNullOrEmpty(_guid))
+            {
+                _guid = System.Guid.NewGuid().ToString("N");
+            }
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Absolute path of the data folder next to the asset (editor only); null if the asset is not saved.</summary>
+        public string GetDataFolderPath()
+        {
+            string assetPath = UnityEditor.AssetDatabase.GetAssetPath(this);
+            if (string.IsNullOrEmpty(assetPath))
+            {
+                return null;
+            }
+
+            if (string.IsNullOrEmpty(_dataFolderName))
+            {
+                _dataFolderName = name + DataFolderSuffix;
+                UnityEditor.EditorUtility.SetDirty(this);
+            }
+
+            string folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(assetPath));
+            return System.IO.Path.Combine(folder ?? "", _dataFolderName);
+        }
+#endif
+    }
+}
