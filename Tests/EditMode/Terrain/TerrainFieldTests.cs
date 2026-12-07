@@ -169,7 +169,7 @@ namespace LowPolyWorldbuilder.Tests
             {
                 float3 n = rng.NextDirection();
                 // Near the surface, where meshing and picking evaluate normals. Farther out the one-voxel stencil
-                // reaches the saturated edge of the �2 voxel band and the gradient degrades by design.
+                // reaches the saturated edge of the ±2 voxel band and the gradient degrades by design.
                 float t = rng.NextFloat(-0.5f, 0.5f);
                 float3 p = sphere.Center + n * (sphere.Radius + t);
                 maxDistanceError = math.max(maxDistanceError, math.abs(sampler.Sample(p) - t));
@@ -362,7 +362,7 @@ namespace LowPolyWorldbuilder.Tests
         [Test]
         public void SyntheticWorldMemoryExtrapolatesBelowBudget()
         {
-            // 1 × 1 km sample of the benchmark world (half flat, half hills), extrapolated to 4 × 4 km (TR-02).
+            // 1 Ã— 1 km sample of the benchmark world (half flat, half hills), extrapolated to 4 Ã— 4 km (TR-02).
             SyntheticTerrainSource source = SyntheticTerrainSource.Create(20261207u, 500f, 3, Allocator.Persistent);
             var field = new TerrainField(_scope, 2f);
             try

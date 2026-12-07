@@ -4,8 +4,8 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
-### T-02 · Sparse terrain field
-- `Terrain.Fields`: `FieldConstants` (16³ bricks, ±2 voxel band), 6-byte `Voxel`, `BrickRecord`, `TerrainField`
+### T-02 Â· Sparse terrain field
+- `Terrain.Fields`: `FieldConstants` (16Â³ bricks, Â±2 voxel band), 6-byte `Voxel`, `BrickRecord`, `TerrainField`
   (sparse brick table, uniform/dense bricks, automatic collapse and expansion, unbounded writes, bounds, content hash,
   memory estimate), `FieldSnapshot` (job view), `FieldSampler` (cached point, trilinear and gradient sampling),
   `DirtyTracker` with independent `DirtyChannel`s.
@@ -13,13 +13,13 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
   `SyntheticTerrainSource` (benchmark world).
 - `NativeScope` can track container memory (`TrackContainer`).
 - Benchmark harness `Editor/Benchmarks/FieldBenchmark` and report `Docs/Benchmarks/T-02_BrickSize.md`:
-  16³ chosen, 633 MB for the 4 × 4 km synthetic world (TR-02 met).
+  16Â³ chosen, 633 MB for the 4 Ã— 4 km synthetic world (TR-02 met).
 - Tests: get/set across brick borders in all octants, collapse and expansion, analytic sphere distance and gradient,
   Burst snapshot reads, content hash, dirty channels, determinism, memory extrapolation, leak checks.
 - PlayMode smoke test for all ticket demo scenes, with screenshots.
 - Demo scene `Samples/Tickets/T-02/T-02_SparseField.unity`: brick visualiser with switchable brick size.
 
-### T-01 · Core primitives
+### T-01 Â· Core primitives
 - `CoordMath` (negative-safe `FloorDiv`/`FloorMod`, power-of-two variants, world/voxel/brick/local conversions),
   `Morton` (2D/3D, signed), `Aabb`, `IntAabb`, `ChunkCoord`.
 - `Rng` (PCG32), `Hash` (xxHash32/lowbias32), `Noise` (Perlin, Fbm, Ridged, Voronoi, domain warp). All Burst
@@ -29,7 +29,7 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
   noise ranges and continuity, Burst-versus-managed equality, allocation-free pool and heap, leak detection.
 - Demo scene `Samples/Tickets/T-01/T-01_NoisePreview.unity`: live Burst noise preview.
 
-### T-00 Â· Project skeleton and conventions
+### T-00 Ã‚Â· Project skeleton and conventions
 - Folder layout from Implementation Tickets 2.1 with a namespace marker (`NamespaceDoc`) for every namespace in 2.3.
 - Four assembly definitions: `LowPolyWorldbuilder.Runtime` (unsafe code on), `LowPolyWorldbuilder.Editor`,
   `LowPolyWorldbuilder.Tests.EditMode`, `LowPolyWorldbuilder.Tests.PlayMode`.
