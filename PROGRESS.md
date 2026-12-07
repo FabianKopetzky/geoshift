@@ -19,14 +19,22 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 2. The extent model is complete (T06-2, T07-2, T07-3); edits must stay inside the extent (ST-22 revised).
 
 ## Handoff notes for the next agent
-- The product owner approved T-00 to T-03 and asked to continue ticket by ticket; mark finished tickets
-  "Done, awaiting review". Their answers on world size, tiles, resolution are in DECISIONS.md P-4 to P-7.
+- The product owner approved T-00 to T-03 and later said "see everything so far as approved, continue". T-04 to
+  T-07 are "Done, awaiting review"; T-07 has manual gate checks (wizard, overlay toggles, Play Mode) for the user.
+  Their answers on world size, tiles and resolution are in DECISIONS.md P-4 to P-7.
 - Target resolution 1 m voxels, 8³ bricks, implicit ground (`TerrainField` ctor `groundBrickY`). Demos use
-  `SyntheticTerrainSource { SolidGround = true, GroundY = -8 }`.
-- Meshing: `SurfaceNetsMesher` (pure, Burst) and `FieldMeshView` (sections of 4³ bricks, `Update(viewer)` per frame).
+  `SyntheticTerrainSource { SolidGround = true, GroundY = -8 }` or `TileOperations.FillFlat`.
+- Meshing: `SurfaceNetsMesher` (pure, Burst, optional `TileExtent` clipping) and `FieldMeshView` (sections of 4³
+  bricks, `Update(viewer)` per frame, `FieldMeshViewSettings.Extent`).
+- World: `WorldAsset` (settings and tile extent) -> `WorldStorage`/`WorldDataStore` (tile files) -> `AuthoringContext`
+  (what tools use) created by `Editor.Core.EditorWorldHost` for the scene's `WorldAuthoring`. Tools in T-08+ edit
+  `context.Field`, then `field.CommitEdits()`; dirty tiles and remeshing follow automatically through dirty channels.
+  Edits must stay inside `context.Extent` (P-6).
+- Unity gotchas found: `NewScene` unloads assets only referenced from managed code (reload by path); NUnit
+  `Is.Not.Null` does not see destroyed Unity objects (use `x != null`); jobs reject `Allocator.Temp` containers.
 - Editing docs with Python from Bash: write files with `newline='
-'` (repo uses LF); keep `## ` headings intact
-  when inserting before them. Long shell commands fail on Windows: write a script file first.
+'` (repo uses LF). When inserting before a heading,
+  re-append the heading (replace anchor with block + anchor). Long shell commands fail on Windows: write a script
+  file first.
 - Batch commands: see the lowpoly-worldbuilder skill. The demo scene list is in
   `Samples/Tickets/Editor/TicketDemoSceneBuilder.BuildAll`.
-
