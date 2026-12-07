@@ -19,6 +19,7 @@ namespace LowPolyWorldbuilder.Samples.Tickets
         public static void BuildAll()
         {
             Build("T-00", "Foundation", typeof(T00FoundationDemo));
+            Build("T-01", "NoisePreview", typeof(T01NoisePreview));
             AssetDatabase.SaveAssets();
         }
 

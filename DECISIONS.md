@@ -77,6 +77,32 @@ into the project's default assemblies, as imported package samples would.
 Inside `LowPolyWorldbuilder.*`, the namespaces `LowPolyWorldbuilder.Editor` and `LowPolyWorldbuilder.Terrain` hide
 `UnityEditor.Editor` and `UnityEngine.Terrain`. Always write those two types fully qualified.
 
+## T-01
+
+### T01-1 · Random numbers and hashing
+- `Rng` is PCG32 (XSH-RR), verified against the reference sequence of `pcg32_srandom(42, 54)`. Chosen over
+  `Unity.Mathematics.Random` (xorshift) for better statistical quality and independent streams per seed.
+- `Hash` uses xxHash32 mixing for coordinates and lowbias32 for single values. Golden values were computed with an
+  independent Python port.
+- Direction and sphere sampling use rejection sampling instead of trigonometry, so results do not depend on the
+  platform math library.
+
+### T01-2 · Noise without permutation tables
+Lattice gradients come from `Hash.Hash32(cell, seed)` instead of a 256-entry permutation table: any seed works, there
+is no static data (PK-04), and the noise does not repeat every 256 units. Only `+ - *`, `floor` and `sqrt` are used.
+Managed results are frozen as golden values. Burst results are checked against managed ones with a tolerance of 1e-5
+(1e-4 for nested warp), because Burst may fuse multiply-adds. Measured Perlin range: about ±0.98 (documented as about [-1, 1]).
+
+### T01-3 · NativeScope design
+`NativeScope` is an instance owned by whoever owns the memory (a world, a test), never global. It tracks
+`NativeArray` allocations, raw `Malloc` blocks and externally allocated containers (`Track`/`Untrack`, for hash
+maps), by pointer and tag. At `Dispose` it frees leaked raw blocks and reports everything else as an error.
+
+### T01-4 · Own pool and heap
+`ObjectPool<T>` is used instead of `UnityEngine.Pool.ObjectPool<T>` to keep one small API with counters and a cap.
+`MinHeap<T>` pops equal priorities in insertion order, so streaming order is deterministic, and supports O(n)
+`RemoveAll` (cancel obsolete requests) and `Reprioritize` (camera moved).
+
 ## Open issues found in the documents (to resolve in the named ticket)
 
 - **O-1 (T-17/T-18):** `Terrain.TerrainVisualLayer` and `Terrain.Collision.TerrainCollisionLayer` implement

@@ -4,6 +4,16 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-01 · Core primitives
+- `CoordMath` (negative-safe `FloorDiv`/`FloorMod`, power-of-two variants, world/voxel/brick/local conversions),
+  `Morton` (2D/3D, signed), `Aabb`, `IntAabb`, `ChunkCoord`.
+- `Rng` (PCG32), `Hash` (xxHash32/lowbias32), `Noise` (Perlin, Fbm, Ridged, Voronoi, domain warp). All Burst
+  compatible and deterministic.
+- `ObjectPool<T>`, `MinHeap<T>`, `FrameBudget`, `NativeScope` (tagged native allocation tracking with leak assertion).
+- Tests: coordinate math in all octants, Morton round trips, PCG reference sequence, hash and noise golden values,
+  noise ranges and continuity, Burst-versus-managed equality, allocation-free pool and heap, leak detection.
+- Demo scene `Samples/Tickets/T-01/T-01_NoisePreview.unity`: live Burst noise preview.
+
 ### T-00 Â· Project skeleton and conventions
 - Folder layout from Implementation Tickets 2.1 with a namespace marker (`NamespaceDoc`) for every namespace in 2.3.
 - Four assembly definitions: `LowPolyWorldbuilder.Runtime` (unsafe code on), `LowPolyWorldbuilder.Editor`,
