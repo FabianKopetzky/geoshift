@@ -4,6 +4,31 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-15 · Cave painting workflow
+- Cutaway (MP-20): `Editor.Painting.SectionViewController` (section plane or box with yaw, flip), *Edit Cutaway* tool
+  with handles, outline in the scene view. Terrain shader clips through `LPW_EDITOR_CLIP` and the globals
+  `_LPW_ClipPlane`, `_LPW_ClipBox`, `_LPW_ClipParams`; `ClipVariantStripper` removes the keyword's variants from builds.
+- X-ray (MP-21): editor-only dithered terrain material (front and back faces); switching it on sets the paint filter to
+  all surfaces. `FieldMeshView.Material` / `Visible` and `AuthoringContext.MaterialOverride` swap or hide without remeshing.
+- Isolation toggles (MP-22): `IEditorLayerToggle`, `EditorLayerRegistry` (Terrain and Terrain Tint register), presets
+  *Interior Only* and *Show All*; global `_LPW_HideTint`.
+- Surface Classes (MP-23): `PaintMode.SurfaceClasses` (`PaintOp.CreateSurfaceClasses`, `ClassWeights`) and the
+  *Surface Classes* tool: floor, wall and ceiling materials by normal angle in a box, with a blend band, one undo step.
+- *LPW View* overlay: cutaway mode, Flip, Edit, Frame, X-ray, layer toggles, presets. Brush overlay: Surface Classes
+  materials, angles, transition, Apply, Use Cutaway Box.
+- Tests: class weights; one command dresses a 30 m cave (every floor, wall and ceiling sample correct, ground outside
+  untouched); tint kept; one undo step; clip globals and keyword; terrain shader declares the keyword, x-ray shader is
+  editor-only, stripper removes clip variants; x-ray switches the paint filter; layer registry and presets; PlayMode
+  renders of section box, flipped box, plane, x-ray and hidden terrain with the image restored exactly and nothing
+  remeshed (captures `T-15_*.png`).
+- How to use: open a world scene with a cave. In the **LPW View** overlay set **Cutaway** to *Box* (or click
+  *Interior Only*), click **Edit** and drag the box so its top lies below the ground above the cave: the cave shows
+  from above. **Flip** (or F while editing) removes the inside instead; *Plane* cuts everything above a plane. Tick
+  **X-ray** to see through the terrain (paint then reaches hidden surfaces). To dress the cave, pick
+  *Tools > Low Poly Worldbuilder > Paint > Surface Classes*: the box starts from the cutaway box (or click a surface to
+  centre it), choose floor, wall and ceiling materials and angles in the brush overlay, and press Enter or **Apply**.
+  Ctrl+Z undoes it. **Show All** returns to the normal view. The cutaway and x-ray never appear in Play mode or builds.
+
 ### T-14 · Material paint tools
 - `Terrain.Fields.Ops.PaintOp` (modes Paint, Erase, Replace, Smooth, Tint; surface filters camera-facing with
   occlusion, all surfaces, by normal) and `MaterialMix` (two strongest materials kept, transfer, relaxation, tint

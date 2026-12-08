@@ -655,6 +655,42 @@ view notification says why).
 - The brush overlay shows the palette as swatches (click to make active), the "Sculpt with active material" toggle
   (ST-17) for sculpt tools, and per-tool sections for the surface filter, Replace source, tint and fill thresholds.
 
+## T-15
+
+### T15-1 · Cutaway: keyword, globals, stripped from builds
+`LPW_EDITOR_CLIP` is a global `multi_compile_fragment` keyword in the ForwardLit, DepthOnly and DepthNormals passes
+(the depth prepass must clip too, or it would block the fragments behind the cut). `_LPW_ClipPlane` (normal and
+offset), `_LPW_ClipBox` (world-to-unit-box matrix, so the box can turn around up) and `_LPW_ClipParams` (mode, flip)
+are globals; the material stays SRP-Batcher compatible. `Editor.Painting.ClipVariantStripper` (`IPreprocessShaders`)
+drops every variant with the keyword from player and asset bundle builds. The controller turns the keyword off in Play
+mode. Shadow casting is not clipped: the cave keeps the lighting it has in the game.
+Box semantics: a **section box** keeps what is inside and removes the rest (look into a cave by lowering the box top
+below the ground); Flip removes the inside instead. Plane: the side the normal points to is removed.
+
+### T15-2 · X-ray: editor-only material swap
+X-ray swaps the section renderers' material (`FieldMeshView.Material`, `AuthoringContext.MaterialOverride`) for
+`Hidden/LowPolyWorldbuilder/TerrainXRay`, which lives under `Editor/` and never ships. It draws front and back faces
+opaque with a 4 × 4 Bayer dither (no sorting, depth writes); the dither pattern shifts per 3 m depth band and per face
+side, otherwise stacked surfaces would keep the same pixels and hide each other. Back faces are tinted cool. Switching
+x-ray on changes the paint surface filter from camera-facing to all surfaces (MP-21) and back when switched off.
+Nothing is remeshed (tested: `TotalSectionsMeshed` unchanged, image restored exactly).
+
+### T15-3 · Surface Classes (product owner 2026-12-08)
+A `PaintOp` mode (`PaintMode.SurfaceClasses`) through `PaintRunner`, so it shares the surface-band and brick logic.
+Classes from the angle of the field gradient: floor within *Floor angle* of up (default 40°), ceiling within *Ceiling
+angle* of down (40°), walls in between; a *Transition* band (default 10°) blends the two neighbouring classes (soft in
+Blended mode, a clean line in Hard-Edged mode). Tint is kept. Region: the tool's own box, started from the cutaway box
+when that is on (*Use Cutaway Box* copies it again). Defaults: floor 6 Dirt, walls 3 Cave Rock, ceiling 2 Rock.
+
+### T15-4 · Layer toggles and presets (product owner 2026-12-08)
+`IEditorLayerToggle` implementations with a parameterless constructor are found through `TypeCache`; others call
+`EditorLayerRegistry.Register`. The registry is a `ScriptableSingleton` (session state, no static mutable state) and
+applies the state every editor update, so a reopened world follows it; Play mode shows every layer. Terrain registers
+*Terrain* (`FieldMeshView.Visible`, meshes kept) and *Terrain Tint* (global `_LPW_HideTint`, 0 in players).
+*Interior Only* turns the cutaway on as a box around the scene view pivot (if it was off) and hides the layers that
+declare `HiddenByInteriorPreset` (tint now; foliage, objects and zones later). *Show All* shows all layers and turns
+cutaway and x-ray off.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

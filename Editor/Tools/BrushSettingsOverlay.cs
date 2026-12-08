@@ -42,6 +42,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         private Toggle _sculptOverride;
         private VisualElement _paint;
         private Label _fillStatus;
+        private Label _classesStatus;
         private MaterialPalette _shownPalette;
         private int _shownVersion = -1;
         private int _shownActive = -1;
@@ -108,6 +109,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
             root.Add(AddToolSection(typeof(ReplaceMaterialTool), CreateReplaceSection()));
             root.Add(AddToolSection(typeof(TintPaintTool), CreateTintSection()));
             root.Add(AddToolSection(typeof(FillTool), CreateFillSection()));
+            root.Add(AddToolSection(typeof(SurfaceClassesTool), CreateSurfaceClassesSection()));
             root.Add(AddToolSection(typeof(FlattenTool), CreateFlattenSection()));
             root.Add(AddToolSection(typeof(LevelTool), CreateLevelSection()));
             root.Add(AddToolSection(typeof(ExtrudeTool), CreateExtrudeSection()));
@@ -340,6 +342,38 @@ namespace LowPolyWorldbuilder.Editor.Tools
             section.Add(Hint("Click a surface to fill it with the active material (Ctrl: base material). Runs in the background."));
             _fillStatus = Hint("");
             section.Add(_fillStatus);
+            return section;
+        }
+
+        private VisualElement CreateSurfaceClassesSection()
+        {
+            VisualElement section = Section("Surface Classes");
+            PopupField<int> Material(string label, int value, Action<PaintSettings, int> set)
+            {
+                var field = new PopupField<int>(label, MaterialIndices(), value, MaterialName, MaterialName);
+                field.RegisterValueChangedCallback(e => ApplyPaint(p => set(p, e.newValue)));
+                return field;
+            }
+
+            section.Add(Material("Floor", PaintSettings.FloorMaterial, (p, v) => p.FloorMaterial = v));
+            section.Add(Material("Walls", PaintSettings.WallMaterial, (p, v) => p.WallMaterial = v));
+            section.Add(Material("Ceiling", PaintSettings.CeilingMaterial, (p, v) => p.CeilingMaterial = v));
+            var floorAngle = new Slider("Floor angle", 0f, 90f) { showInputField = true, value = PaintSettings.FloorAngle, tooltip = "Surfaces within this angle of up are floors." };
+            floorAngle.RegisterValueChangedCallback(e => ApplyPaint(p => p.FloorAngle = e.newValue));
+            var ceilingAngle = new Slider("Ceiling angle", 0f, 90f) { showInputField = true, value = PaintSettings.CeilingAngle, tooltip = "Surfaces within this angle of down are ceilings." };
+            ceilingAngle.RegisterValueChangedCallback(e => ApplyPaint(p => p.CeilingAngle = e.newValue));
+            var transition = new Slider("Transition", 0f, 60f) { showInputField = true, value = PaintSettings.ClassTransition, tooltip = "Blend width in degrees at the class boundaries (0 = hard)." };
+            transition.RegisterValueChangedCallback(e => ApplyPaint(p => p.ClassTransition = e.newValue));
+            section.Add(floorAngle);
+            section.Add(ceilingAngle);
+            section.Add(transition);
+            var row = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            row.Add(new Button(SurfaceClassesTool.ApplyToOpenWorld) { text = "Apply (Enter)", tooltip = "Paint floors, walls and ceilings in the box; one undo step." });
+            row.Add(new Button(SurfaceClassesTool.UseCutawayBox) { text = "Use Cutaway Box" });
+            section.Add(row);
+            section.Add(Hint("Click a surface to centre the box; drag the handles to size and turn it."));
+            _classesStatus = Hint("");
+            section.Add(_classesStatus);
             return section;
         }
 
@@ -607,6 +641,11 @@ namespace LowPolyWorldbuilder.Editor.Tools
             if (_swatches != null)
             {
                 RefreshPalette();
+            }
+
+            if (_classesStatus != null)
+            {
+                _classesStatus.text = PaintSettings.SurfaceClassesStatus;
             }
 
             if (_fillStatus != null)

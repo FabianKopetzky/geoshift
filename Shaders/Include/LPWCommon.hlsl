@@ -23,6 +23,38 @@ SAMPLER(sampler_LPW_NormalArray);
 TEXTURE2D_ARRAY(_LPW_MaskArray);
 SAMPLER(sampler_LPW_MaskArray);
 float _LPW_BlendMode; // 0 Blended, 1 Hard-Edged (Terrain.Materials.MaterialBlendMode)
+float _LPW_HideTint;  // editor isolation toggle (T-15): 1 shows materials without tint; unset (0) in players
+
+// Editor cutaway (T-15, MP-20). The LPW_EDITOR_CLIP keyword is only enabled by the editor's section view and its
+// variants are stripped from player builds (Editor.Painting.ClipVariantStripper), so players pay nothing.
+#if defined(LPW_EDITOR_CLIP)
+float4 _LPW_ClipPlane;   // xyz normal, w offset: dot(n, p) + w > 0 is removed
+float4x4 _LPW_ClipBox;   // world to box space; the box is [-1, 1]^3
+float4 _LPW_ClipParams;  // x: mode (0 off, 1 plane, 2 box: outside removed), y: 1 = flipped
+
+void LPW_ApplyClip(float3 positionWS)
+{
+    float removed;
+    if (_LPW_ClipParams.x < 0.5)
+    {
+        return;
+    }
+
+    if (_LPW_ClipParams.x < 1.5)
+    {
+        removed = dot(_LPW_ClipPlane.xyz, positionWS) + _LPW_ClipPlane.w;
+    }
+    else
+    {
+        float3 p = abs(mul(_LPW_ClipBox, float4(positionWS, 1.0)).xyz);
+        removed = max(p.x, max(p.y, p.z)) - 1.0;
+    }
+
+    clip(_LPW_ClipParams.y > 0.5 ? removed : -removed);
+}
+#else
+#define LPW_ApplyClip(positionWS)
+#endif
 
 #define LPW_PALETTE_SIZE 32.0
 #define LPW_SHADING_FACETED 0
@@ -64,7 +96,7 @@ LPWVertexMaterials LPW_DecodeVertexMaterials(float4 vertexColor)
     LPWVertexMaterials data;
     data.ids = float3(fmod(bytes.r - flag * 128.0, LPW_PALETTE_SIZE), fmod(bytes.g, LPW_PALETTE_SIZE), flag);
     data.blend = vertexColor.b;
-    data.tint = LPW_TintMultiplier(bytes.a);
+    data.tint = lerp(LPW_TintMultiplier(bytes.a), float3(1.0, 1.0, 1.0), saturate(_LPW_HideTint));
     return data;
 }
 

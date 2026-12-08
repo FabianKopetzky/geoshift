@@ -57,4 +57,10 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-14) Undo for very large fills (over 60 000 bricks) would need a compressed or disk-backed undo snapshot.
 - (T-14) Occlusion for camera-facing paint beyond 24 voxels (a coarse brick-level occupancy march would be cheap).
 - (T-14) Fill could stream its writes per batch so the scene updates while a large fill is still walking.
+- (T-15) MP-21 asks for an outline preview of what a stroke will paint in x-ray mode; today the brush ring shows only
+  the brush volume.
+- (T-15) Cutaway caps: the cut shows open rock (back faces are culled). A flat cap colour on back faces would read
+  better in screenshots.
+- (T-15) Cutaway for foliage, objects and zones: their shaders must include `LPW_ApplyClip` and the keyword (T-23+).
+- (T-15) Surface Classes from MP-13 rule assets (enclosure, curvature) once auto painting exists.
 - (T-14) Palette swatches show the side tint or albedo only; a rendered preview sphere per entry would be clearer.

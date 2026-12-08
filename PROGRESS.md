@@ -19,48 +19,44 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-12 | Cliff tool | Approved | EditMode 180/180, PlayMode 28/28, 0 warnings. 104 m cliff on 3° terrain with defaults: steep face 35/35 columns, ledges 31/35, talus 35/35, plateau +20 m; preview 75 ms worst per drag (gate 100); commit one undo step. Screenshots in `Samples/Tickets/T-12/Screenshots~/`. Manual: Cliff tool in T-12_GentleHills |
 | T-13 | Material palette and triplanar terrain shader | Done | EditMode 192/192, PlayMode 30/30, 0 warnings. O-3 resolved: 2 materials per triangle, exact Hard-Edged (DECISIONS T13-1). Checker-textured wall and ceiling render without stretching; blend switch without remesh or rebuild (captures `Logs/LPW/Screens/T-13_*.png`). Manual: edit a palette and watch the scene view; SRP Batcher in the Frame Debugger |
 | T-14 | Material paint tools | Done | EditMode 202/202, PlayMode 30/30, 0 warnings. Overhang: camera-facing paints front face and open ground only, All Surfaces reaches underside and hidden ground; fill thresholds and undo tested. 100 m dab 13.7 ms median on 4 × 4 km; whole-world fill 6.1 s (gate 10 s, `Docs/Benchmarks/T-14_Paint.md`). Manual: paint, fill and eyedropper in a world scene |
+| T-15 | Cave painting workflow | Done | EditMode 212/212, PlayMode 31/31, 0 warnings. 30 m cave: floor, walls and ceiling dressed by one Surface Classes command (all samples correct). Cutaway box, flipped box, plane and x-ray render as expected and restore the image exactly, nothing remeshed (captures `Logs/LPW/Screens/T-15_*.png`). Clip variants stripped from builds by `ClipVariantStripper`. Manual: LPW View overlay and Surface Classes in a cave world; a player build to confirm no `LPW_EDITOR_CLIP` variants (build report) |
 
 ## Next session
-**Start T-13 (Material palette and triplanar terrain shader; MP-01, MP-02, MP-03, TC-20, MP-31).** T-00 to T-12 are
-approved (2026-12-08). Process change P-8: no demo scene; write a "How to use" paragraph in the CHANGELOG entry and get
-gate evidence from tests (SRP Batcher and visual checks: describe the manual steps for the product owner).
+**Phase 1 is implemented (T-00 to T-15).** T-13, T-14 and T-15 are Done and wait for product owner review; T-00 to
+T-12 are approved. Next: **T-16 (Chunk grid and terrain bake pipeline; CH-01 to CH-05, BK-01 to BK-04, BK-09, DS-05,
+WA-07)**, the first Phase 2 ticket.
 
-1. **Read first:** the T-13 ticket, MP-01 to MP-04 and MP-31 in the Requirements Specification, DECISIONS T05-1
-   (shader structure, provisional tint), T02-3 (material channels: MatA, MatB, Blend, Tint = 4 bytes, MP-31 holds),
-   open issue **O-3**, and `Runtime/Terrain/Materials/PaletteBinder.cs`, `Shaders/Terrain/LPWTerrain.shader`,
-   `Shaders/Include/LPWCommon.hlsl`, `Runtime/Terrain/Meshing/TerrainVertex.cs` (Position, packed Normal, packed
-   `Materials` uint per vertex).
-2. **Ask the product owner before coding** (AskUserQuestion), at least:
-   - **O-3:** MP-03 says four blended materials per surface point; the voxel stores two (MatA, MatB, Blend). Proposal:
-     keep two per voxel (the ticket reserves slots 3 and 4); across a triangle the three vertices can still show up to
-     six materials in Blended mode, which covers the visual need. Confirm or ask for a different storage.
-   - **Tint encoding** (ticket suggests 4-bit brightness + 4-bit hue shift; today 0 = neutral, 1 to 255 brightness).
-     Note that `FieldConstants.NeutralTint` and existing sample data use the current meaning: a migration or keeping
-     0 as neutral matters.
-   - **Textured entries:** texture size for the `Texture2DArray` (all slices must share size and format: one fixed size
-     such as 512 or 1024, resampled on import?), and whether normal/mask maps are needed now.
-   - **Default palette:** which entries ship (today `PaletteBinder.FillTestPalette`: 0 default, 1 grass, 2 rock, ...).
-     The cliff tool's `FaceMaterial` defaults to 2 (rock) and the T-11/T-12 samples rely on 1 = grass, 2 = rock: keep
-     those indices.
-   - **Blend mode scope:** `_LPW_BlendMode` world-level (on `WorldAsset`, set as a global) vs per renderer.
-3. **Constraints to keep:** palette data only in **global** shader properties (SRP Batcher, T05-1); no keywords for
-   runtime switches (style and blend mode are floats); `PaletteBinder` works in edit mode and at runtime (it is used by
-   the T-04 to T-12 demos, so keep its current constructor working or update those samples); `WorldAsset` gets the
-   palette reference (check the T-06 data migrator for a version bump if serialized data changes).
-4. **Hard-Edged mode:** needs a flat-interpolated dominant material per triangle (`nointerpolation`); check what the
-   vertex `Materials` packing offers and how Surface Nets vertices are shared between triangles (provoking vertex rules
-   differ per API: the dominant pick may need to be per-vertex data that is consistent within a quad).
-5. **Triplanar on cliffs and cave ceilings** must not stretch: weight by abs(normal)^sharpness, top/side variant
-   chosen by the normal's Y with the blend angle (MP-02). Use the faceted normal for weights in Faceted style, or the
-   triangle will show seams.
-6. **Tests:** palette asset validation (32 entries max, array building with mixed solid/textured entries, format
-   conversion), binder globals set (read back with `Shader.GetGlobalTexture`), tint encode/decode round trip, blend
-   mode switch without material rebuild, existing PlayMode demo scenes still render (`DemoSceneSmokeTests`). The SRP
-   Batcher check is manual (Frame Debugger), as in T-05.
-7. Still open from before: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3), the T-09 sample `.bak` files
-   (never commit their untracked `.meta` files; stage with `git add -A -- . ':!Samples/Tickets/T-09'`).
+1. **Review first (product owner):** T-13 to T-15 manual checks in their PROGRESS rows and CHANGELOG "How to use"
+   paragraphs. Fix review findings before starting T-16.
+2. **Read first for T-16:** the T-16 ticket, CH-01 to CH-05, BK-01 to BK-04, BK-09, DS-05, WA-07, DECISIONS T02-x
+   (brick format, implicit ground), T06-x (data store, tile files), P-4 to P-7 (world size, tiles, resolution), open
+   issue **O-1** (terrain visual and collision layers, T-17/T-18), and `Runtime/Terrain/Meshing/SurfaceNetsMesher.cs`,
+   `FieldMeshView.cs` (sections of 4³ bricks), `Runtime/Data/*` (tile store, hashing).
+3. **Ask the product owner before coding**, at least: chunk size default (ticket: 64 m, switchable to 128 m) versus
+   the section size (4 bricks = 32 m) and tile size; whether the archive lives in `StreamingAssets` or an addressable/
+   asset bundle; Deflate via `System.IO.Compression` (available in Unity 6 players) or a custom codec; whether baked
+   meshes keep the editor jitter and seed (`MeshSettings`).
+4. **Constraints:** never write source tile files during a bake (byte-identical gate); deterministic blob order; bake
+   in the background with cancel (reuse the `Progress` pattern of `Editor.Painting.FillTask`); cache under
+   `Library/LowPolyWorldbuilder/<worldGuid>/`; new runtime folders must follow the namespace and dependency rules
+   (`Streaming`, `Baking` are new namespaces: add them to the dependency table in DECISIONS T00-2 and the
+   architecture test).
+5. **Benchmark:** full bake of the synthetic 4 × 4 km world (generation alone takes about 3 minutes in batch mode;
+   `Editor/Benchmarks/PaintBenchmark.cs` shows the setup), report to `Docs/Benchmarks/T-16_Bake.md` against BK-09.
+6. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3), the T-09 sample `.bak` files (never commit their
+   untracked `.meta` files; stage with `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
+- T-15: editor view state lives in `ScriptableSingleton`s (`SectionViewController`, `EditorLayerRegistry`), bootstrapped
+  after each domain reload; they re-apply every editor update and switch off in Play mode. Future layers (foliage,
+  objects, zones) implement `IEditorLayerToggle` (parameterless constructor = found automatically) and their shaders
+  call `LPW_ApplyClip(positionWS)` with `#pragma multi_compile_fragment _ LPW_EDITOR_CLIP` in every pass that writes
+  colour or depth. `FieldMeshView.Material`/`Visible` swap or hide renderers without remeshing.
+- T-14: `PaintOp` + `PaintRunner` (surface bricks only, parallel jobs) for material edits; `FillOperation` walks bricks
+  in a background Burst job. `AuthoringContext.IsBusy` blocks tools while a job reads the field; long jobs should use
+  `BeginBusy`/`EndBusy`. Paint settings: `BrushSession.instance.Paint`.
+- T-13: palette globals through `PaletteBinder.Sync` (called by `AuthoringContext.Update`); the mesher splits triangles
+  whose corners differ in material (`VertexMaterials`), so watertight checks weld by position (`TestFields.Weld`).
 - T-12: `CliffOp` (runtime, public) + `CliffTool` (derives from `SculptTool`, consumes clicks in `ToolGUI`). Call
   `op.FitToTerrain(field)` before applying big ops whose vertical extent depends on the terrain. `FieldPreviewLayer`
   takes `FieldOpSettings` (previews pass `SkipRenormalize`) and meshes in parallel chunks; `LastCopyMs`, `LastOpMs`,

@@ -1,4 +1,5 @@
 using System;
+using LowPolyWorldbuilder.Terrain.Fields;
 using LowPolyWorldbuilder.Terrain.Fields.Ops;
 using Unity.Mathematics;
 using UnityEngine;
@@ -36,6 +37,18 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         [SerializeField] private float _fillMaxDistance;
         [SerializeField] private int _tintHue;
         [SerializeField] private int _tintBrightness = -2;
+        [SerializeField] private int _floorMaterial = 6;
+        [SerializeField] private int _wallMaterial = 3;
+        [SerializeField] private int _ceilingMaterial = 2;
+        [SerializeField] private float _floorAngle = 40f;
+        [SerializeField] private float _ceilingAngle = 40f;
+        [SerializeField] private float _classTransition = 10f;
+        [SerializeField] private Vector3 _classBoxCenter;
+        [SerializeField] private Vector3 _classBoxSize;
+        [SerializeField] private float _classBoxYaw;
+
+        /// <summary>Status line of the last Surface Classes application (session only, shown in the brush overlay).</summary>
+        [NonSerialized] public string SurfaceClassesStatus = "Click a surface to centre the box, then press Enter or Apply.";
 
         /// <summary>Palette index painted by Paint, Fill and Replace, and forced by sculpt tools when enabled.</summary>
         public int ActiveMaterial { get => _activeMaterial; set => _activeMaterial = math.clamp(value, 0, 31); }
@@ -69,6 +82,48 @@ namespace LowPolyWorldbuilder.Editor.Brushes
 
         /// <summary>Tint brush brightness step, -8 to 7.</summary>
         public int TintBrightness { get => _tintBrightness; set => _tintBrightness = math.clamp(value, -8, 7); }
+
+        /// <summary>Surface Classes: floor material (default 6, Dirt).</summary>
+        public int FloorMaterial { get => _floorMaterial; set => _floorMaterial = math.clamp(value, 0, 31); }
+
+        /// <summary>Surface Classes: wall material (default 3, Cave Rock).</summary>
+        public int WallMaterial { get => _wallMaterial; set => _wallMaterial = math.clamp(value, 0, 31); }
+
+        /// <summary>Surface Classes: ceiling material (default 2, Rock).</summary>
+        public int CeilingMaterial { get => _ceilingMaterial; set => _ceilingMaterial = math.clamp(value, 0, 31); }
+
+        /// <summary>Surface Classes: largest angle of a floor normal from up, in degrees.</summary>
+        public float FloorAngle { get => _floorAngle; set => _floorAngle = math.clamp(value, 0f, 90f); }
+
+        /// <summary>Surface Classes: largest angle of a ceiling normal from down, in degrees.</summary>
+        public float CeilingAngle { get => _ceilingAngle; set => _ceilingAngle = math.clamp(value, 0f, 90f); }
+
+        /// <summary>Surface Classes: blend width at class boundaries, in degrees (DECISIONS T15-3).</summary>
+        public float ClassTransition { get => _classTransition; set => _classTransition = math.clamp(value, 0f, 60f); }
+
+        /// <summary>Surface Classes box centre (metres).</summary>
+        public Vector3 ClassBoxCenter { get => _classBoxCenter; set => _classBoxCenter = value; }
+
+        /// <summary>Surface Classes box size (metres); zero until the tool first places it.</summary>
+        public Vector3 ClassBoxSize { get => _classBoxSize; set => _classBoxSize = Vector3.Max(value, Vector3.zero); }
+
+        /// <summary>Surface Classes box rotation around up, in degrees.</summary>
+        public float ClassBoxYaw { get => _classBoxYaw; set => _classBoxYaw = Mathf.Repeat(value, 360f); }
+
+        /// <summary>The Surface Classes op for the current box and settings.</summary>
+        public PaintOp SurfaceClassesOp(float voxelSize)
+        {
+            var shape = new BrushShape
+            {
+                Kind = BrushShapeKind.Box,
+                Center = _classBoxCenter,
+                Rotation = quaternion.RotateY(math.radians(_classBoxYaw)),
+                Extents = (float3)(Vector3)(_classBoxSize * 0.5f),
+            };
+            shape.SetConstantFalloff(1f);
+            return PaintOp.CreateSurfaceClasses(shape, (byte)_floorMaterial, (byte)_wallMaterial, (byte)_ceilingMaterial, _floorAngle, _ceilingAngle,
+                _classTransition, voxelSize);
+        }
 
         /// <summary>Target tint code of the tint brush.</summary>
         public byte TintCode => (byte)((_tintHue << 4) | (_tintBrightness & 15));

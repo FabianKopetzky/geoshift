@@ -73,6 +73,7 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
         private NativeList<int3> _drained;
         private NativeArray<JobHandle> _handles;
         private bool _disposed;
+        private bool _visible = true;
 
         private struct Slot
         {
@@ -136,6 +137,44 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
 
         /// <summary>Sections meshed since the view was created.</summary>
         public long TotalSectionsMeshed { get; private set; }
+
+        /// <summary>Material of the section renderers. Setting it swaps the material on every renderer without remeshing.</summary>
+        public Material Material
+        {
+            get => _settings.Material;
+            set
+            {
+                if (_settings.Material == value)
+                {
+                    return;
+                }
+
+                _settings.Material = value;
+                foreach (TerrainSectionRenderer r in _active.Values)
+                {
+                    r.Renderer.sharedMaterial = value;
+                }
+            }
+        }
+
+        /// <summary>False hides every section renderer (editor isolation toggles, T-15); meshes are kept.</summary>
+        public bool Visible
+        {
+            get => _visible;
+            set
+            {
+                if (_visible == value)
+                {
+                    return;
+                }
+
+                _visible = value;
+                foreach (TerrainSectionRenderer r in _active.Values)
+                {
+                    r.Renderer.forceRenderingOff = !value;
+                }
+            }
+        }
 
         /// <summary>Triangles of all visible sections.</summary>
         public long TriangleCount { get; private set; }
@@ -319,6 +358,12 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             if (renderer == null)
             {
                 renderer = _pool.Get();
+                if (renderer.Renderer.sharedMaterial != _settings.Material)
+                {
+                    renderer.Renderer.sharedMaterial = _settings.Material;
+                }
+
+                renderer.Renderer.forceRenderingOff = !_visible;
                 _active.Add(section, renderer);
             }
 

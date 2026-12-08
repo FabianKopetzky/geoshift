@@ -106,6 +106,16 @@ namespace LowPolyWorldbuilder
         public Material TerrainMaterial => _material;
 
         /// <summary>
+        /// A material drawn instead of <see cref="TerrainMaterial"/> (T-15 x-ray view), or null for the normal material.
+        /// Swaps the material on the section renderers without remeshing.
+        /// </summary>
+        public Material MaterialOverride
+        {
+            get => MeshView.Material == _material ? null : MeshView.Material;
+            set => MeshView.Material = value != null ? value : _material;
+        }
+
+        /// <summary>
         /// Applies changed palette, blend mode and shading settings, then remeshes changed sections nearest to
         /// <paramref name="viewer"/> first. Call once per editor or player frame.
         /// </summary>

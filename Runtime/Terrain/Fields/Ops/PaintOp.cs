@@ -20,6 +20,12 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
 
         /// <summary>Moves the tint towards <see cref="PaintOp.Tint"/>.</summary>
         Tint = 4,
+
+        /// <summary>
+        /// Surface Classes (T-15, MP-23): floors get <see cref="PaintOp.Material"/>, walls <see cref="PaintOp.WallMaterial"/>,
+        /// ceilings <see cref="PaintOp.CeilingMaterial"/>, by the angle of the surface normal.
+        /// </summary>
+        SurfaceClasses = 5,
     }
 
     /// <summary>Which surfaces inside the brush volume a paint stroke reaches (MP-11).</summary>
@@ -121,6 +127,21 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
         /// <summary>Voxel edge length in metres.</summary>
         public float VoxelSize;
 
+        /// <summary>Wall material of <see cref="PaintMode.SurfaceClasses"/>.</summary>
+        public byte WallMaterial;
+
+        /// <summary>Ceiling material of <see cref="PaintMode.SurfaceClasses"/>.</summary>
+        public byte CeilingMaterial;
+
+        /// <summary>Surface Classes: surfaces whose normal is within this many degrees of up are floors.</summary>
+        public float FloorAngle;
+
+        /// <summary>Surface Classes: surfaces whose normal is within this many degrees of down are ceilings.</summary>
+        public float CeilingAngle;
+
+        /// <summary>Surface Classes: width in degrees of the blend between two classes (0 = hard boundary).</summary>
+        public float ClassTransition;
+
         /// <summary>A paint op with defaults: camera-facing filter, full opacity.</summary>
         public static PaintOp Create(in BrushShape shape, PaintMode mode, byte material, float opacity, float voxelSize)
         {
@@ -139,6 +160,38 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                 Band = DefaultBand,
                 VoxelSize = voxelSize,
             };
+        }
+
+        /// <summary>
+        /// A Surface Classes op (T-15, MP-23): every surface in <paramref name="region"/> (normally a box with constant
+        /// falloff) gets the floor, wall or ceiling material by its normal angle, blended across
+        /// <paramref name="transitionDegrees"/> at the class boundaries. The tint is kept.
+        /// </summary>
+        public static PaintOp CreateSurfaceClasses(in BrushShape region, byte floor, byte wall, byte ceiling, float floorAngle, float ceilingAngle,
+            float transitionDegrees, float voxelSize)
+        {
+            PaintOp op = Create(region, PaintMode.SurfaceClasses, floor, 1f, voxelSize);
+            op.Filter = SurfaceFilter.AllSurfaces;
+            op.WallMaterial = wall;
+            op.CeilingMaterial = ceiling;
+            op.FloorAngle = math.clamp(floorAngle, 0f, 90f);
+            op.CeilingAngle = math.clamp(ceilingAngle, 0f, 90f);
+            op.ClassTransition = math.clamp(transitionDegrees, 0f, 60f);
+            return op;
+        }
+
+        /// <summary>
+        /// Floor, wall and ceiling weights (summing to 1) of a surface normal for <see cref="PaintMode.SurfaceClasses"/>.
+        /// </summary>
+        public float3 ClassWeights(float3 normal)
+        {
+            float fromUp = math.degrees(math.acos(math.clamp(normal.y, -1f, 1f)));
+            float fromDown = 180f - fromUp;
+            float half = math.max(1e-3f, ClassTransition * 0.5f);
+            float floor = 1f - math.smoothstep(FloorAngle - half, FloorAngle + half, fromUp);
+            float ceiling = 1f - math.smoothstep(CeilingAngle - half, CeilingAngle + half, fromDown);
+            float wall = math.max(0f, 1f - floor - ceiling);
+            return new float3(floor, wall, ceiling) / math.max(1e-6f, floor + wall + ceiling);
         }
 
         /// <summary>
@@ -223,9 +276,51 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                     return MaterialMix.Transfer(bits, ReplaceFrom, Material, amount);
                 case PaintMode.Tint:
                     return MaterialMix.BlendTint(bits, Tint, amount);
+                case PaintMode.SurfaceClasses:
+                    return Classify(voxel, bits, amount, ref reader);
                 default:
                     return Relax(voxel, bits, amount, ref reader);
             }
+        }
+
+        private uint Classify<TReader>(int3 voxel, uint bits, float amount, ref TReader reader) where TReader : struct, IVoxelReader
+        {
+            float3 w = ClassWeights(Gradient(voxel, ref reader));
+            byte m1 = Material;
+            float w1 = w.x;
+            byte m2 = WallMaterial;
+            float w2 = w.y;
+            byte m3 = CeilingMaterial;
+            float w3 = w.z;
+
+            // Keep the two strongest classes (at most two are non-zero unless the transitions overlap).
+            if (w3 > w1 || w3 > w2)
+            {
+                if (w1 < w2)
+                {
+                    m1 = m3;
+                    w1 = w3;
+                }
+                else
+                {
+                    m2 = m3;
+                    w2 = w3;
+                }
+            }
+
+            if (m1 == m2)
+            {
+                w1 += w2;
+                w2 = 0f;
+            }
+
+            uint target = MaterialMix.FromWeights(m1, w1, m2, w2, bits);
+            if (amount >= 0.999f)
+            {
+                return target;
+            }
+
+            return MaterialMix.BlendIn(bits, MaterialMix.Dominant(target), amount);
         }
 
         private unsafe uint Relax<TReader>(int3 voxel, uint bits, float amount, ref TReader reader) where TReader : struct, IVoxelReader

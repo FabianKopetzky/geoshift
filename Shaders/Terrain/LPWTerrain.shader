@@ -1,7 +1,8 @@
 // Low Poly Worldbuilder terrain shader (T-05, T-13): URP, palette materials from the vertex colour with triplanar
 // texturing from global texture arrays, top/side variants, Blended or Hard-Edged material blending (global
 // _LPW_BlendMode) and a selectable shading style (Faceted, Smooth, Hybrid) as a material property, so every switch is
-// instant and needs no remesh.
+// instant and needs no remesh. T-15: the editor cutaway (LPW_EDITOR_CLIP, stripped from builds) discards fragments
+// beyond the section plane or box; shadows are not clipped, so the cave keeps its lighting.
 Shader "LowPolyWorldbuilder/Terrain"
 {
     Properties
@@ -57,6 +58,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile_fragment _ DEBUG_DISPLAY
             #pragma multi_compile_fog
+            #pragma multi_compile_fragment _ LPW_EDITOR_CLIP
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
@@ -94,6 +96,7 @@ Shader "LowPolyWorldbuilder/Terrain"
 
             half4 Frag(Varyings input) : SV_Target
             {
+                LPW_ApplyClip(input.positionWS);
                 float3 normalWS = LPW_ShadingNormal(input.positionWS, input.normalWS, _ShadingStyle, LPW_HybridCos());
                 LPWVertexMaterials materials;
                 materials.ids = input.materialIds;
@@ -191,15 +194,26 @@ Shader "LowPolyWorldbuilder/Terrain"
             #pragma target 3.5
             #pragma vertex DepthVert
             #pragma fragment DepthFrag
+            #pragma multi_compile_fragment _ LPW_EDITOR_CLIP
 
-            float4 DepthVert(float4 positionOS : POSITION) : SV_POSITION
+            struct DepthVaryings
             {
-                return TransformObjectToHClip(positionOS.xyz);
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+            };
+
+            DepthVaryings DepthVert(float4 positionOS : POSITION)
+            {
+                DepthVaryings output;
+                output.positionWS = TransformObjectToWorld(positionOS.xyz);
+                output.positionCS = TransformWorldToHClip(output.positionWS);
+                return output;
             }
 
-            half DepthFrag(float4 positionCS : SV_POSITION) : SV_Target
+            half DepthFrag(DepthVaryings input) : SV_Target
             {
-                return positionCS.z;
+                LPW_ApplyClip(input.positionWS);
+                return input.positionCS.z;
             }
             ENDHLSL
         }
@@ -215,6 +229,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             #pragma vertex DepthNormalsVert
             #pragma fragment DepthNormalsFrag
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #pragma multi_compile_fragment _ LPW_EDITOR_CLIP
 
             struct Attributes
             {
@@ -240,6 +255,7 @@ Shader "LowPolyWorldbuilder/Terrain"
 
             half4 DepthNormalsFrag(Varyings input) : SV_Target
             {
+                LPW_ApplyClip(input.positionWS);
                 float3 normalWS = LPW_ShadingNormal(input.positionWS, input.normalWS, _ShadingStyle, LPW_HybridCos());
             #if defined(_GBUFFER_NORMALS_OCT)
                 float2 octNormalWS = PackNormalOctQuadEncode(normalWS);
