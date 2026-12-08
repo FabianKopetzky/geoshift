@@ -87,3 +87,13 @@ Things noticed outside the current ticket's scope. Each item names where it came
   there; a `world.Interests.Add(new PointInterestSource(...))` helper for spawn points would make it one call.
 - (T-18) The interest scan costs up to 1.8 ms at a 1.5 km visual radius (about 2,000 chunk tests); an incremental ring
   update when a source moves less than a chunk would cut it.
+- (T-19) Faint lines show along some LOD seams at grazing angles: the step between levels and the skirt faces shade
+  slightly differently. Geomorphing the border vertices toward the coarser level, or matching normals at the border,
+  would hide them.
+- (T-19) Flared skirts can poke out of the neighbour's surface where it falls away steeper than about 63° right at the
+  border (2 cells down, 1 across). Not seen in the tests; worth a look on real cliffs.
+- (T-19) Triangle counts per ring belong in the T-22 debug overlay (`TerrainVisualLayer.GetTriangleCount(lod)`).
+- (T-19) `TerrainLodTests` take about 2 minutes (2.7 M rays over 240 border/LOD combinations); split the sweep into a
+  nightly category if the suite gets slow.
+- (T-19) A chunk whose LOD0 bake is empty is not streamed even if a coarser level has a few triangles (coarse cells
+  read one cell beyond). Rare, at surface edges only.

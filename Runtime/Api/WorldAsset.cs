@@ -28,6 +28,7 @@ namespace LowPolyWorldbuilder
         [SerializeField] private string _guid = "";
         [SerializeField] private float _voxelSize = 1f;
         [SerializeField] private int _chunkSize = 64;
+        [SerializeField, Range(1, 6)] private int _lodLevels = 4;
         [SerializeField] private ShadingStyle _shadingStyle = ShadingStyle.Faceted;
         [SerializeField, Range(1f, 60f)] private float _hybridAngle = 12f;
         [SerializeField, Range(0f, 1f)] private float _jitter = 0.5f;
@@ -51,6 +52,12 @@ namespace LowPolyWorldbuilder
         /// <see cref="CreateChunkGrid"/>. Changing it only invalidates the bake cache (WA-07).
         /// </summary>
         public int ChunkSize { get => _chunkSize; set => _chunkSize = Mathf.Clamp(value, (int)ChunkGrid.MinChunkSize, (int)ChunkGrid.MaxChunkSize); }
+
+        /// <summary>
+        /// Terrain LOD levels baked per chunk (TC-10): LOD0 at the authored resolution, each next level at double the cell
+        /// size. Default 4, up to 6 (fewer if the chunk is too small for the coarsest cells).
+        /// </summary>
+        public int LodLevels { get => _lodLevels; set => _lodLevels = Mathf.Clamp(value, 1, 6); }
 
         /// <summary>The runtime chunk grid for the current voxel and chunk size.</summary>
         public ChunkGrid CreateChunkGrid() => new ChunkGrid(_voxelSize, FieldConstants.BrickShift, _chunkSize);

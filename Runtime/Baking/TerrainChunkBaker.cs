@@ -16,13 +16,25 @@ namespace LowPolyWorldbuilder.Baking
     {
         /// <summary>Terrain meshes (<see cref="TerrainBlob"/>).</summary>
         public const int Terrain = 1;
+
+        /// <summary>Highest LOD index a chunk can be baked at (TC-10: up to 6 levels, 0 to 5).</summary>
+        public const int MaxLod = 5;
+
+        /// <summary>Archive layer of a terrain LOD: <see cref="Terrain"/> for LOD0, 16 + lod for coarser levels (T-19).</summary>
+        public static int TerrainLod(int lod) => lod <= 0 ? Terrain : 16 + lod;
     }
 
     /// <summary>Settings that shape the baked terrain. Part of every chunk's content hash.</summary>
     public struct TerrainBakeSettings
     {
         /// <summary>Format revision of the terrain bake; bump it when the mesher or the blob changes output.</summary>
-        public const int Revision = 2; // 2: blob v2 with triangle materials (T-18)
+        public const int Revision = 3; // 2: blob v2 with triangle materials (T-18); 3: LOD, skirts, margin (T-19)
+
+        /// <summary>How far skirts reach into the solid, in cells of the LOD (DECISIONS.md T19-1).</summary>
+        public const float SkirtDepthCells = 2f;
+
+        /// <summary>How far skirts reach across the border, in cells of the LOD (default 1; 0 gives straight skirts, for tests).</summary>
+        public float SkirtFlareCells;
 
         /// <summary>The chunk grid.</summary>
         public ChunkGrid Grid;
@@ -31,14 +43,33 @@ namespace LowPolyWorldbuilder.Baking
         public MeshSettings Mesh;
 
         /// <summary>Settings for a grid, with the editor view's jitter and seed (what the editor shows is what ships).</summary>
-        public static TerrainBakeSettings Create(ChunkGrid grid, float jitter, uint seed)
+        public static TerrainBakeSettings Create(ChunkGrid grid, float jitter, uint seed, int lod = 0)
         {
+            lod = math.clamp(lod, 0, MaxLodFor(grid));
+            int margin = MarginVoxelsFor(lod);
             return new TerrainBakeSettings
             {
                 Grid = grid,
-                Mesh = new MeshSettings { Jitter = jitter, Seed = seed, Lod = 0, QuantizeSteps = TerrainBlob.QuantizeStepsFor(grid.ChunkVoxels) },
+                MarginVoxels = margin,
+                SkirtFlareCells = 1f,
+                Mesh = new MeshSettings { Jitter = jitter, Seed = seed, Lod = lod, QuantizeSteps = TerrainBlob.QuantizeStepsFor(grid.ChunkVoxels, margin) },
             };
         }
+
+        /// <summary>Margin around a section that positions must cover: one coarse cell plus the skirt depth (the flare of one cell stays within it).</summary>
+        public static int MarginVoxelsFor(int lod) => (1 << lod) * (1 + (int)math.ceil(SkirtDepthCells)) + 1;
+
+        /// <summary>Coarsest LOD a grid supports: a section must span at least two cells (and at most LOD 5).</summary>
+        public static int MaxLodFor(ChunkGrid grid) => math.clamp(math.floorlog2(math.max(2, grid.ChunkVoxels)) - 1, 0, BakeLayers.MaxLod);
+
+        /// <summary>Bricks around a chunk whose content the mesher reads at a LOD (dirty detection padding).</summary>
+        public static int PadBricksFor(int lod, int brickSize) => math.max(1, ((2 << lod) + 1 + brickSize - 1) / brickSize);
+
+        /// <summary>LOD index of these settings.</summary>
+        public int Lod => Mesh.Lod;
+
+        /// <summary>Quantisation margin in voxels (see <see cref="TerrainBlob.QuantizeStepsFor(int, int)"/>).</summary>
+        public int MarginVoxels;
     }
 
     /// <summary>What the bake knows about one chunk before meshing it: a content hash and the range of bricks it reads.</summary>
@@ -74,6 +105,7 @@ namespace LowPolyWorldbuilder.Baking
         private struct Slot
         {
             public MeshBuildResult Scratch;
+            public NativeList<uint> Skirt;
             public NativeList<byte> Raw;
             public NativeList<byte> Output;
             public NativeArray<int> Stats;
@@ -92,9 +124,10 @@ namespace LowPolyWorldbuilder.Baking
                 _slots[i] = new Slot
                 {
                     Scratch = MeshBuildResult.Create(Allocator.Persistent, 8192),
+                    Skirt = new NativeList<uint>(1024, Allocator.Persistent),
                     Raw = new NativeList<byte>(1 << 16, Allocator.Persistent),
                     Output = new NativeList<byte>(1 << 16, Allocator.Persistent),
-                    Stats = new NativeArray<int>(4, Allocator.Persistent),
+                    Stats = new NativeArray<int>(5, Allocator.Persistent),
                 };
             }
         }
@@ -109,7 +142,7 @@ namespace LowPolyWorldbuilder.Baking
         /// Summarises every chunk that reads at least one stored brick. Runs Burst jobs and completes them.
         /// The caller disposes the map.
         /// </summary>
-        public static NativeParallelHashMap<int2, ChunkSummary> SummarizeChunks(TerrainField field, ChunkGrid grid, Allocator allocator)
+        public static NativeParallelHashMap<int2, ChunkSummary> SummarizeChunks(TerrainField field, ChunkGrid grid, Allocator allocator, int padBricks = 1)
         {
             int count = field.BrickCount;
             var hashes = new NativeArray<ulong>(math.max(1, count), Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
@@ -117,7 +150,7 @@ namespace LowPolyWorldbuilder.Baking
             try
             {
                 JobHandle hashJob = field.ScheduleBrickHashes(hashes);
-                new SummarizeJob { Records = field.Snapshot.Records, Hashes = hashes, ChunkBricks = grid.ChunkBricks, Output = output }
+                new SummarizeJob { Records = field.Snapshot.Records, Hashes = hashes, ChunkBricks = grid.ChunkBricks, Pad = math.max(1, padBricks), Output = output }
                     .Schedule(hashJob).Complete();
             }
             finally
@@ -139,6 +172,8 @@ namespace LowPolyWorldbuilder.Baking
             h = Mix(h, Settings.Mesh.Seed);
             h = Mix(h, (uint)Settings.Mesh.Lod);
             h = Mix(h, (uint)Settings.Mesh.QuantizeSteps);
+            h = Mix(h, (uint)Settings.MarginVoxels);
+            h = Mix(h, math.asuint(Settings.SkirtFlareCells));
             h = Mix(h, (uint)field.GroundBrickY);
             h = Mix(h, field.GroundValue.MaterialBits);
             h = Mix(h, (uint)(ushort)field.GroundValue.Distance);
@@ -212,10 +247,19 @@ namespace LowPolyWorldbuilder.Baking
             }
 
             int b = Settings.Grid.ChunkBricks;
+            int pad = TerrainBakeSettings.PadBricksFor(Settings.Lod, Settings.Grid.BrickSize);
+            int stride = 1 << Settings.Lod;
             s.Chunk = chunk;
             s.Busy = true;
             s.Handle = new ChunkBakeJob
             {
+                Skirt = s.Skirt,
+                Sides = SkirtSidesFor(chunk, extent),
+                MarginVoxels = Settings.MarginVoxels,
+                SectionCells = Settings.Grid.ChunkVoxels / stride,
+                CellSize = Settings.Grid.VoxelSize * stride,
+                SkirtDepth = Settings.Grid.VoxelSize * stride * TerrainBakeSettings.SkirtDepthCells,
+                SkirtFlare = Settings.Grid.VoxelSize * stride * math.clamp(Settings.SkirtFlareCells, 0f, 1f),
                 Snapshot = snapshot,
                 ExtentTiles = extent.Tiles,
                 ExtentTileBricks = extent.TileBricks,
@@ -223,8 +267,8 @@ namespace LowPolyWorldbuilder.Baking
                 Mesh = Settings.Mesh,
                 ChunkBricks = b,
                 Chunk = chunk,
-                SectionMin = CoordMath.FloorDiv(summary.MinBrickY - 1, b),
-                SectionMax = CoordMath.FloorDiv(summary.MaxBrickY + 1, b),
+                SectionMin = CoordMath.FloorDiv(summary.MinBrickY - pad, b),
+                SectionMax = CoordMath.FloorDiv(summary.MaxBrickY + pad, b),
                 Scratch = s.Scratch,
                 Raw = s.Raw,
                 Output = s.Output,
@@ -247,6 +291,7 @@ namespace LowPolyWorldbuilder.Baking
                 Sections = s.Stats[1],
                 Vertices = s.Stats[2],
                 Triangles = s.Stats[3],
+                SkirtTriangles = s.Stats[4],
                 CompressedBytes = s.Output.Length,
             };
             return s.Output.AsArray();
@@ -271,7 +316,8 @@ namespace LowPolyWorldbuilder.Baking
         /// </summary>
         public void BakeAll(TerrainField field, in TileExtent extent, Action<int2, NativeArray<byte>, ChunkBakeStats> onBlob)
         {
-            using (NativeParallelHashMap<int2, ChunkSummary> summaries = SummarizeChunks(field, Settings.Grid, Allocator.TempJob))
+            using (NativeParallelHashMap<int2, ChunkSummary> summaries = SummarizeChunks(field, Settings.Grid, Allocator.TempJob,
+                       TerrainBakeSettings.PadBricksFor(Settings.Lod, Settings.Grid.BrickSize)))
             {
                 List<int2> chunks = ChunksToBake(summaries, extent);
                 FieldSnapshot snapshot = field.Snapshot;
@@ -311,10 +357,28 @@ namespace LowPolyWorldbuilder.Baking
             for (int i = 0; i < _slots.Length; i++)
             {
                 _slots[i].Scratch.Dispose();
+                _slots[i].Skirt.Dispose();
                 _slots[i].Raw.Dispose();
                 _slots[i].Output.Dispose();
                 _slots[i].Stats.Dispose();
             }
+        }
+
+        /// <summary>Lateral faces with a possible neighbour: none toward chunks outside the extent (open world edge, P-6).</summary>
+        private SkirtSides SkirtSidesFor(int2 chunk, in TileExtent extent)
+        {
+            if (!extent.IsCreated)
+            {
+                return SkirtSides.All;
+            }
+
+            int b = Settings.Grid.ChunkBricks;
+            SkirtSides sides = SkirtSides.None;
+            sides |= OverlapsExtent(chunk + new int2(-1, 0), b, extent) ? SkirtSides.NegativeX : SkirtSides.None;
+            sides |= OverlapsExtent(chunk + new int2(1, 0), b, extent) ? SkirtSides.PositiveX : SkirtSides.None;
+            sides |= OverlapsExtent(chunk + new int2(0, -1), b, extent) ? SkirtSides.NegativeZ : SkirtSides.None;
+            sides |= OverlapsExtent(chunk + new int2(0, 1), b, extent) ? SkirtSides.PositiveZ : SkirtSides.None;
+            return sides;
         }
 
         private static bool OverlapsExtent(int2 chunk, int chunkBricks, in TileExtent extent)
@@ -349,6 +413,7 @@ namespace LowPolyWorldbuilder.Baking
             [ReadOnly] public NativeArray<BrickRecord> Records;
             [ReadOnly] public NativeArray<ulong> Hashes;
             public int ChunkBricks;
+            public int Pad;
             public NativeParallelHashMap<int2, ChunkSummary> Output;
 
             public void Execute()
@@ -357,8 +422,8 @@ namespace LowPolyWorldbuilder.Baking
                 {
                     int3 brick = Records[i].Coord;
                     ulong hash = Hashes[i];
-                    int2 min = CoordMath.FloorDiv(brick.xz - 1, ChunkBricks);
-                    int2 max = CoordMath.FloorDiv(brick.xz + 1, ChunkBricks);
+                    int2 min = CoordMath.FloorDiv(brick.xz - Pad, ChunkBricks);
+                    int2 max = CoordMath.FloorDiv(brick.xz + Pad, ChunkBricks);
                     for (int z = min.y; z <= max.y; z++)
                     {
                         for (int x = min.x; x <= max.x; x++)
@@ -398,13 +463,21 @@ namespace LowPolyWorldbuilder.Baking
             public int SectionMin;
             public int SectionMax;
             public MeshBuildResult Scratch;
+            public NativeList<uint> Skirt;
+            public SkirtSides Sides;
+            public int MarginVoxels;
+            public int SectionCells;
+            public float CellSize;
+            public float SkirtDepth;
+            public float SkirtFlare;
             public NativeList<byte> Raw;
             public NativeList<byte> Output;
             public NativeArray<int> Stats;
 
             public void Execute()
             {
-                TerrainBlob.Begin(ref Raw, Mesh.QuantizeSteps, Snapshot.VoxelSize);
+                TerrainBlob.Begin(ref Raw, Mesh.QuantizeSteps, Snapshot.VoxelSize, MarginVoxels);
+                int skirtTriangles = 0;
                 var extent = new TileExtent { Tiles = ExtentTiles, TileBricks = ExtentTileBricks };
                 int sections = 0;
                 int vertices = 0;
@@ -420,7 +493,20 @@ namespace LowPolyWorldbuilder.Baking
                         continue;
                     }
 
-                    TerrainBlob.AppendSection(ref Raw, Scratch, sy);
+                    int surfaceVertices = Scratch.Vertices.Length;
+                    SkirtBuilder.Build(Scratch.Vertices, Scratch.Indices, SectionCells, CellSize, SkirtDepth, SkirtFlare, Sides, Skirt);
+                    float3 boundsMin = Scratch.Bounds[0];
+                    float3 boundsMax = Scratch.Bounds[1];
+                    for (int i = surfaceVertices; i < Scratch.Vertices.Length; i++)
+                    {
+                        boundsMin = math.min(boundsMin, Scratch.Vertices[i].Position);
+                        boundsMax = math.max(boundsMax, Scratch.Vertices[i].Position);
+                    }
+
+                    Scratch.Bounds[0] = boundsMin;
+                    Scratch.Bounds[1] = boundsMax;
+                    TerrainBlob.AppendSection(ref Raw, Scratch, sy, Skirt);
+                    skirtTriangles += Skirt.Length / 3;
                     sections++;
                     vertices += Scratch.Vertices.Length;
                     triangles += Scratch.Indices.Length / 3;
@@ -429,6 +515,7 @@ namespace LowPolyWorldbuilder.Baking
                 Stats[1] = sections;
                 Stats[2] = vertices;
                 Stats[3] = triangles;
+                Stats[4] = skirtTriangles;
                 if (sections == 0)
                 {
                     Stats[0] = 0;
@@ -461,5 +548,8 @@ namespace LowPolyWorldbuilder.Baking
 
         /// <summary>Triangles of all sections.</summary>
         public int Triangles;
+
+        /// <summary>Skirt triangles (LOD seams, T-19), not counted in <see cref="Triangles"/>.</summary>
+        public int SkirtTriangles;
     }
 }

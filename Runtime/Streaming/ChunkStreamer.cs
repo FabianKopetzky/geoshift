@@ -185,7 +185,10 @@ namespace LowPolyWorldbuilder.Streaming
             }
         }
 
-        /// <summary>State of a chunk in a layer.</summary>
+        /// <summary>The streamer's entry of a chunk in a layer, if it is tracked (tests and debugging).</summary>
+        internal bool TryGetEntry(int layer, ChunkCoord chunk, out ChunkEntry entry) => _tracks[layer].Entries.TryGetValue(chunk, out entry);
+
+        /// <summary>State of a chunk in a layer (<see cref="ChunkState.Unloaded"/> if not tracked).</summary>
         public ChunkState GetState(int layer, ChunkCoord chunk) =>
             _tracks[layer].Entries.TryGetValue(chunk, out ChunkEntry e) ? e.State : ChunkState.Unloaded;
 

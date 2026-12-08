@@ -2,7 +2,8 @@
 // texturing from global texture arrays, top/side variants, Blended or Hard-Edged material blending (global
 // _LPW_BlendMode) and a selectable shading style (Faceted, Smooth, Hybrid) as a material property, so every switch is
 // instant and needs no remesh. T-15: the editor cutaway (LPW_EDITOR_CLIP, stripped from builds) discards fragments
-// beyond the section plane or box; shadows are not clipped, so the cave keeps its lighting.
+// beyond the section plane or box; shadows are not clipped, so the cave keeps its lighting. T-19: _LPW_LodFade dithers
+// two terrain LODs into each other while a chunk switches level (set per renderer only during the fade).
 Shader "LowPolyWorldbuilder/Terrain"
 {
     Properties
@@ -11,6 +12,7 @@ Shader "LowPolyWorldbuilder/Terrain"
         _HybridAngle("Hybrid Angle (degrees)", Range(1, 60)) = 12
         _Smoothness("Smoothness", Range(0, 1)) = 0.1
         _ColorMultiplier("Color Multiplier", Color) = (1, 1, 1, 1)
+        [HideInInspector] _LPW_LodFade("LOD Fade", Float) = 0
     }
 
     SubShader
@@ -28,11 +30,26 @@ Shader "LowPolyWorldbuilder/Terrain"
             float _HybridAngle;
             float _Smoothness;
             float4 _ColorMultiplier;
+            float _LPW_LodFade; // T-19 cross-fade, set per renderer while fading: 0 off, f > 0 fading in, -f fading out
         CBUFFER_END
 
         float LPW_HybridCos()
         {
             return cos(radians(_HybridAngle));
+        }
+
+        // Dithered LOD cross-fade (TC-12): the incoming level keeps the pixels whose dither value is below f, the outgoing
+        // one the rest, so every pixel is drawn by exactly one level.
+        void LPW_ApplyLodFade(float2 pixel)
+        {
+            float fade = _LPW_LodFade;
+            if (fade == 0.0)
+            {
+                return;
+            }
+
+            float dither = frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715))));
+            clip(fade > 0.0 ? fade - dither - 1e-4 : dither + fade);
         }
         ENDHLSL
 
@@ -97,6 +114,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             half4 Frag(Varyings input) : SV_Target
             {
                 LPW_ApplyClip(input.positionWS);
+                LPW_ApplyLodFade(input.positionCS.xy);
                 float3 normalWS = LPW_ShadingNormal(input.positionWS, input.normalWS, _ShadingStyle, LPW_HybridCos());
                 LPWVertexMaterials materials;
                 materials.ids = input.materialIds;
@@ -176,8 +194,9 @@ Shader "LowPolyWorldbuilder/Terrain"
                 return ApplyShadowClamping(positionCS);
             }
 
-            half4 ShadowFrag() : SV_Target
+            half4 ShadowFrag(float4 positionCS : SV_POSITION) : SV_Target
             {
+                LPW_ApplyLodFade(positionCS.xy);
                 return 0;
             }
             ENDHLSL
@@ -213,6 +232,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             half DepthFrag(DepthVaryings input) : SV_Target
             {
                 LPW_ApplyClip(input.positionWS);
+                LPW_ApplyLodFade(input.positionCS.xy);
                 return input.positionCS.z;
             }
             ENDHLSL
@@ -256,6 +276,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             half4 DepthNormalsFrag(Varyings input) : SV_Target
             {
                 LPW_ApplyClip(input.positionWS);
+                LPW_ApplyLodFade(input.positionCS.xy);
                 float3 normalWS = LPW_ShadingNormal(input.positionWS, input.normalWS, _ShadingStyle, LPW_HybridCos());
             #if defined(_GBUFFER_NORMALS_OCT)
                 float2 octNormalWS = PackNormalOctQuadEncode(normalWS);

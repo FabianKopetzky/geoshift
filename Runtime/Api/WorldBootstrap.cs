@@ -3,6 +3,7 @@ using System.Threading;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming;
+using LowPolyWorldbuilder.Terrain.Lod;
 using UnityEngine;
 
 namespace LowPolyWorldbuilder
@@ -25,6 +26,8 @@ namespace LowPolyWorldbuilder
         private ReadyFlags _readyFlags = ReadyFlags.All;
         [SerializeField, LayerField, Tooltip("GameObject layer of the terrain colliders.")] private int _collisionLayer;
         [SerializeField, TagField, Tooltip("Tag of the terrain colliders.")] private string _collisionTag = "Untagged";
+        [SerializeField, Range(0, 2), Tooltip("Terrain LOD the colliders are built from (0 matches the visible surface).")] private int _collisionLod;
+        [SerializeField, Tooltip("Terrain LOD rings, hysteresis and cross-fade time.")] private LodPolicy _lod = LodPolicy.Default;
 
         private CancellationTokenSource _cancel;
 
@@ -66,6 +69,8 @@ namespace LowPolyWorldbuilder
                 ReadyFlags = _readyFlags,
                 CollisionLayer = _collisionLayer,
                 CollisionTag = _collisionTag,
+                CollisionLod = _collisionLod,
+                Lod = _lod,
                 Progress = new Progress<float>(p => Progress = p),
             };
 

@@ -113,6 +113,10 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
         /// <summary>Emit only quads whose edge starts in a voxel column inside the extent (DECISIONS.md P-6, T07-2).</summary>
         public bool ClipToExtent;
 
+        // Cell edge length in voxels (1 << Settings.Lod) and in metres, set by Execute.
+        private int _stride;
+        private float _cellSize;
+
         /// <inheritdoc/>
         public void Execute()
         {
@@ -125,15 +129,22 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                 return;
             }
 
-            int3 size = VoxelMax - VoxelMin;
+            // LOD (TC-10): cells span `stride` voxels; the grid samples every stride-th voxel (coarse coordinates below).
+            int stride = 1 << math.clamp(Settings.Lod, 0, 6);
+            _stride = stride;
+            _cellSize = Snapshot.VoxelSize * stride;
+            int3 voxelMin = VoxelMin / stride;
+            int3 voxelMax = VoxelMax / stride;
+            int3 size = voxelMax - voxelMin;
 
             // Local copy of voxels [min - 2, max + 1]: cells need [min - 1, max], their gradients one more on each side.
-            int3 localMin = VoxelMin - 2;
+            int3 localMin = voxelMin - 2;
             int3 localDims = size + 4;
             int localCount = localDims.x * localDims.y * localDims.z;
             var distances = new NativeArray<float>(localCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             var materials = new NativeArray<uint>(localCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             var sampler = new FieldSampler(Snapshot);
+            float inverseStride = 1f / stride;
             int li = 0;
             for (int z = 0; z < localDims.z; z++)
             {
@@ -141,8 +152,8 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                 {
                     for (int x = 0; x < localDims.x; x++)
                     {
-                        Voxel v = sampler.GetVoxel(localMin + new int3(x, y, z));
-                        distances[li] = v.DistanceVoxels;
+                        Voxel v = sampler.GetVoxel((localMin + new int3(x, y, z)) * stride);
+                        distances[li] = v.DistanceVoxels * inverseStride;
                         materials[li] = v.MaterialBits;
                         li++;
                     }
@@ -160,13 +171,13 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             var local = new LocalField { Distances = distances, Min = localMin, Dims = localDims };
 
             // Cells [min - 1, max - 1]; -1 means no vertex.
-            int3 cellMin = VoxelMin - 1;
+            int3 cellMin = voxelMin - 1;
             int3 cellDims = size + 1;
             var cellVertex = new NativeArray<int>(cellDims.x * cellDims.y * cellDims.z, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             var cellOffsets = new NativeList<float3>(256, Allocator.Temp);
             float3 boundsMin = new float3(float.MaxValue);
             float3 boundsMax = new float3(float.MinValue);
-            float voxelSize = Snapshot.VoxelSize;
+            float voxelSize = _cellSize;
             float* corners = stackalloc float[8];
 
             int ci = 0;
@@ -191,23 +202,24 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                             continue;
                         }
 
-                        float3 offset = MassPoint(corners);
-                        if (Settings.Jitter > 0f)
+                        float3 offset = stride == 1 ? MassPoint(corners) : RefinedMassPoint(cell, corners, ref sampler);
+                        if (Settings.Jitter > 0f && stride == 1)
                         {
                             offset = Jitter(cell, offset, corners, local);
                         }
 
-                        if (Settings.QuantizeSteps > 1)
+                        int quantize = Settings.QuantizeSteps / stride;
+                        if (quantize > 1)
                         {
                             // Snap inside the cell (never onto its faces, so cells never share a vertex position).
-                            float steps = Settings.QuantizeSteps;
+                            float steps = quantize;
                             offset = math.clamp(math.round(offset * steps), 1f, steps - 1f) / steps;
                         }
 
-                        float3 gradient = local.CellGradient(cell, offset);
+                        float3 gradient = stride == 1 ? local.CellGradient(cell, offset) : FineGradient(((float3)cell + offset) * stride, ref sampler);
                         uint material = materials[local.Index(cell + Corner(SurfaceCorner(corners)))];
 
-                        float3 position = ((float3)(cell - VoxelMin) + offset) * voxelSize;
+                        float3 position = ((float3)(cell - voxelMin) + offset) * voxelSize;
                         boundsMin = math.min(boundsMin, position);
                         boundsMax = math.max(boundsMax, position);
                         cellVertex[ci] = Vertices.Length;
@@ -223,11 +235,11 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             }
 
             // Quads for edges starting at voxels [min, max).
-            for (int z = VoxelMin.z; z < VoxelMax.z; z++)
+            for (int z = voxelMin.z; z < voxelMax.z; z++)
             {
-                for (int y = VoxelMin.y; y < VoxelMax.y; y++)
+                for (int y = voxelMin.y; y < voxelMax.y; y++)
                 {
-                    for (int x = VoxelMin.x; x < VoxelMax.x; x++)
+                    for (int x = voxelMin.x; x < voxelMax.x; x++)
                     {
                         if (ClipToExtent && columnInside[(z - localMin.z) * localDims.x + (x - localMin.x)] == 0)
                         {
@@ -281,7 +293,8 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
         private bool IsTriviallyEmpty()
         {
             // Empty if every brick touched (voxels [min - 1, max]) has a uniform distance of the same sign.
-            int3 brickMin = (VoxelMin - 1) >> Snapshot.BrickShift;
+            int stride = 1 << math.clamp(Settings.Lod, 0, 6);
+            int3 brickMin = (VoxelMin - stride) >> Snapshot.BrickShift;
             int3 brickMax = VoxelMax >> Snapshot.BrickShift;
             int sign = 0;
             for (int z = brickMin.z; z <= brickMax.z; z++)
@@ -327,7 +340,7 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             {
                 for (int x = 0; x < localDims.x; x++)
                 {
-                    int2 tile = CoordMath.FloorDiv(new int2(localMin.x + x, localMin.z + z) >> Snapshot.BrickShift, ExtentTileBricks);
+                    int2 tile = CoordMath.FloorDiv((new int2(localMin.x + x, localMin.z + z) * _stride) >> Snapshot.BrickShift, ExtentTileBricks);
                     columnInside[z * localDims.x + x] = (byte)(ExtentTiles.Contains(tile) ? 1 : 0);
                 }
             }
@@ -395,7 +408,13 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             float3 qb = offsets[b] + cb;
             float3 qc = offsets[c];
             float3 qd = offsets[d] + cd;
-            if (math.distancesq(qa, qc) <= math.distancesq(qb, qd))
+
+            // Shorter diagonal, unless it makes a (nearly) collinear triangle: quantised positions are often exactly
+            // collinear on even slopes, and the dropped triangle would leave a T-junction that shows pinholes (T-19).
+            bool degenerateAc = Collinear(qa, qb, qc) || Collinear(qa, qc, qd);
+            bool degenerateBd = Collinear(qb, qc, qd) || Collinear(qb, qd, qa);
+            bool useAc = degenerateAc != degenerateBd ? degenerateBd : math.distancesq(qa, qc) <= math.distancesq(qb, qd);
+            if (useAc)
             {
                 EmitTriangle(a, b, c, pa, pb, pc);
                 EmitTriangle(a, c, d, pa, pc, pd);
@@ -407,9 +426,12 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             }
         }
 
+        /// <summary>True if a triangle (cell units) has almost no area; such a triangle is dropped by <see cref="EmitTriangle"/>.</summary>
+        private static bool Collinear(float3 a, float3 b, float3 c) => math.lengthsq(math.cross(b - a, c - a)) <= 1e-8f;
+
         private void EmitTriangle(int a, int b, int c, float3 pa, float3 pb, float3 pc)
         {
-            float minArea = 1e-6f * Snapshot.VoxelSize * Snapshot.VoxelSize;
+            float minArea = 1e-6f * _cellSize * _cellSize;
             if (math.lengthsq(math.cross(pb - pa, pc - pa)) <= minArea * minArea)
             {
                 return; // degenerate
@@ -474,6 +496,68 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             }
 
             return sum / count;
+        }
+
+        /// <summary>
+        /// Mass point of a coarse (LOD) cell, with each edge crossing found on the fine voxels along the edge: stored
+        /// distances are truncated (2 voxels), so interpolating the coarse samples alone would put every crossing near
+        /// the edge middle and terrace the surface.
+        /// </summary>
+        private float3 RefinedMassPoint(int3 cell, float* corners, ref FieldSampler sampler)
+        {
+            float3 sum = float3.zero;
+            int count = 0;
+            for (int c = 0; c < 8; c++)
+            {
+                for (int bit = 1; bit < 8; bit <<= 1)
+                {
+                    if ((c & bit) != 0)
+                    {
+                        continue;
+                    }
+
+                    float d0 = corners[c];
+                    float d1 = corners[c | bit];
+                    if (d0 < 0f == d1 < 0f)
+                    {
+                        continue;
+                    }
+
+                    int axis = math.tzcnt(bit);
+                    int3 step = Unit(axis);
+                    int3 fine = (cell + Corner(c)) * _stride;
+                    float t = math.clamp(d0 / (d0 - d1), CrossingMargin, 1f - CrossingMargin);
+                    float a = sampler.GetVoxel(fine).DistanceVoxels;
+                    for (int i = 0; i < _stride; i++)
+                    {
+                        float b = sampler.GetVoxel(fine + step * (i + 1)).DistanceVoxels;
+                        if (a < 0f != b < 0f)
+                        {
+                            t = math.clamp((i + math.clamp(a / (a - b), 0f, 1f)) / _stride, CrossingMargin, 1f - CrossingMargin);
+                            break;
+                        }
+
+                        a = b;
+                    }
+
+                    float3 p = Corner(c);
+                    p[axis] += t;
+                    sum += p;
+                    count++;
+                }
+            }
+
+            return sum / count;
+        }
+
+        /// <summary>Central-difference gradient of the fine field at the voxel nearest a fine position (LOD normals).</summary>
+        private static float3 FineGradient(float3 finePosition, ref FieldSampler sampler)
+        {
+            var v = (int3)math.round(finePosition);
+            return new float3(
+                sampler.GetVoxel(v + new int3(1, 0, 0)).DistanceVoxels - sampler.GetVoxel(v - new int3(1, 0, 0)).DistanceVoxels,
+                sampler.GetVoxel(v + new int3(0, 1, 0)).DistanceVoxels - sampler.GetVoxel(v - new int3(0, 1, 0)).DistanceVoxels,
+                sampler.GetVoxel(v + new int3(0, 0, 1)).DistanceVoxels - sampler.GetVoxel(v - new int3(0, 0, 1)).DistanceVoxels);
         }
 
         /// <summary>The solid corner closest to the surface (its material is the vertex material).</summary>

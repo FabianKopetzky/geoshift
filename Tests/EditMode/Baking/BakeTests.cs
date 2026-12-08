@@ -171,10 +171,34 @@ namespace LowPolyWorldbuilder.Tests
 
                     Assert.That(TerrainBlob.Decode(blob.GetUnsafePtr(), blob.Length - 1, ref decoded), Is.False, "truncated");
 
-                    // A v1 blob (T-16: no table) still decodes and derives the same table.
+                    // A v1 blob (T-16: 16-byte header, 40-byte section header, no table, margin 1) still decodes and
+                    // derives the same table. The test blob uses margin 1, so the arrays are identical.
                     int tableBytes = (triangles + 3) & ~3;
-                    *(ushort*)(blob.GetUnsafePtr() + 4) = 1;
-                    Assert.That(TerrainBlob.Decode(blob.GetUnsafePtr(), blob.Length - tableBytes, ref decoded), Is.True, "v1 decodes");
+                    var v1 = new NativeList<byte>(blob.Length, Allocator.Temp);
+                    byte[] all = blob.AsArray().ToArray();
+                    for (int i = 0; i < 16; i++)
+                    {
+                        v1.Add(all[i]);
+                    }
+
+                    for (int i = TerrainBlob.HeaderBytes; i < TerrainBlob.HeaderBytes + 40; i++)
+                    {
+                        v1.Add(all[i]);
+                    }
+
+                    for (int i = TerrainBlob.HeaderBytes + TerrainBlob.SectionHeaderBytes; i < all.Length - tableBytes; i++)
+                    {
+                        v1.Add(all[i]);
+                    }
+
+                    *(ushort*)(v1.GetUnsafePtr() + 4) = 1;
+                    Assert.That(TerrainBlob.Decode(v1.GetUnsafePtr(), v1.Length, ref decoded), Is.True, "v1 decodes");
+                    for (int i = 0; i < mesh.Vertices.Length; i++)
+                    {
+                        Assert.That(decoded.Vertices[i].Position, Is.EqualTo(mesh.Vertices[i].Position), "v1 positions");
+                    }
+
+                    v1.Dispose();
                     for (int t = 0; t < triangles; t++)
                     {
                         Assert.That(decoded.TriangleMaterials[t], Is.EqualTo(table[t]), "v1 table derived");

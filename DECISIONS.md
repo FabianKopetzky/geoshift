@@ -833,6 +833,94 @@ archives still load: the decoder derives the table from the vertex materials (th
 collision layers (dictionary lookup, no allocation) and returns the palette index, entry and surface tag
 (`PaletteEntry.SurfaceTag`, MP-01).
 
+## T-19
+
+### T19-1 · Seam technique: flared skirts (spike result)
+- **Compared:** skirts (open border edges extruded into the solid) against border-stitch variants (the finer chunk's
+  border meshed from the coarser lattice when its neighbour is coarser).
+- **Stitching cost:** one border variant per neighbour combination, so 2⁴ = 16 meshes per chunk and LOD (or re-meshing
+  at runtime, which the ticket forbids). It also covers only neighbours one level apart.
+- **Skirt cost:** they are built once at bake time, independent of the neighbours. Extra triangles on the hilly test
+  field: LOD0 +5.6 % (572 on 10,290), LOD1 +11 %, LOD2 +23 %, LOD3 +44 % (68 on 156; a tiny absolute count).
+- **Measured on that field** (`TerrainLodTests`, 44,800 rays per LOD pair at one border, aimed along the border strip
+  from both sides, 12° to 88° elevation, across and almost along the border):
+  - Gap from a border vertex to the neighbour's surface: at most 0.71 m between LOD0 and LOD1, 2.01 m between LOD1 and
+    LOD2, 3.96 m between LOD2 and LOD3. Always within the skirt depth.
+  - Without skirts, the rays see through at every mixed pair (93 to 7,765 rays).
+- **Straight skirts were not enough.** Both chunks' last vertex columns lie in a strip up to one cell of the coarser
+  level before the border, so the two surfaces can leave a narrow slot in plan view. Skirts going straight down (or
+  along −normal, which on slopes leans away from the border) turn it into a shaft. Looking down it, or along it, shows
+  the background:
+  - 7 to 391 rays per mixed pair.
+  - In the rendered test, 10 of 44 views with up to 575 background pixels. The first render found a single pixel.
+- **Decision: flared skirts.** Each skirt vertex goes 2 cells (of its LOD) into the solid along −normal. Its component
+  across the border is then set to exactly 1 cell outward (`SkirtBuilder`, `TerrainBakeSettings.SkirtFlareCells`). The
+  gap between the two boundaries is at most one cell of the coarser level, so the coarser chunk's flared skirt always
+  spans it, and the skirts of both chunks cross below the slot.
+- **Result:**
+  - 0 see-through rays for every LOD pair.
+  - 0 for all 24 borders of a 4 × 4 chunk block × every neighbouring LOD pair (2.69 M rays).
+  - 0 background pixels in 44 rendered views (8.55 M terrain pixels), including grazing views along every border near
+    the viewer.
+- **Rules:** skirts are left out toward chunks outside the tile extent (open world edge). Collision ignores skirts.
+
+### T19-2 · LOD meshes and their bake
+- `MeshSettings.Lod = L` meshes on cells of 2^L voxels: the grid samples every 2^L-th voxel (the same lattice in every
+  chunk, so equal levels join exactly).
+- Distances are truncated at 2 voxels. Interpolating the coarse samples alone would put every crossing near the middle
+  of a coarse edge and terrace the surface, so each sign-changing coarse edge finds its crossing on the fine voxels
+  along it.
+- Normals come from the fine field's central differences. There is no jitter above LOD0; quantisation is
+  `QuantizeSteps / 2^L` per coarse cell.
+- Worst height error against the LOD0 surface on 50 m-wavelength hills: 0.27 / 0.41 / 0.57 / 1.15 m for LOD0..3.
+  Triangles per level fall to about a quarter.
+- **Bake:**
+  - One `TerrainBakeStep(lod)` per level, archive layer `BakeLayers.TerrainLod(L)` (LOD0 stays layer 1; L > 0 is 16 + L).
+  - `WorldAsset.LodLevels`: default 4, 1 to 6, and a slider in the Bake window; capped by `TerrainBakeSettings.MaxLodFor`
+    (a section spans at least 2 cells).
+  - Dirty detection pads the footprint by `PadBricksFor(lod)` (coarse cells read further).
+  - `BakeContext.LodLevels` defaults to 1, so tools and tests that build a context bake LOD0 only unless they ask.
+- **Blob v3:**
+  - The header gains `marginVoxels`: positions cover a margin of one coarse cell plus the skirt reach, and the 16-bit
+    quantisation is computed for it.
+  - Sections gain `skirtIndexCount`: skirt indices follow the surface indices. The triangle-material table covers
+    surface triangles only.
+  - v1 and v2 still decode.
+  - `TerrainBakeSettings.Revision` 3; the settings hash includes LOD, margin and flare. Every chunk rebakes once.
+
+### T19-3 · Runtime LOD switching
+- `Terrain.Lod.LodPolicy` (serializable struct on `WorldLoadOptions.Lod` and the World Bootstrap):
+  - Ring starts default to 150 / 350 / 750 / 1,500 / 3,000 m, scaled by `Bias`; hysteresis 16 m; cross-fade 0.3 s.
+  - The last baked level covers everything beyond.
+  - With 64 m chunks, neighbouring chunks differ by at most one level (tested for any viewer position).
+- `TerrainVisualLayer` keeps one set of renderers per chunk:
+  - It loads the chunk at the level for its distance.
+  - Each frame it checks active chunks for a ring change. It then reads and uploads the new level next to the old one
+    (within the frame budget), dithers them into each other over the fade, and returns the old renderers to the pool.
+    It never re-meshes.
+- `_LPW_LodFade` is in `UnityPerMaterial` and is set through a `MaterialPropertyBlock` only while a chunk fades: those
+  renderers leave the SRP Batcher for the fade. Every pass dithers, so shadows and depth fade too.
+- **Throughput finding:** the first version counted fading chunks against `MaxConcurrentSwitches` (8). That allowed only
+  about 27 switches per second, too slow even when walking. Only switches that are loading or uploading count now
+  (`SwitchLoadsInFlight`); fades cost no main-thread time. Moving 256 m peaked at 33 switches in flight.
+- **Collision LOD option** (T-18 answer "LOD0, coarser optional"): `WorldLoadOptions.CollisionLod` /
+  `TerrainCollisionLayer.Lod`. It falls back to LOD0 for chunks without that level.
+- **Deviation:** "triangle counts per ring in the debug HUD". There is no debug HUD before T-22
+  (`WorldDebugOverlay`). `TerrainVisualLayer.GetTriangleCount(lod)` and `GetChunkCount(lod)` expose the numbers now;
+  the tests log them, and T-22 shows them.
+  - Estimate for the default rings within 1,500 m on the hilly test field: 1.03 M triangles with skirts (NF-P02:
+    1.5 M).
+  - Measured at runtime with test rings: 245,212 triangles for 172 chunks.
+
+### T19-4 · Quad split avoids collinear triangles
+- Found by reading the mesher while chasing the render-test pinhole; that pinhole turned out to be the T19-1 slot,
+  and no pixel was traced to this. Quantised positions are often exactly collinear on even slopes. When the shorter
+  diagonal makes a zero-area triangle, the mesher used to drop it, which leaves a T-junction (a classic source of
+  pinholes).
+- `EmitQuad` now takes the other diagonal when only one split has a degenerate triangle. The test uses
+  region-independent offsets, so neighbouring regions decide alike. This changes LOD0 output slightly (covered by
+  Revision 3).
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

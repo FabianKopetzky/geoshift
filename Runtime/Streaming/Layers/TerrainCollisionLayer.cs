@@ -109,6 +109,13 @@ namespace LowPolyWorldbuilder.Streaming.Layers
         /// <inheritdoc/>
         public bool HasData(ChunkCoord chunk) => _source.HasChunk(chunk, BakeLayers.Terrain);
 
+        /// <summary>
+        /// Terrain LOD the colliders are built from (T-18 option, T-19): 0 (default) matches the visible surface near
+        /// the player; 1 halves the triangle count and cooking time at about one voxel of error. Falls back to LOD0 for
+        /// chunks baked without that level. Applies to chunks loaded after the change.
+        /// </summary>
+        public int Lod { get; set; }
+
         /// <summary>Finds the collision section of a collider (surface lookup, TC-32).</summary>
         public bool TryGetSection(Collider collider, out TerrainSectionCollider section)
         {
@@ -174,7 +181,8 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             c.Uploaded = 0;
             c.Shown = 0;
             slot.Ok[0] = 0;
-            JobHandle read = _source.BeginRead(slot.Request, entry.Chunk, BakeLayers.Terrain);
+            int lod = Lod > 0 && _source.HasChunk(entry.Chunk, BakeLayers.TerrainLod(Lod)) ? Lod : 0;
+            JobHandle read = _source.BeginRead(slot.Request, entry.Chunk, BakeLayers.TerrainLod(lod));
             slot.Decode = new DecodeJob { Raw = slot.Request.Raw, Mesh = slot.Mesh, Positions = slot.Positions, Ok = slot.Ok }.Schedule(read);
             slot.Decoding = true;
         }

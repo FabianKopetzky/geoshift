@@ -4,6 +4,38 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-19 · Terrain LOD chain and seam handling
+- LOD chain per chunk (TC-10): LOD0 at the authored resolution, each next level at double the cell size.
+  `WorldAsset.LodLevels` sets the count (default 4, up to 6), with a *LOD levels* slider in the Bake window. The mesher
+  samples coarse cells on the fine field (crossings and normals from the fine voxels), and one bake step per level
+  writes archive layer `BakeLayers.TerrainLod(L)`.
+- Seams (TC-11): flared skirts. Every open border edge gets a skirt 2 cells deep that reaches 1 cell across the border;
+  the skirts of neighbouring chunks cross, so no view, straight down or along the border, sees through
+  (spike and measurements in DECISIONS T19-1). Terrain blob v3 stores the skirt triangles after the surface; collision
+  ignores them.
+- Runtime selection and cross-fade (TC-12):
+  - `Terrain.Lod.LodPolicy` sets the distance rings (default LOD1 from 150 m, LOD2 350 m, LOD3 750 m), hysteresis
+    (16 m), bias and cross-fade time (0.3 s).
+  - `TerrainVisualLayer` loads and uploads the new level next to the old one, dithers the two into each other
+    (`_LPW_LodFade`, every pass including shadows), then pools the old renderers. It never re-meshes at runtime.
+  - Statistics: `GetTriangleCount(lod)`, `GetChunkCount(lod)`, `SwitchesInFlight`.
+- Coarser collision optional: `WorldLoadOptions.CollisionLod` / *Collision Lod* on the World Bootstrap (default 0).
+- Mesher: quads take the other diagonal instead of dropping a collinear triangle, which avoids T-junctions.
+- Tests:
+  - LOD meshes follow the surface (worst 1.15 m at LOD3) with about a quarter of the triangles per level.
+  - All 24 borders of a 4 × 4 chunk block at every neighbouring LOD pair, 2.69 M rays: no see-through, gaps within the
+    skirt depth. Controls without skirts and with straight skirts do leak.
+  - 44 rendered views along the borders show no background below the terrain.
+  - Chunks show their ring's level and cross-fade while the viewer moves.
+  - Triangle estimate for the default rings within 1.5 km: 1.03 M (NF-P02 1.5 M).
+  - The 5 km flight runs on a 4-level world.
+- How to use: open *Tools > Low Poly Worldbuilder > Bake*, set *LOD levels* (4 is a good default) and bake again (the
+  format changed, so every chunk rebakes once). In Play Mode, distant chunks switch to coarser levels and fade over
+  0.3 s. Tune the rings on the World Bootstrap under *Lod*: raise *Bias* above 1 to keep detail further out, set
+  *Cross Fade Seconds* to 0 to switch instantly, and use *Collision Lod* 1 for cheaper colliders. In code:
+  `world.TerrainLayer.Policy = myPolicy;` and `world.TerrainLayer.GetTriangleCount(lod)` per ring (the debug overlay
+  arrives with T-22).
+
 ### T-18 · Terrain collision and readiness API
 - `Streaming.Layers.TerrainCollisionLayer`: streams MeshColliders per section within the collision radius
   (`LayerRadii.TerrainCollision`, default 150 m) from the same baked blobs; cooks with `Physics.BakeMesh` in jobs and

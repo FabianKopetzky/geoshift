@@ -93,6 +93,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 Grid = Asset.CreateChunkGrid(),
                 Jitter = Asset.Jitter,
                 Seed = Asset.MeshSeed,
+                LodLevels = Asset.LodLevels,
             };
         }
 

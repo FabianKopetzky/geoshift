@@ -35,6 +35,9 @@ namespace LowPolyWorldbuilder.Baking
 
         /// <summary>First entry of this section in <see cref="TerrainChunkMesh.TriangleMaterials"/>.</summary>
         public int TriangleStart;
+
+        /// <summary>Skirt indices stored right after the section's <see cref="IndexCount"/> indices (v3, T-19).</summary>
+        public int SkirtIndexCount;
     }
 
     /// <summary>
@@ -99,17 +102,18 @@ namespace LowPolyWorldbuilder.Baking
     }
 
     /// <summary>
-    /// Terrain blob v2 (T-16, T-18, DS-05): the sections of one chunk with quantised positions, packed normals, material
-    /// colours, 16- or 32-bit indices and the dominant material per triangle (surface lookup, TC-32). The archive stores
-    /// it LZ4-compressed (DECISIONS.md T16-4). Version 1 blobs still decode; their table is derived on load.
+    /// Terrain blob v3 (T-16, T-18, T-19, DS-05): the sections of one chunk at one LOD with quantised positions, packed
+    /// normals, material colours, 16- or 32-bit indices (surface, then skirt triangles) and the dominant material per
+    /// surface triangle (surface lookup, TC-32). The archive stores it LZ4-compressed (DECISIONS.md T16-4). Versions 1
+    /// and 2 still decode (v1: the material table is derived on load).
     /// </summary>
     /// <remarks>
     /// <para>Layout (little endian): header { uint magic, ushort version, ushort sectionCount, int quantizeSteps,
-    /// float voxelSize }, then per section { int sectionY, int vertexCount, int indexCount, int indexBytes,
-    /// float3 boundsMin, float3 boundsMax } followed by its arrays, each padded to 4 bytes: positions (ushort × 3),
+    /// float voxelSize, int marginVoxels }, then per section { int sectionY, int vertexCount, int indexCount, int indexBytes,
+    /// float3 boundsMin, float3 boundsMax, int skirtIndexCount } followed by its arrays, each padded to 4 bytes: positions (ushort × 3),
     /// normals (byte × 3, snorm), materials (uint), indices (ushort or uint), and from v2 the triangle materials
     /// (byte per triangle).</para>
-    /// <para>A position is stored as <c>q = round(p / voxelSize × steps) + steps</c> per axis, where p is relative to
+    /// <para>A position is stored as <c>q = round((p / voxelSize + marginVoxels) × steps)</c> per axis, where p is relative to
     /// the section origin; the mesher snapped it to that grid (<see cref="MeshSettings.QuantizeSteps"/>), so decoding is
     /// exact up to float rounding and neighbouring sections agree on shared vertices.</para>
     /// </remarks>
@@ -119,13 +123,13 @@ namespace LowPolyWorldbuilder.Baking
         public const uint Magic = 0x4254504C;
 
         /// <summary>Current format version.</summary>
-        public const ushort Version = 2;
+        public const ushort Version = 3;
 
         /// <summary>Header size in bytes.</summary>
-        public const int HeaderBytes = 16;
+        public const int HeaderBytes = 20;
 
         /// <summary>Section header size in bytes.</summary>
-        public const int SectionHeaderBytes = 40;
+        public const int SectionHeaderBytes = 44;
 
         /// <summary>
         /// Largest power of two such that a section of <paramref name="sectionVoxels"/> voxels plus one voxel of
@@ -141,9 +145,15 @@ namespace LowPolyWorldbuilder.Baking
             return blend * 2 > 3 * 255 ? (byte)(a >> 8) : (byte)a;
         }
 
-        public static int QuantizeStepsFor(int sectionVoxels)
+        public static int QuantizeStepsFor(int sectionVoxels) => QuantizeStepsFor(sectionVoxels, 1);
+
+        /// <summary>
+        /// Steps per voxel for 16-bit positions covering <paramref name="marginVoxels"/> below the section origin and
+        /// as many above its far side (coarse LOD cells and skirts reach beyond the section).
+        /// </summary>
+        public static int QuantizeStepsFor(int sectionVoxels, int marginVoxels)
         {
-            int limit = 65535 / (sectionVoxels + 1);
+            int limit = 65535 / (sectionVoxels + 2 * marginVoxels);
             if (limit < 2)
             {
                 throw new ArgumentOutOfRangeException(nameof(sectionVoxels), "Sections are too large for 16-bit positions.");
@@ -159,7 +169,7 @@ namespace LowPolyWorldbuilder.Baking
         }
 
         /// <summary>Starts a blob: clears <paramref name="blob"/> and writes the header with zero sections.</summary>
-        public static void Begin(ref NativeList<byte> blob, int quantizeSteps, float voxelSize)
+        public static void Begin(ref NativeList<byte> blob, int quantizeSteps, float voxelSize, int marginVoxels = 1)
         {
             blob.Clear();
             blob.ResizeUninitialized(HeaderBytes);
@@ -169,25 +179,32 @@ namespace LowPolyWorldbuilder.Baking
             *(ushort*)(p + 6) = 0;
             *(int*)(p + 8) = quantizeSteps;
             *(float*)(p + 12) = voxelSize;
+            *(int*)(p + 16) = marginVoxels;
         }
 
         /// <summary>Number of sections written so far.</summary>
         public static int SectionCount(in NativeList<byte> blob) => *(ushort*)(blob.GetUnsafeReadOnlyPtr() + 6);
 
         /// <summary>Appends a meshed section (positions relative to the section origin, snapped by the mesher).</summary>
-        public static void AppendSection(ref NativeList<byte> blob, in MeshBuildResult mesh, int sectionY)
+        public static void AppendSection(ref NativeList<byte> blob, in MeshBuildResult mesh, int sectionY) =>
+            AppendSection(ref blob, mesh, sectionY, default);
+
+        /// <summary>Appends a section with skirt triangles (T-19; indices into the same vertices).</summary>
+        public static void AppendSection(ref NativeList<byte> blob, in MeshBuildResult mesh, int sectionY, NativeList<uint> skirtIndices)
         {
             int vertexCount = mesh.Vertices.Length;
             int indexCount = mesh.Indices.Length;
+            int skirtCount = skirtIndices.IsCreated ? skirtIndices.Length : 0;
             int indexBytes = vertexCount > ushort.MaxValue ? 4 : 2;
             int start = blob.Length;
-            int size = SectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * 4 + Align4(indexCount * indexBytes) +
-                       Align4(indexCount / 3);
+            int size = SectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * 4 +
+                       Align4((indexCount + skirtCount) * indexBytes) + Align4(indexCount / 3);
             blob.ResizeUninitialized(start + size);
             byte* basePtr = blob.GetUnsafePtr();
             UnsafeUtility.MemClear(basePtr + start, size); // padding bytes must be zero: equal input, equal bytes (BK-04)
             int steps = *(int*)(basePtr + 8);
             float voxelSize = *(float*)(basePtr + 12);
+            int bias = *(int*)(basePtr + 16) * steps;
             byte* p = basePtr + start;
             *(int*)p = sectionY;
             *(int*)(p + 4) = vertexCount;
@@ -195,6 +212,7 @@ namespace LowPolyWorldbuilder.Baking
             *(int*)(p + 12) = indexBytes;
             *(float3*)(p + 16) = mesh.Bounds[0];
             *(float3*)(p + 28) = mesh.Bounds[1];
+            *(int*)(p + 40) = skirtCount;
             p += SectionHeaderBytes;
 
             TerrainVertex* vertices = (TerrainVertex*)mesh.Vertices.GetUnsafeReadOnlyPtr();
@@ -202,7 +220,7 @@ namespace LowPolyWorldbuilder.Baking
             ushort* positions = (ushort*)p;
             for (int i = 0; i < vertexCount; i++)
             {
-                int3 q = (int3)math.round(vertices[i].Position * scale) + steps;
+                int3 q = (int3)math.round(vertices[i].Position * scale) + bias;
                 q = math.clamp(q, 0, 65535);
                 positions[i * 3] = (ushort)q.x;
                 positions[i * 3 + 1] = (ushort)q.y;
@@ -227,6 +245,7 @@ namespace LowPolyWorldbuilder.Baking
 
             p += vertexCount * 4;
             uint* indices = (uint*)mesh.Indices.GetUnsafeReadOnlyPtr();
+            uint* skirt = skirtCount > 0 ? (uint*)skirtIndices.GetUnsafeReadOnlyPtr() : null;
             if (indexBytes == 2)
             {
                 ushort* target = (ushort*)p;
@@ -234,14 +253,23 @@ namespace LowPolyWorldbuilder.Baking
                 {
                     target[i] = (ushort)indices[i];
                 }
+
+                for (int i = 0; i < skirtCount; i++)
+                {
+                    target[indexCount + i] = (ushort)skirt[i];
+                }
             }
             else
             {
                 UnsafeUtility.MemCpy(p, indices, indexCount * 4L);
+                if (skirtCount > 0)
+                {
+                    UnsafeUtility.MemCpy(p + indexCount * 4L, skirt, skirtCount * 4L);
+                }
             }
 
-            // v2: dominant material per triangle (TC-32 surface lookup).
-            p += Align4(indexCount * indexBytes);
+            // v2: dominant material per triangle of the surface (TC-32 surface lookup); skirts have none.
+            p += Align4((indexCount + skirtCount) * indexBytes);
             for (int t = 0; t < indexCount / 3; t++)
             {
                 p[t] = DominantMaterial(vertices[indices[t * 3]].Materials, vertices[indices[t * 3 + 1]].Materials, vertices[indices[t * 3 + 2]].Materials);
@@ -264,14 +292,22 @@ namespace LowPolyWorldbuilder.Baking
                 return false;
             }
 
+            int headerBytes = version >= 3 ? HeaderBytes : 16;
+            int sectionHeaderBytes = version >= 3 ? SectionHeaderBytes : 40;
+            if (length < headerBytes)
+            {
+                return false;
+            }
+
             int sectionCount = *(ushort*)(blob + 6);
             int steps = *(int*)(blob + 8);
             float voxelSize = *(float*)(blob + 12);
+            int bias = (version >= 3 ? *(int*)(blob + 16) : 1) * steps;
             float inverse = voxelSize / steps;
-            int offset = HeaderBytes;
+            int offset = headerBytes;
             for (int s = 0; s < sectionCount; s++)
             {
-                if (offset + SectionHeaderBytes > length)
+                if (offset + sectionHeaderBytes > length)
                 {
                     return false;
                 }
@@ -280,9 +316,11 @@ namespace LowPolyWorldbuilder.Baking
                 int vertexCount = *(int*)(p + 4);
                 int indexCount = *(int*)(p + 8);
                 int indexBytes = *(int*)(p + 12);
-                int size = SectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * 4 + Align4(indexCount * indexBytes) +
+                int skirtCount = version >= 3 ? *(int*)(p + 40) : 0;
+                int totalIndices = indexCount + skirtCount;
+                int size = sectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * 4 + Align4(totalIndices * indexBytes) +
                            (version >= 2 ? Align4(indexCount / 3) : 0);
-                if (vertexCount < 0 || indexCount < 0 || (indexBytes != 2 && indexBytes != 4) || offset + size > length)
+                if (vertexCount < 0 || indexCount < 0 || skirtCount < 0 || (indexBytes != 2 && indexBytes != 4) || offset + size > length)
                 {
                     return false;
                 }
@@ -297,8 +335,9 @@ namespace LowPolyWorldbuilder.Baking
                     BoundsMin = *(float3*)(p + 16),
                     BoundsMax = *(float3*)(p + 28),
                     TriangleStart = mesh.TriangleMaterials.Length,
+                    SkirtIndexCount = skirtCount,
                 };
-                p += SectionHeaderBytes;
+                p += sectionHeaderBytes;
 
                 int vertexStart = mesh.Vertices.Length;
                 mesh.Vertices.ResizeUninitialized(vertexStart + vertexCount);
@@ -307,7 +346,7 @@ namespace LowPolyWorldbuilder.Baking
                 for (int i = 0; i < vertexCount; i++)
                 {
                     var q = new int3(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]);
-                    vertices[i].Position = (float3)(q - steps) * inverse;
+                    vertices[i].Position = (float3)(q - bias) * inverse;
                 }
 
                 p += Align4(vertexCount * 6);
@@ -327,14 +366,14 @@ namespace LowPolyWorldbuilder.Baking
                 if (indexBytes == 2)
                 {
                     info.IndexStart = mesh.Indices16.Length;
-                    mesh.Indices16.ResizeUninitialized(info.IndexStart + indexCount);
-                    UnsafeUtility.MemCpy(mesh.Indices16.GetUnsafePtr() + info.IndexStart, p, indexCount * 2L);
+                    mesh.Indices16.ResizeUninitialized(info.IndexStart + totalIndices);
+                    UnsafeUtility.MemCpy(mesh.Indices16.GetUnsafePtr() + info.IndexStart, p, totalIndices * 2L);
                 }
                 else
                 {
                     info.IndexStart = mesh.Indices32.Length;
-                    mesh.Indices32.ResizeUninitialized(info.IndexStart + indexCount);
-                    UnsafeUtility.MemCpy(mesh.Indices32.GetUnsafePtr() + info.IndexStart, p, indexCount * 4L);
+                    mesh.Indices32.ResizeUninitialized(info.IndexStart + totalIndices);
+                    UnsafeUtility.MemCpy(mesh.Indices32.GetUnsafePtr() + info.IndexStart, p, totalIndices * 4L);
                 }
 
                 int triangles = indexCount / 3;
@@ -342,7 +381,7 @@ namespace LowPolyWorldbuilder.Baking
                 byte* table = mesh.TriangleMaterials.GetUnsafePtr() + info.TriangleStart;
                 if (version >= 2)
                 {
-                    UnsafeUtility.MemCpy(table, p + Align4(indexCount * indexBytes), triangles);
+                    UnsafeUtility.MemCpy(table, p + Align4(totalIndices * indexBytes), triangles);
                 }
                 else
                 {

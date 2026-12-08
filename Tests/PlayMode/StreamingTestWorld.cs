@@ -40,10 +40,10 @@ namespace LowPolyWorldbuilder.Tests
 
         /// <summary>
         /// Generates hills (up to <paramref name="hills"/> m) over the rectangle, applies <paramref name="edit"/> (carving,
-        /// painting) and bakes them.
+        /// painting) and bakes them with <paramref name="lodLevels"/> terrain LODs (T-19).
         /// </summary>
         public static StreamingTestWorld Create(float2 halfSize, float chunkSize = 64f, float hills = 40f, int caves = 0,
-            Action<TerrainField, NativeScope> edit = null)
+            Action<TerrainField, NativeScope> edit = null, int lodLevels = 1, float hillWavelength = 0f)
         {
             string folder = Path.Combine(Path.GetTempPath(), "LPW_T17_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
@@ -57,12 +57,17 @@ namespace LowPolyWorldbuilder.Tests
                 source.SolidGround = true;
                 source.GroundY = -8f;
                 source.HillAmplitude = hills;
+                if (hillWavelength > 0f)
+                {
+                    source.HillWavelength = hillWavelength;
+                }
+
                 var field = new TerrainField(scope, 1f, FieldConstants.BrickShift, 1 << 16, source.GroundBrickY(1f, FieldConstants.BrickSize),
                     SyntheticTerrainSource.RockMaterial);
                 int tileBricks = 16;
                 int2 tileMax = (int2)math.ceil(halfSize / (tileBricks * 8f));
                 TileExtent extent = TileExtent.Create(tileBricks, Allocator.Persistent, 1024);
-                var blobBytes = new Dictionary<ChunkCoord, byte[]>();
+                var blobBytes = new Dictionary<(ChunkCoord, int), byte[]>();
                 var entries = new List<ChunkArchiveEntry>();
                 try
                 {
@@ -83,17 +88,24 @@ namespace LowPolyWorldbuilder.Tests
                         }
                     }
 
-                    using (var baker = new TerrainChunkBaker(TerrainBakeSettings.Create(grid, 0.5f, 5u), 8))
+                    for (int lod = 0; lod < lodLevels; lod++)
                     {
-                        baker.BakeAll(field, extent, (chunk, blob, stats) =>
+                        int layer = BakeLayers.TerrainLod(lod);
+                        using (var baker = new TerrainChunkBaker(TerrainBakeSettings.Create(grid, 0.5f, 5u, lod), 8))
                         {
-                            var key = new ChunkCoord(chunk);
-                            blobBytes[key] = blob.ToArray();
-                            entries.Add(new ChunkArchiveEntry { Chunk = key, Layer = BakeLayers.Terrain, Length = blob.Length, RawLength = stats.RawBytes });
-                        });
-                    }
+                            baker.BakeAll(field, extent, (chunk, blob, stats) =>
+                            {
+                                var key = new ChunkCoord(chunk);
+                                blobBytes[(key, layer)] = blob.ToArray();
+                                entries.Add(new ChunkArchiveEntry { Chunk = key, Layer = layer, Length = blob.Length, RawLength = stats.RawBytes });
+                            });
+                        }
 
-                    blobs = entries.Count;
+                        if (lod == 0)
+                        {
+                            blobs = entries.Count;
+                        }
+                    }
                 }
                 finally
                 {
@@ -103,7 +115,7 @@ namespace LowPolyWorldbuilder.Tests
                 }
 
                 string path = Path.Combine(folder, ArchivePaths.ArchiveFileName);
-                ChunkArchive.Write(path, grid, entries, e => blobBytes[e.Chunk]);
+                ChunkArchive.Write(path, grid, entries, e => blobBytes[(e.Chunk, e.Layer)]);
                 return new StreamingTestWorld(folder, asset, path, grid, blobs, halfSize);
             }
         }

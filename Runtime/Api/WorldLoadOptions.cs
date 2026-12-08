@@ -61,6 +61,12 @@ namespace LowPolyWorldbuilder
         /// <summary>Tag of the terrain colliders (TC-32). Must exist in the project's tags. Default "Untagged".</summary>
         public string CollisionTag = "Untagged";
 
+        /// <summary>Terrain LOD of the colliders (0 = the visible LOD0 surface, default; 1 = coarser and cheaper).</summary>
+        public int CollisionLod;
+
+        /// <summary>Terrain LOD rings, hysteresis and cross-fade (T-19, TC-10 to TC-12).</summary>
+        public Terrain.Lod.LodPolicy Lod = Terrain.Lod.LodPolicy.Default;
+
         /// <summary>
         /// Creates renderers and buffers for the chunks around the initial position during the load (spread over
         /// frames), so streaming later creates none (RT-17). Default true.

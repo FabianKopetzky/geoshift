@@ -273,8 +273,9 @@ namespace LowPolyWorldbuilder.Tests
         [UnityTest]
         public IEnumerator FiveKilometreFlightStaysWithinBudgetWithoutAllocations()
         {
-            // A 5.6 km × 192 m strip, default radii (1.5 km terrain), 2 ms budget. Ticked manually to measure.
-            using (StreamingTestWorld test = StreamingTestWorld.Create(new float2(2800f, 96f), hills: 60f, caves: 6))
+            // A 5.6 km × 192 m strip, default radii (1.5 km terrain), 2 ms budget, 4 terrain LODs (T-19: chunks switch
+            // level and cross-fade all along the flight). Ticked manually to measure.
+            using (StreamingTestWorld test = StreamingTestWorld.Create(new float2(2800f, 96f), hills: 60f, caves: 6, lodLevels: 4))
             {
                 WorldInstance world = null;
                 yield return Load(test, new WorldLoadOptions { InitialPosition = new float3(-2500f, 0f, 0f), ReadyRadius = 200f }, w => world = w, 4000);

@@ -52,8 +52,10 @@ namespace LowPolyWorldbuilder
                 Source = new BakedChunkSource(archive);
                 Streamer = new ChunkStreamer(Grid, Interests, options.Streaming);
                 TerrainLayer = new TerrainVisualLayer(Source, Container.Root.transform, _material, options.RenderLayer, scope: _scope);
+                TerrainLayer.Policy = options.Lod;
                 TerrainLayerIndex = Streamer.AddLayer(TerrainLayer);
                 CollisionLayer = new TerrainCollisionLayer(Source, Container.Root.transform, options.CollisionLayer, options.CollisionTag, _scope);
+                CollisionLayer.Lod = math.max(0, options.CollisionLod);
                 CollisionLayerIndex = Streamer.AddLayer(CollisionLayer);
                 Runner = Container.Root.AddComponent<WorldRunner>();
                 Runner.World = this;

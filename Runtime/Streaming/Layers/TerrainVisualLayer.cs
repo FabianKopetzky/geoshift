@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Settings;
+using LowPolyWorldbuilder.Terrain.Lod;
 using LowPolyWorldbuilder.Terrain.Meshing;
 using Unity.Burst;
 using Unity.Collections;
@@ -54,6 +55,9 @@ namespace LowPolyWorldbuilder.Streaming.Layers
     /// Streams baked terrain meshes (T-17, RT-11 terrain visual): reads each chunk's terrain blob through the
     /// <see cref="IChunkSource"/>, decodes it in a Burst job, and uploads one section per step with
     /// <c>SetVertexBufferData</c> within the frame budget into pooled renderers.
+    /// <para>T-19 (TC-10 to TC-12): each chunk shows the LOD that <see cref="Policy"/> picks for its distance. When the
+    /// level changes, the new level is loaded and uploaded next to the old one, the two are dithered into each other
+    /// over <see cref="LodPolicy.CrossFadeSeconds"/>, then the old renderers return to the pool.</para>
     /// </summary>
     /// <remarks>
     /// Lives in <c>Streaming</c> (not <c>Terrain</c>) because it implements <see cref="IChunkLayer"/>; meshing stays in
@@ -74,7 +78,13 @@ namespace LowPolyWorldbuilder.Streaming.Layers
         private readonly List<LoadSlot> _allSlots = new List<LoadSlot>(32);
         private readonly List<ChunkVisual> _allVisuals = new List<ChunkVisual>(512);
         private readonly VertexAttributeDescriptor[] _layout = new VertexAttributeDescriptor[TerrainVertex.AttributeCount];
+        private readonly List<ChunkVisual> _active = new List<ChunkVisual>(512);
+        private readonly long[] _lodTriangles = new long[BakeLayers.MaxLod + 1];
+        private readonly int[] _lodChunks = new int[BakeLayers.MaxLod + 1];
         private int _uploadsThisFrame;
+        private int _switchCursor;
+        private int _switchesInFlight;
+        private int _switchLoads;
         private bool _disposed;
 
         /// <summary>Native buffers of one load (read, decompress, decode). Returned to the pool as soon as the chunk is uploaded.</summary>
@@ -88,12 +98,23 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             public System.IntPtr Token;
         }
 
-        /// <summary>A chunk's renderers, plus its load slot until every section is uploaded.</summary>
+        /// <summary>A chunk's renderers, plus its load slot until every section is uploaded, plus a pending LOD switch.</summary>
         private sealed class ChunkVisual
         {
             public readonly List<TerrainSectionRenderer> Renderers = new List<TerrainSectionRenderer>(4);
+            public readonly List<TerrainSectionRenderer> Next = new List<TerrainSectionRenderer>(4);
+            public ChunkEntry Entry;
             public LoadSlot Slot;
             public int Uploaded;
+            public int Lod;
+            public int ActiveIndex = -1;
+
+            // LOD switch: the next level's slot until uploaded, then the fade.
+            public LoadSlot NextSlot;
+            public int NextLod = -1;
+            public int NextUploaded;
+            public float FadeStart = -1f;
+            public int FailedLod = -1;
         }
 
         /// <summary>Creates the layer.</summary>
@@ -114,6 +135,33 @@ namespace LowPolyWorldbuilder.Streaming.Layers
 
         /// <inheritdoc/>
         public string Name => "Terrain";
+
+        /// <summary>LOD rings, hysteresis and cross-fade time (T-19). Can be changed at any time.</summary>
+        public LodPolicy Policy { get; set; } = LodPolicy.Default;
+
+        /// <summary>Most LOD levels used (1 shows LOD0 only); levels missing from the bake fall back to the next finer one.</summary>
+        public int MaxLevels { get; set; } = BakeLayers.MaxLod + 1;
+
+        /// <summary>
+        /// At most this many LOD switches load or upload at the same time (bounds the extra reads and buffers). Chunks that
+        /// only fade do not count: a fade costs no main-thread time.
+        /// </summary>
+        public int MaxConcurrentSwitches { get; set; } = 8;
+
+        /// <summary>LOD switches loading or uploading right now (at most <see cref="MaxConcurrentSwitches"/>).</summary>
+        public int SwitchLoadsInFlight => _switchLoads;
+
+        /// <summary>Triangles currently shown at a LOD (surface and skirts; during a fade both levels count).</summary>
+        public long GetTriangleCount(int lod) => lod >= 0 && lod < _lodTriangles.Length ? _lodTriangles[lod] : 0;
+
+        /// <summary>Active chunks showing a LOD (a fading chunk counts at its old level).</summary>
+        public int GetChunkCount(int lod) => lod >= 0 && lod < _lodChunks.Length ? _lodChunks[lod] : 0;
+
+        /// <summary>Chunks switching LOD right now (loading, uploading or fading).</summary>
+        public int SwitchesInFlight => _switchesInFlight;
+
+        /// <summary>The LOD a chunk of this layer shows, or -1 if it is not active.</summary>
+        public static int GetLod(ChunkEntry entry) => entry?.LayerData is ChunkVisual v && v.ActiveIndex >= 0 ? v.Lod : -1;
 
         /// <summary>Section renderers (pool statistics).</summary>
         public SectionRendererPool Renderers => _renderers;
@@ -150,6 +198,8 @@ namespace LowPolyWorldbuilder.Streaming.Layers
         /// <inheritdoc/>
         public void EndFrame(FrameBudget budget)
         {
+            UpdateLods(budget);
+
             // Free the meshes of released renderers (GPU memory only for active chunks) while time is left.
             while (_toClear.Count > 0 && budget.HasTimeLeft)
             {
@@ -183,12 +233,12 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             ChunkVisual v = _visuals.Count > 0 ? _visuals.Pop() : NewVisual();
             LoadSlot slot = _slots.Count > 0 ? _slots.Pop() : CreateSlot();
             entry.LayerData = v;
+            v.Entry = entry;
             v.Slot = slot;
             v.Uploaded = 0;
-            slot.Ok[0] = 0;
-            JobHandle read = _source.BeginRead(slot.Request, entry.Chunk, BakeLayers.Terrain);
-            slot.Decode = new DecodeJob { Raw = slot.Request.Raw, Mesh = slot.Mesh, Ok = slot.Ok }.Schedule(read);
-            slot.Decoding = true;
+            v.Lod = ResolveLod(entry.Chunk, Policy.Select(entry.Distance, -1, MaxLevels));
+            v.FailedLod = -1;
+            StartRead(slot, entry.Chunk, v.Lod);
         }
 
         /// <inheritdoc/>
@@ -218,7 +268,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
                     return false;
                 }
 
-                Upload(entry.Chunk, v, sections[v.Uploaded]);
+                Upload(entry.Chunk, v.Slot.Mesh, sections[v.Uploaded], v.Renderers, v.Lod);
                 v.Uploaded++;
                 _uploadsThisFrame++;
             }
@@ -226,6 +276,9 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             // The GPU has the meshes; the CPU copy goes back to the pool.
             _slots.Push(v.Slot);
             v.Slot = null;
+            v.ActiveIndex = _active.Count;
+            _active.Add(v);
+            _lodChunks[v.Lod]++;
             return true;
         }
 
@@ -235,6 +288,11 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             if (entry.LayerData is ChunkVisual v)
             {
                 foreach (TerrainSectionRenderer r in v.Renderers)
+                {
+                    r.Renderer.forceRenderingOff = true;
+                }
+
+                foreach (TerrainSectionRenderer r in v.Next)
                 {
                     r.Renderer.forceRenderingOff = true;
                 }
@@ -250,19 +308,34 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             }
 
             entry.LayerData = null;
-            for (int i = 0; i < v.Renderers.Count; i++)
+            if (v.ActiveIndex >= 0)
             {
-                TerrainSectionRenderer r = v.Renderers[i];
-                TriangleCount -= r.Mesh.GetIndexCount(0) / 3;
-                r.Renderer.forceRenderingOff = false;
-                _renderers.Release(r);
-                _toClear.Add(r);
+                RemoveActive(v);
+                _lodChunks[v.Lod]--;
             }
 
-            v.Renderers.Clear();
+            ReleaseRenderers(v.Renderers, v.Lod);
+            if (v.NextLod >= 0)
+            {
+                ReleaseRenderers(v.Next, v.NextLod);
+                if (v.NextSlot != null)
+                {
+                    RecycleSlot(v.NextSlot);
+                    _switchLoads--;
+                }
+
+                EndSwitch(v);
+            }
+
             LoadSlot slot = v.Slot;
             v.Slot = null;
+            v.Entry = null;
             _visuals.Push(v);
+            RecycleSlot(slot);
+        }
+
+        private void RecycleSlot(LoadSlot slot)
+        {
             if (slot == null)
             {
                 return;
@@ -276,6 +349,192 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             }
 
             _slots.Push(slot);
+        }
+
+        private void ReleaseRenderers(List<TerrainSectionRenderer> renderers, int lod)
+        {
+            for (int i = 0; i < renderers.Count; i++)
+            {
+                TerrainSectionRenderer r = renderers[i];
+                long triangles = r.Mesh.GetIndexCount(0) / 3;
+                TriangleCount -= triangles;
+                _lodTriangles[lod] -= triangles;
+                r.Renderer.forceRenderingOff = false;
+                r.SetLodFade(0f);
+                _renderers.Release(r);
+                _toClear.Add(r);
+            }
+
+            renderers.Clear();
+        }
+
+        private void RemoveActive(ChunkVisual v)
+        {
+            int last = _active.Count - 1;
+            ChunkVisual moved = _active[last];
+            _active[v.ActiveIndex] = moved;
+            moved.ActiveIndex = v.ActiveIndex;
+            _active.RemoveAt(last);
+            v.ActiveIndex = -1;
+        }
+
+        private void EndSwitch(ChunkVisual v)
+        {
+            v.NextSlot = null;
+            v.NextLod = -1;
+            v.NextUploaded = 0;
+            v.FadeStart = -1f;
+            _switchesInFlight--;
+        }
+
+        /// <summary>The finest baked level at or below <paramref name="lod"/> (LOD0 always exists for a loaded chunk).</summary>
+        private int ResolveLod(ChunkCoord chunk, int lod)
+        {
+            for (int l = math.min(lod, BakeLayers.MaxLod); l > 0; l--)
+            {
+                if (_source.HasChunk(chunk, BakeLayers.TerrainLod(l)))
+                {
+                    return l;
+                }
+            }
+
+            return 0;
+        }
+
+        private void StartRead(LoadSlot slot, ChunkCoord chunk, int lod)
+        {
+            slot.Ok[0] = 0;
+            JobHandle read = _source.BeginRead(slot.Request, chunk, BakeLayers.TerrainLod(lod));
+            slot.Decode = new DecodeJob { Raw = slot.Request.Raw, Mesh = slot.Mesh, Ok = slot.Ok }.Schedule(read);
+            slot.Decoding = true;
+        }
+
+        /// <summary>
+        /// Per frame: starts LOD switches for chunks whose level changed, uploads finished loads within the budget and
+        /// advances the cross-fades. Visits every active chunk once a frame (a few hundred field reads, no allocation).
+        /// </summary>
+        private void UpdateLods(FrameBudget budget)
+        {
+            int count = _active.Count;
+            if (count == 0)
+            {
+                return;
+            }
+
+            LodPolicy policy = Policy;
+            float now = Time.unscaledTime;
+            float fadeSeconds = policy.CrossFadeSeconds;
+            if (_switchCursor >= count)
+            {
+                _switchCursor = 0;
+            }
+
+            for (int n = 0; n < count; n++)
+            {
+                int index = (_switchCursor + n) % count;
+                ChunkVisual v = _active[index];
+                if (v.NextLod < 0)
+                {
+                    if (_switchLoads >= MaxConcurrentSwitches)
+                    {
+                        continue;
+                    }
+
+                    int desired = policy.Select(v.Entry.Distance, v.Lod, MaxLevels);
+                    if (desired == v.Lod)
+                    {
+                        continue;
+                    }
+
+                    desired = ResolveLod(v.Entry.Chunk, desired); // archive lookups only when the ring changed
+                    if (desired == v.Lod || desired == v.FailedLod)
+                    {
+                        continue;
+                    }
+
+                    v.NextLod = desired;
+                    v.NextUploaded = 0;
+                    v.NextSlot = _slots.Count > 0 ? _slots.Pop() : CreateSlot();
+                    StartRead(v.NextSlot, v.Entry.Chunk, desired);
+                    _switchesInFlight++;
+                    _switchLoads++;
+                    _switchCursor = index + 1;
+                    continue;
+                }
+
+                if (v.NextSlot != null)
+                {
+                    if (v.NextSlot.Decoding)
+                    {
+                        if (!v.NextSlot.Decode.IsCompleted)
+                        {
+                            continue;
+                        }
+
+                        Finish(v.NextSlot);
+                        if (v.NextSlot.Request.Status != ChunkReadStatus.Ready || v.NextSlot.Ok[0] == 0)
+                        {
+                            v.FailedLod = v.NextLod; // keep the current level; do not retry this one
+                            _slots.Push(v.NextSlot);
+                            _switchLoads--;
+                            EndSwitch(v);
+                            continue;
+                        }
+                    }
+
+                    NativeList<TerrainSectionInfo> sections = v.NextSlot.Mesh.Sections;
+                    while (v.NextUploaded < sections.Length)
+                    {
+                        if (_uploadsThisFrame > 0 && budget.IsExhausted)
+                        {
+                            break;
+                        }
+
+                        Upload(v.Entry.Chunk, v.NextSlot.Mesh, sections[v.NextUploaded], v.Next, v.NextLod);
+                        v.Next[v.Next.Count - 1].SetLodFade(fadeSeconds > 0f ? 1e-3f : 0f);
+                        v.NextUploaded++;
+                        _uploadsThisFrame++;
+                    }
+
+                    if (v.NextUploaded < sections.Length)
+                    {
+                        continue;
+                    }
+
+                    _slots.Push(v.NextSlot);
+                    v.NextSlot = null;
+                    _switchLoads--;
+                    v.FadeStart = now;
+                }
+
+                float f = fadeSeconds > 0f ? (now - v.FadeStart) / fadeSeconds : 1f;
+                if (f < 1f)
+                {
+                    f = math.max(f, 1e-3f);
+                    SetFade(v.Next, f);
+                    SetFade(v.Renderers, -f);
+                    continue;
+                }
+
+                // Swap: the new level becomes the chunk's renderers.
+                ReleaseRenderers(v.Renderers, v.Lod);
+                SetFade(v.Next, 0f);
+                v.Renderers.AddRange(v.Next);
+                v.Next.Clear();
+                _lodChunks[v.Lod]--;
+                _lodChunks[v.NextLod]++;
+                v.Lod = v.NextLod;
+                v.FailedLod = -1;
+                EndSwitch(v);
+            }
+        }
+
+        private static void SetFade(List<TerrainSectionRenderer> renderers, float fade)
+        {
+            for (int i = 0; i < renderers.Count; i++)
+            {
+                renderers[i].SetLodFade(fade);
+            }
         }
 
         /// <summary>Waits for loads in flight and frees everything.</summary>
@@ -294,8 +553,16 @@ namespace LowPolyWorldbuilder.Streaming.Layers
                     r.Destroy();
                 }
 
+                foreach (TerrainSectionRenderer r in v.Next)
+                {
+                    r.Destroy();
+                }
+
                 v.Renderers.Clear();
+                v.Next.Clear();
                 v.Slot = null;
+                v.NextSlot = null;
+                v.Entry = null;
             }
 
             foreach (LoadSlot slot in _allSlots)
@@ -321,6 +588,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             _visuals.Clear();
             _draining.Clear();
             _toClear.Clear();
+            _active.Clear();
             _renderers.Dispose();
         }
 
@@ -350,9 +618,8 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             slot.Decoding = false;
         }
 
-        private void Upload(ChunkCoord chunk, ChunkVisual v, in TerrainSectionInfo s)
+        private void Upload(ChunkCoord chunk, TerrainChunkMesh data, in TerrainSectionInfo s, List<TerrainSectionRenderer> target, int lod)
         {
-            TerrainChunkMesh data = v.Slot.Mesh;
             TerrainSectionRenderer r = _renderers.Get();
             int pending = _toClear.LastIndexOf(r);
             if (pending >= 0)
@@ -360,27 +627,29 @@ namespace LowPolyWorldbuilder.Streaming.Layers
                 _toClear.RemoveAt(pending); // reused before its mesh was freed: the upload replaces it anyway
             }
 
-            v.Renderers.Add(r);
+            target.Add(r);
             Mesh mesh = r.Mesh;
+            int indexCount = s.IndexCount + s.SkirtIndexCount; // surface, then skirts (T-19)
             mesh.SetVertexBufferParams(s.VertexCount, _layout);
             mesh.SetVertexBufferData(data.Vertices.AsArray(), s.VertexStart, 0, s.VertexCount, 0, Flags);
             if (s.Wide)
             {
-                mesh.SetIndexBufferParams(s.IndexCount, IndexFormat.UInt32);
-                mesh.SetIndexBufferData(data.Indices32.AsArray(), s.IndexStart, 0, s.IndexCount, Flags);
+                mesh.SetIndexBufferParams(indexCount, IndexFormat.UInt32);
+                mesh.SetIndexBufferData(data.Indices32.AsArray(), s.IndexStart, 0, indexCount, Flags);
             }
             else
             {
-                mesh.SetIndexBufferParams(s.IndexCount, IndexFormat.UInt16);
-                mesh.SetIndexBufferData(data.Indices16.AsArray(), s.IndexStart, 0, s.IndexCount, Flags);
+                mesh.SetIndexBufferParams(indexCount, IndexFormat.UInt16);
+                mesh.SetIndexBufferData(data.Indices16.AsArray(), s.IndexStart, 0, indexCount, Flags);
             }
 
             var bounds = new Bounds((s.BoundsMin + s.BoundsMax) * 0.5f, s.BoundsMax - s.BoundsMin);
             mesh.subMeshCount = 1;
-            mesh.SetSubMesh(0, new SubMeshDescriptor(0, s.IndexCount) { bounds = bounds, vertexCount = s.VertexCount }, Flags);
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, indexCount) { bounds = bounds, vertexCount = s.VertexCount }, Flags);
             mesh.bounds = bounds;
             r.Show(new int3(chunk.X, s.SectionY, chunk.Z), _source.Grid.SectionOrigin(chunk, s.SectionY));
-            TriangleCount += s.IndexCount / 3;
+            TriangleCount += indexCount / 3;
+            _lodTriangles[lod] += indexCount / 3;
         }
 
         [BurstCompile]

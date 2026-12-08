@@ -28,6 +28,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
 
         /// <summary>Jitter seed, as in the editor view.</summary>
         public uint Seed;
+
+        /// <summary>Terrain LOD levels to bake (TC-10): 1 bakes LOD0 only; clamped to the grid's coarsest LOD + 1.</summary>
+        public int LodLevels = 1;
     }
 
     /// <summary>
@@ -83,17 +86,21 @@ namespace LowPolyWorldbuilder.Editor.Baking
         private NativeParallelHashMap<int2, ChunkSummary> _summaries;
         private BakeContext _context;
 
-        /// <summary>Creates the step with a number of parallel slots (default: one per worker thread plus one).</summary>
-        public TerrainBakeStep(int slotCount = 0)
+        /// <summary>Creates the step for one LOD with a number of parallel slots (default: one per worker thread plus one).</summary>
+        public TerrainBakeStep(int slotCount = 0, int lod = 0)
         {
             _slotCount = slotCount > 0 ? slotCount : Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount + 1;
+            Lod = Math.Max(0, lod);
         }
 
-        /// <inheritdoc/>
-        public int LayerId => BakeLayers.Terrain;
+        /// <summary>The terrain LOD this step bakes (T-19); its archive layer is <c>BakeLayers.TerrainLod(Lod)</c>.</summary>
+        public int Lod { get; }
 
         /// <inheritdoc/>
-        public string Name => "Terrain";
+        public int LayerId => BakeLayers.TerrainLod(Lod);
+
+        /// <inheritdoc/>
+        public string Name => Lod == 0 ? "Terrain" : "Terrain LOD" + Lod;
 
         /// <inheritdoc/>
         public int SlotCount => _slotCount;
@@ -103,8 +110,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
         {
             DisposeData();
             _context = context;
-            _baker = new TerrainChunkBaker(TerrainBakeSettings.Create(context.Grid, context.Jitter, context.Seed), _slotCount);
-            _summaries = TerrainChunkBaker.SummarizeChunks(context.Field, context.Grid, Allocator.Persistent);
+            _baker = new TerrainChunkBaker(TerrainBakeSettings.Create(context.Grid, context.Jitter, context.Seed, Lod), _slotCount);
+            _summaries = TerrainChunkBaker.SummarizeChunks(context.Field, context.Grid, Allocator.Persistent,
+                TerrainBakeSettings.PadBricksFor(_baker.Settings.Lod, context.Grid.BrickSize));
             ulong settings = _baker.SettingsHash(context.Field);
             foreach (int2 chunk in _baker.ChunksToBake(_summaries, context.Extent))
             {

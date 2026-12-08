@@ -70,6 +70,15 @@ namespace LowPolyWorldbuilder.Editor.Windows
             using (new EditorGUI.DisabledScope(service.IsRunning))
             {
                 ChunkSizeField();
+                EditorGUI.BeginChangeCheck();
+                int levels = EditorGUILayout.IntSlider(new GUIContent("LOD levels", "Terrain levels of detail baked per chunk (each next level at double the cell size)."),
+                    _world.LodLevels, 1, 6);
+                if (EditorGUI.EndChangeCheck())
+                {
+                    Undo.RecordObject(_world, "Change LOD Levels");
+                    _world.LodLevels = levels;
+                    EditorUtility.SetDirty(_world);
+                }
             }
 
             ChunkGrid grid = _world.CreateChunkGrid();

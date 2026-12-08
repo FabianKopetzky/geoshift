@@ -105,11 +105,25 @@ namespace LowPolyWorldbuilder.Editor.Baking
         }
 
         /// <summary>Creates a baker. The steps are owned (disposed) by the baker.</summary>
+        /// <summary>The standard pipeline: one terrain step per LOD level (T-16, T-19).</summary>
+        public static IReadOnlyList<IBakeStep> DefaultSteps(BakeContext context)
+        {
+            int levels = Math.Max(1, Math.Min(context.LodLevels, TerrainBakeSettings.MaxLodFor(context.Grid) + 1));
+            var steps = new IBakeStep[levels];
+            int slots = Math.Max(1, (Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount + 1) / levels + 1);
+            for (int lod = 0; lod < levels; lod++)
+            {
+                steps[lod] = new TerrainBakeStep(lod == 0 ? 0 : slots, lod);
+            }
+
+            return steps;
+        }
+
         public WorldBaker(BakeContext context, string cacheFolder, IReadOnlyList<IBakeStep> steps = null)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             CacheFolder = cacheFolder ?? throw new ArgumentNullException(nameof(cacheFolder));
-            _steps = steps ?? new IBakeStep[] { new TerrainBakeStep() };
+            _steps = steps ?? DefaultSteps(context);
             Statistics = new BakeStatistics { World = context.Name, ChunkSize = context.Grid.ChunkWorldSize };
         }
 
