@@ -24,6 +24,14 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
         /// <summary>Level of detail, reserved for T-19. Only 0 (the authored resolution) is supported now.</summary>
         public int Lod;
 
+        /// <summary>
+        /// Snaps each vertex to a grid of 1/<see cref="QuantizeSteps"/> voxel inside its cell (0 = off). The bake
+        /// (T-16) stores positions as 16-bit values on this grid; snapping in the mesher makes the snapped offset a
+        /// function of the cell alone, so vertices on section borders quantise identically in both sections
+        /// (DECISIONS.md T16-3). Must be a power of two when set.
+        /// </summary>
+        public int QuantizeSteps;
+
         /// <summary>Default settings: no jitter, LOD 0.</summary>
         public static MeshSettings Default => new MeshSettings { Jitter = 0f, Seed = 0u, Lod = 0 };
     }

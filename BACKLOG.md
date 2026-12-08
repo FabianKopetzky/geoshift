@@ -69,3 +69,8 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-15) Cutaway for foliage, objects and zones: their shaders must include `LPW_ApplyClip` and the keyword (T-23+).
 - (T-15) Surface Classes from MP-13 rule assets (enclosure, curvature) once auto painting exists.
 - (T-14) Palette swatches show the side tint or albedo only; a rendered preview sphere per entry would be clearer.
+- (T-16) Archive size: 353 MB for the 4 × 4 km reference world (75% of raw). Delta-coded positions and indices before
+  LZ4, or LZ4HC at bake time, would shrink it; decompression stays cheap.
+- (T-16) Bake on demand before Play Mode (or a warning when the archive is older than the source tiles); today Play
+  Mode streams the last bake.
+- (T-16) Bake window: per-step statistics once more steps exist (foliage, objects).

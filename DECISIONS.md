@@ -691,6 +691,66 @@ applies the state every editor update, so a reopened world follows it; Play mode
 declare `HiddenByInteriorPreset` (tint now; foliage, objects and zones later). *Show All* shows all layers and turns
 cutaway and x-ray off.
 
+## T-16
+
+### T16-1 · Sections are cubes of the chunk size (product owner 2026-12-08)
+A chunk is a column of the chunk size in X and Z; it is split vertically into **sections that are cubes of the chunk
+size** (64 m chunk → 64 m sections, stacked at multiples of 64 m). Each section is one mesh and one renderer. The
+editor's `FieldMeshView` keeps its own 4³-brick sections; the runtime uses chunk-sized ones.
+
+### T16-2 · `ChunkGrid` lives in Core, chunk size in whole bricks
+The ticket puts `ChunkGrid` in Streaming, but Baking needs it and may not reference Streaming (T00-2). It is a small
+blittable struct in `Core.ChunkGrid` (voxel size, brick shift, chunk size in bricks). The chunk size is rounded to
+whole bricks and clamped to 16–512 m (`WorldAsset.ChunkSize`, default 64 m; the Bake window's slider snaps to
+bricks). `WorldAsset.CreateChunkGrid()` and `WorldAsset.MeshSeed` (moved from `AuthoringContext`) are the single
+source for editor and bake.
+
+### T16-3 · Quantised positions and identical meshing (product owner 2026-12-08: same jitter and seed)
+Baked meshes use the editor's `MeshSettings` (jitter, seed from the world GUID). Positions are 16-bit per axis,
+relative to the section origin: `q = round(p / voxel · S) + S` with `S = TerrainBlob.QuantizeStepsFor(n)` (largest
+power of two ≤ min(65535 / (n + 1), 1024)). To keep the shared border of two sections bit-identical after
+quantisation, the mesher snaps the vertex offset inside its cell to the same grid when `MeshSettings.QuantizeSteps > 1`
+(`offset = clamp(round(offset · S), 1, S − 1) / S`). The editor keeps `QuantizeSteps = 0` (unchanged). Normals are
+3 bytes (the vertex format's snorm bytes, stored without the padding byte), material data is the packed `uint` of the
+editor vertex; indices are 16-bit when a section has at most 65,535 vertices, else 32-bit. Cross-chunk watertightness and triangle count equal to a
+whole-field mesh are tested.
+
+### T16-4 · LZ4 in Burst instead of Deflate
+The ticket asks for Deflate. `System.IO.Compression` runs only in managed code (allocates, cannot run in a Burst job),
+so runtime decompression would cost main-thread time and GC. `Core.Lz4` is an LZ4 block codec written for Burst:
+compression runs inside the bake job, decompression in a Burst job chained to the async read. Ratio on the reference
+world: 472 MB raw mesh data → 353 MB (75%). Better ratios (LZ4HC, delta-coded positions) are in BACKLOG.
+
+### T16-5 · Archive location (product owner 2026-12-08)
+In the editor the archive is `Library/LowPolyWorldbuilder/<worldGuid>/world.lpwa`, next to the per-chunk cache; in
+players it is `StreamingAssets/LowPolyWorldbuilder/<worldGuid>.lpwa`, copied at build time (T-22).
+`Baking.ArchivePaths.Resolve` picks the right one; `WorldLoadOptions.ArchivePath` overrides it.
+
+### T16-6 · Formats
+- **Terrain blob v1** (`Baking.TerrainBlob`): magic `LPTB`, 16-byte header, then per section a 40-byte header
+  (section Y, counts, bounds, index width) and its arrays, each padded to 4 bytes with zeroed padding (determinism).
+- **Chunk archive v1** (`Baking.ChunkArchive`): magic `LPWA`, 64-byte header (grid, entry count, index CRC32), 32-byte
+  index entries (chunk, layer, offset, length, raw length), blobs in Morton order of the chunk, then layer, so nearby
+  chunks are near each other in the file. Written to a temp file, then replaced (a reader never sees half an archive).
+- **Manifest v2** (`LPWM`, cache folder): per chunk the content hash, blob length and an "archive in sync" flag.
+
+### T16-7 · Dirty detection and incremental assembly
+Content hash of a chunk = sum of the per-brick xxHash values (`TerrainField.ScheduleBrickHashes`) over the chunk's
+footprint padded by one brick, combined with the settings hash (grid, jitter, seed, blob revision) and the extent tiles
+it touches. The sum is order-independent and cheap to update; a brick edit dirties exactly the chunks whose padded
+footprint contains it (1 for an interior brick, up to 4 at a corner). Blobs are cached per chunk in the cache folder;
+assembly copies unchanged blobs from the previous archive when the manifest says it is in sync (one sequential read),
+else from the cache files. Changing the chunk size only invalidates the manifest; source tiles are never written.
+A cancelled bake keeps finished chunks and marks the archive out of sync, so the next bake reassembles it.
+
+### T16-8 · Bake driver and `IBakeStep`
+`IBakeStep` is slot-based (`SlotCount`, `IsFree`, `Schedule`, `IsCompleted`, `Complete`, `Cancel`): the baker keeps
+every worker thread busy with one Burst job per slot and collects finished chunks in a deterministic order (z, x).
+`Editor.Baking.BakeService` (`ScriptableSingleton`) ticks the `WorldBaker` from `EditorApplication.update` with a
+time budget, shows the Progress API bar with cancel, and cancels before an assembly reload. The method is
+`StartBake`, not `Start`, because Unity treats `Start` on a ScriptableObject as a message. `BakeSource` uses the open
+authoring field (marked busy) or loads the tiles into a temporary field.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

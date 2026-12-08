@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Terrain.Fields;
 using LowPolyWorldbuilder.Terrain.Materials;
 using Unity.Mathematics;
@@ -45,8 +46,29 @@ namespace LowPolyWorldbuilder
         /// <summary>Voxel edge length in metres (the resolution; changing it is a Resample, TC-03).</summary>
         public float VoxelSize { get => _voxelSize; set => _voxelSize = value; }
 
-        /// <summary>Runtime chunk edge length in metres (used from T-16).</summary>
-        public int ChunkSize { get => _chunkSize; set => _chunkSize = value; }
+        /// <summary>
+        /// Runtime chunk edge length in metres (CH-02, 16 to 512 m, default 64). Rounded to whole bricks by
+        /// <see cref="CreateChunkGrid"/>. Changing it only invalidates the bake cache (WA-07).
+        /// </summary>
+        public int ChunkSize { get => _chunkSize; set => _chunkSize = Mathf.Clamp(value, (int)ChunkGrid.MinChunkSize, (int)ChunkGrid.MaxChunkSize); }
+
+        /// <summary>The runtime chunk grid for the current voxel and chunk size.</summary>
+        public ChunkGrid CreateChunkGrid() => new ChunkGrid(_voxelSize, FieldConstants.BrickShift, _chunkSize);
+
+        /// <summary>Seed of the mesh jitter, derived from <see cref="Guid"/>: the editor view and the bake use the same one.</summary>
+        public uint MeshSeed
+        {
+            get
+            {
+                uint seed = 0u;
+                foreach (char c in _guid ?? "")
+                {
+                    seed = Hash.Combine(seed, c);
+                }
+
+                return seed;
+            }
+        }
 
         /// <summary>Default shading style (TC-04).</summary>
         public ShadingStyle ShadingStyle { get => _shadingStyle; set => _shadingStyle = value; }

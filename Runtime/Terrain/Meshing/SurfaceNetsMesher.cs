@@ -55,7 +55,11 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             return result;
         }
 
-        private static SurfaceNetsJob CreateJob(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings, in MeshBuildResult result,
+        /// <summary>
+        /// Creates the meshing job for the inclusive brick range without scheduling it, for callers that run it inside
+        /// their own job (the bake, T-16). Set <see cref="MeshBuildResult.Origin"/> with <see cref="RegionOrigin"/>.
+        /// </summary>
+        public static SurfaceNetsJob CreateJob(in FieldSnapshot snapshot, int3 brickMin, int3 brickMax, in MeshSettings settings, in MeshBuildResult result,
             in TileExtent extent)
         {
             return new SurfaceNetsJob
@@ -191,6 +195,13 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                         if (Settings.Jitter > 0f)
                         {
                             offset = Jitter(cell, offset, corners, local);
+                        }
+
+                        if (Settings.QuantizeSteps > 1)
+                        {
+                            // Snap inside the cell (never onto its faces, so cells never share a vertex position).
+                            float steps = Settings.QuantizeSteps;
+                            offset = math.clamp(math.round(offset * steps), 1f, steps - 1f) / steps;
                         }
 
                         float3 gradient = local.CellGradient(cell, offset);

@@ -558,6 +558,23 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             }
         }
 
+        /// <summary>
+        /// Schedules a 64-bit hash of every stored brick (coordinate and decoded content, the same per-brick hash
+        /// <see cref="ComputeContentHash"/> sums) into <paramref name="hashes"/>, in table order: entry i belongs to
+        /// <c>Snapshot.Records[i]</c>. <paramref name="hashes"/> needs <see cref="BrickCount"/> entries. Used by the
+        /// bake (T-16) to find changed chunks.
+        /// </summary>
+        public JobHandle ScheduleBrickHashes(NativeArray<ulong> hashes, JobHandle dependency = default)
+        {
+            if (hashes.Length < _records.Length)
+            {
+                throw new ArgumentException("The array must hold BrickCount entries.", nameof(hashes));
+            }
+
+            return new BrickHashJob { Records = _records.AsArray(), Hashes = hashes, Volume = BrickVolume }
+                .Schedule(_records.Length, 16, dependency);
+        }
+
         /// <summary>Estimated native memory used by this field: blocks in use and pooled, and the tables.</summary>
         public long EstimateMemoryBytes()
         {

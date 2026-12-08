@@ -4,6 +4,31 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-16 · Chunk grid and terrain bake pipeline
+- `Core.ChunkGrid` (chunk size in whole bricks, 16–512 m, default 64 m; position, brick and section conversions,
+  bounds, radius queries, chunks affected by a brick). `WorldAsset.CreateChunkGrid()`, `WorldAsset.MeshSeed`.
+- `Baking.TerrainChunkBaker`: Burst jobs hash and mesh each chunk's sections (cubes of the chunk size) with the
+  editor's jitter and seed, 16-bit quantised positions (border vertices identical across chunks), LZ4 compressed
+  (`Core.Lz4`). `Baking.TerrainBlob` (format v1) and `Baking.ChunkArchive` (header, CRC-checked index, blobs in
+  Morton order; atomic write). `Baking.ArchivePaths` (Library cache in the editor, StreamingAssets in players).
+- `Editor.Baking.WorldBaker` with `IBakeStep` (`TerrainBakeStep`): per-chunk content hash against a manifest, per-chunk
+  blob cache in `Library/LowPolyWorldbuilder/<worldGuid>/`, incremental archive assembly, cancel keeps finished work.
+  `BakeService` runs it in the background with a progress bar and cancel; `last_bake.txt` holds the last report.
+- Bake window: chunk size, Bake, Cancel, Clean, progress, last bake statistics, archive size, *Show archive in Explorer*.
+- Benchmark (`Docs/Benchmarks/T-16_Bake.md`): full bake of the 4 × 4 km reference world 29.5 s (BK-09 gate
+  10 minutes), one-brick edit rebakes 1 chunk in 2.85 s, nothing changed 0.47 s; source files and archives
+  byte-identical after 64 → 128 → 64 m.
+- Tests: chunk grid conversions; LZ4 round trip; blob round trip; watertight across chunk borders with the same
+  triangle count as one whole-field mesh; archive round trip and damage detection; incremental bake (interior brick 1
+  chunk, corner 4, revert byte-identical, fresh cache identical); chunk size 64 → 128 → 64 m with byte-identical
+  sources; cancel and continue equals a fresh bake.
+- How to use: open *Tools > Low Poly Worldbuilder > Bake*, pick the world (the open world scene's world is selected),
+  and click **Bake**. A progress bar appears in the window and in Unity's status bar (cancel there or with **Cancel**).
+  The window shows what was rebaked (chunks changed, empty, removed), triangles, time and the archive size; bake again
+  after edits and only the changed chunks are rebuilt. The *Chunk size* slider changes the runtime grid (64 m default;
+  the next bake rebuilds everything, source data stays untouched). **Clean** deletes the cache and archive.
+  *Show archive in Explorer* opens the cache folder.
+
 ### T-15 · Cave painting workflow
 - Cutaway (MP-20): `Editor.Painting.SectionViewController` (section plane or box with yaw, flip), *Edit Cutaway* tool
   with handles, outline in the scene view. Terrain shader clips through `LPW_EDITOR_CLIP` and the globals

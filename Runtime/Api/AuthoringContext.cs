@@ -51,7 +51,7 @@ namespace LowPolyWorldbuilder
             MeshView = new FieldMeshView(Field, parent, new FieldMeshViewSettings
             {
                 Material = _material,
-                Mesh = new MeshSettings { Jitter = asset.Jitter, Seed = SeedFromGuid(asset.Guid) },
+                Mesh = new MeshSettings { Jitter = asset.Jitter, Seed = asset.MeshSeed },
                 MaxSectionsPerFrame = 64,
                 HideFlags = HideFlags.HideAndDontSave,
                 Extent = _extent,
@@ -183,17 +183,6 @@ namespace LowPolyWorldbuilder
         /// <summary>Writes changed tiles to the data folder.</summary>
         /// <returns>Number of tile files written or deleted.</returns>
         public int Save() => Storage.SaveDirty();
-
-        private static uint SeedFromGuid(string guid)
-        {
-            uint seed = 0u;
-            foreach (char c in guid ?? "")
-            {
-                seed = Hash.Combine(seed, c);
-            }
-
-            return seed;
-        }
 
         /// <summary>Stops meshing, destroys the renderers and frees native memory. Unsaved changes are lost.</summary>
         public void Dispose()
