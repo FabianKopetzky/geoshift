@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Data;
 using LowPolyWorldbuilder.Terrain.Fields;
@@ -20,6 +21,7 @@ namespace LowPolyWorldbuilder
         private readonly NativeScope _scope;
         private readonly PaletteBinder _palette;
         private readonly Material _material;
+        private readonly Dictionary<Type, object> _services = new Dictionary<Type, object>();
         private TileExtent _extent;
 
         /// <summary>Loads a world from its data folder and starts meshing it under <paramref name="parent"/>.</summary>
@@ -110,6 +112,26 @@ namespace LowPolyWorldbuilder
             return true;
         }
 
+        /// <summary>
+        /// Returns the service of type <typeparamref name="T"/> attached to this world, creating it on first use. Editor
+        /// code keeps per-world state here (for example the undo stack), so it lives and dies with the loaded world.
+        /// Services implementing <see cref="IDisposable"/> are disposed with the context, before the field.
+        /// </summary>
+        public T GetOrCreateService<T>(Func<AuthoringContext, T> create) where T : class
+        {
+            if (_services.TryGetValue(typeof(T), out object existing))
+            {
+                return (T)existing;
+            }
+
+            T service = create(this);
+            _services[typeof(T)] = service;
+            return service;
+        }
+
+        /// <summary>The attached service of type <typeparamref name="T"/>, or null.</summary>
+        public T GetService<T>() where T : class => _services.TryGetValue(typeof(T), out object s) ? (T)s : null;
+
         /// <summary>Writes changed tiles to the data folder.</summary>
         /// <returns>Number of tile files written or deleted.</returns>
         public int Save() => Storage.SaveDirty();
@@ -128,6 +150,12 @@ namespace LowPolyWorldbuilder
         /// <summary>Stops meshing, destroys the renderers and frees native memory. Unsaved changes are lost.</summary>
         public void Dispose()
         {
+            foreach (object service in _services.Values)
+            {
+                (service as IDisposable)?.Dispose();
+            }
+
+            _services.Clear();
             MeshView.Dispose();
             Storage.Dispose();
             Field.Dispose();

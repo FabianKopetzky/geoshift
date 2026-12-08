@@ -357,6 +357,68 @@ works on chunks anyway (T-16 to T-19).
   test brush tool is a sample (`Samples/Tickets/T-08/Editor/TestBrushTool`), showing that tools build on the public
   `WorldTool` API.
 
+## T-09
+
+### T09-1 · Op interface (deviation from the ticket's signature)
+The ticket sketches `Voxel Apply(float3 worldPos, in Voxel current)`. The implemented `IFieldOp` is
+`FieldSample Apply(int3 voxel, in Voxel current, in FieldRegion source)` plus `Prepare(in FieldRegion source)` and
+`ReadMargin`. Why:
+- Smooth and displacement need neighbours, so ops read a read-only copy of the field before the edit (`FieldRegion`),
+  never bricks that other threads are writing.
+- Raise/Lower needs the normal averaged under the brush and Smooth needs a volume correction: values computed once per
+  dab in `Prepare` (run as a Burst job, written back into the op).
+- `FieldSample` carries the distance as a float, so non-finite results are caught before quantisation (the fuzz test
+  counts them) and the re-normaliser works on unquantised values.
+
+### T09-2 · Op pipeline
+`FieldOpRunner.Apply` (Burst jobs, completed inside the call): copy the brick-aligned write region plus a margin, prepare,
+apply per voxel, inherit materials, re-normalise, pack per brick, then write only bricks whose content changed
+(`WriteBrick` stores each channel compactly and removes default bricks) and `CommitEdits`. Brick columns outside the tile
+extent are skipped (P-6). One call may touch at most 8,000 bricks (160 m cubed at 1 m); larger region operations belong
+to the asynchronous ops of T-39 (ST-19).
+
+### T09-3 · Raise, Lower and Smooth
+- Raise/Lower displaces the field along the averaged normal (or world up): the new value is the old field sampled at
+  `p ∓ direction × h`. The step `h` is `strength × weight × min(1.5 voxels, 0.08 × radius)` per dab, which keeps each dab
+  inside the stored ±2 voxel band. The result is combined with the old surface by smooth union (Raise) or smooth
+  difference (Lower), so Raise never removes and Lower never adds. The blend width is `Blend × 2 voxels × |weight|`:
+  scaled by the weight, so the field stays exact where the brush does not reach. Negative weights (Crater) flip
+  Raise into Lower.
+- Smooth blends each distance towards its 3³ neighbourhood mean. With volume preservation, the mean change measured
+  near the surface under the brush is subtracted again. Measured on a cube (12 dabs): plain smoothing lost 324 of 2,024
+  voxels of volume, the volume-preserving smooth lost 32.
+
+### T09-4 · Re-normalisation
+`FieldRenormalizer` rebuilds only voxels the op changed. Voxels next to a sign change take the distance to the plane
+through the edge crossings around them, `1 / sqrt(Σ 1 / f²)` over the nearest crossing fraction `f` per axis (exact for
+planes). Other changed voxels take the shortest path to those over the 26 neighbours, in two sweeps (enough for the
+±2 voxel band). Signs are never changed, so the surface does not move. Test: after six large raises the distances
+around the new surface are within 0.15 voxel of the true values.
+
+### T09-5 · Material inheritance (ST-17)
+A voxel that becomes solid takes the material of the nearest solid voxel within two voxels (ties: the deeper one).
+If there is none, it takes the air voxel's own material, which is the surface material near a surface, else the
+default material. `FieldOpSettings.MaterialOverride` forces a palette material; its UI comes in T-14.
+
+### T09-6 · Undo
+- `FieldUndoStack` stores, per stroke, each touched brick before and after, decoded (3 KB) and Deflate-compressed
+  (fastest level). Uniform bricks compress to a few bytes. Restoring writes the bricks back, so undo is bit-exact: 200
+  strokes undone, then redone, give the recorded content hashes.
+- One stroke is one Unity undo group. A `WorldUndoProxy` (hidden ScriptableObject) records the revision;
+  `Undo.undoRedoPerformed` brings the field to the proxy's revision. A new stroke after undo drops the redo branch.
+  Limits: 100 strokes or 512 MB of compressed data (`MaxSteps`, `MaxBytes`), oldest first.
+- The stack is attached to the world's `AuthoringContext` through a new service slot (`GetOrCreateService`), so it lives
+  and dies with the loaded world. **Terrain undo history does not survive a domain reload** (script change, entering
+  Play Mode): the context is rebuilt, and older Unity undo steps then do nothing (BACKLOG).
+- A stroke marks the scene dirty, so Unity offers to save it (scene save writes the tiles, T07-1).
+
+### T09-7 · Responsiveness (ST-19)
+- Sculpt tools remesh right after the dabs of a mouse event (`WorldTool.AfterDabs`) instead of waiting for the next
+  editor update. The overlay shows op time and dab-to-visible time.
+- Measured (`SculptPerformanceTests`, 512 m synthetic terrain, 64 sections per update): a 16-voxel dab is visible after
+  at most 11.5 ms (gate 50 ms). A 48-voxel dab is visible after 49 ms, with no single call above 38 ms (gate 100 ms).
+  Larger results arrive progressively through the mesh view's per-update section limit.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

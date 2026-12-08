@@ -28,6 +28,8 @@ namespace LowPolyWorldbuilder.Samples.Tickets
             Build("T-07", "WorldExtent", typeof(T07ExtentDemo));
             LowPolyWorldbuilder.Editor.Brushes.BrushLibrary.CreateDefaultAssets();
             Build("T-08", "FieldPicking", ConfigureT08, typeof(T08PickingDemo));
+            Build("T-09", "ScriptedSculpt", typeof(T09SculptDemo));
+            Build("T-09", "SculptSandbox", ConfigureT09Sandbox);
             AssetDatabase.SaveAssets();
         }
 
@@ -75,6 +77,20 @@ namespace LowPolyWorldbuilder.Samples.Tickets
             EditorSceneManager.SaveScene(scene, path);
             Debug.Log("[LPW] Built demo scene " + path);
             return path;
+        }
+
+        private static void ConfigureT09Sandbox(GameObject demo)
+        {
+            WorldAsset asset = T09SandboxBuilder.Build(PackagePaths.GetToolPath("Samples/Tickets/T-09"));
+            var world = new GameObject("World").AddComponent<WorldAuthoring>();
+            world.Asset = asset;
+            world.ShowBounds = true;
+            UnityEngine.Object.DestroyImmediate(demo);
+
+            Camera camera = UnityEngine.Object.FindAnyObjectByType<Camera>();
+            camera.farClipPlane = 2000f;
+            camera.transform.position = new Vector3(-55f, 45f, -75f);
+            camera.transform.LookAt(new Vector3(0f, 4f, 0f));
         }
 
         private static void ConfigureT08(GameObject demo)

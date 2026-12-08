@@ -49,6 +49,16 @@ namespace LowPolyWorldbuilder.Editor.Tools
         /// <summary>Strokes completed since the tool was activated.</summary>
         public int StrokeCount => _strokeCount;
 
+        /// <summary>Native memory owner of this tool (freed when the tool is disabled).</summary>
+        protected NativeScope Scope
+        {
+            get
+            {
+                EnsureNative();
+                return _scope;
+            }
+        }
+
         /// <summary>The shared brush settings.</summary>
         public static BrushState Brush => BrushSession.instance.State;
 
@@ -85,6 +95,11 @@ namespace LowPolyWorldbuilder.Editor.Tools
         /// <param name="dab">Position, normal and index of the dab.</param>
         /// <param name="strength">Signed strength, -1 to 1.</param>
         protected abstract void Dab(AuthoringContext context, in BrushShape shape, in BrushDab dab, float strength);
+
+        /// <summary>Called after the dabs of one mouse event were applied (at least one), for example to remesh once.</summary>
+        protected virtual void AfterDabs(AuthoringContext context)
+        {
+        }
 
         /// <summary>Called once when the stroke ends (mouse up, tool change or lost focus).</summary>
         protected virtual void StrokeEnd(AuthoringContext context)
@@ -218,6 +233,11 @@ namespace LowPolyWorldbuilder.Editor.Tools
 
         private void ApplyDabs()
         {
+            if (_dabs.Count == 0)
+            {
+                return;
+            }
+
             BrushState brush = Brush;
             float sign = brush.EffectiveInvert ? -1f : 1f;
             foreach (BrushDab dab in _dabs)
@@ -227,6 +247,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
             }
 
             _dabs.Clear();
+            AfterDabs(_strokeContext);
         }
 
         private void FinishStroke()

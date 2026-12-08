@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using LowPolyWorldbuilder.Editor.Brushes;
+using LowPolyWorldbuilder.Terrain.Fields.Ops;
 using UnityEditor;
 using UnityEditor.EditorTools;
 using UnityEditor.Overlays;
@@ -24,6 +25,8 @@ namespace LowPolyWorldbuilder.Editor.Tools
         private Slider _size;
         private Slider _strength;
         private Toggle _invert;
+        private VisualElement _sculpt;
+        private Label _timing;
 
         /// <inheritdoc/>
         public bool visible => ToolManager.activeToolType != null && typeof(WorldTool).IsAssignableFrom(ToolManager.activeToolType);
@@ -68,13 +71,65 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 style = { opacity = 0.7f, whiteSpace = WhiteSpace.Normal, marginTop = 4 },
             });
 
+            root.Add(CreateSculptSection());
+            ToolManager.activeToolChanged -= UpdateSections;
+            ToolManager.activeToolChanged += UpdateSections;
+            UpdateSections();
+
             // Shortcuts change the state outside the overlay: pull it back regularly.
             root.schedule.Execute(Refresh).Every(150);
             return root;
         }
 
+        /// <inheritdoc/>
+        public override void OnWillBeDestroyed()
+        {
+            ToolManager.activeToolChanged -= UpdateSections;
+            base.OnWillBeDestroyed();
+        }
+
+        private VisualElement CreateSculptSection()
+        {
+            SculptSettings sculpt = BrushSession.instance.Sculpt;
+            _sculpt = new VisualElement { style = { marginTop = 6 } };
+            _sculpt.Add(new Label("Sculpt") { style = { unityFontStyleAndWeight = UnityEngine.FontStyle.Bold } });
+
+            var direction = new EnumField("Push direction", sculpt.Direction) { tooltip = "Raise and Lower push along the averaged surface normal (also on walls) or world up." };
+            direction.RegisterValueChangedCallback(e => Apply(_ => BrushSession.instance.Sculpt.Direction = (PushDirection)e.newValue));
+            _sculpt.Add(direction);
+
+            var blend = new Slider("Blend", 0f, 1f) { showInputField = true, value = sculpt.Blend, tooltip = "How softly added or removed terrain blends into the existing surface." };
+            blend.RegisterValueChangedCallback(e => Apply(_ => BrushSession.instance.Sculpt.Blend = e.newValue));
+            _sculpt.Add(blend);
+
+            var preserve = new Toggle("Preserve volume") { value = sculpt.PreserveVolume, tooltip = "Smooth keeps the enclosed volume instead of shrinking bumps." };
+            preserve.RegisterValueChangedCallback(e => Apply(_ => BrushSession.instance.Sculpt.PreserveVolume = e.newValue));
+            _sculpt.Add(preserve);
+
+            _timing = new Label { style = { opacity = 0.7f, whiteSpace = WhiteSpace.Normal } };
+            _sculpt.Add(_timing);
+            return _sculpt;
+        }
+
+        private void UpdateSections()
+        {
+            if (_sculpt != null)
+            {
+                bool sculpting = ToolManager.activeToolType != null && typeof(SculptTool).IsAssignableFrom(ToolManager.activeToolType);
+                _sculpt.style.display = sculpting ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+        }
+
         private void Refresh()
         {
+            if (_timing != null)
+            {
+                SculptTimings t = BrushSession.instance.Timings;
+                _timing.text = t.StrokeDabs == 0 && t.LastOpMs == 0.0
+                    ? "Dab timing appears after the first stroke."
+                    : $"Last dab: op {t.LastOpMs:F1} ms, visible after {t.LastVisibleMs:F1} ms (stroke max {t.StrokeMaxVisibleMs:F1} ms), {t.LastBricksWritten} bricks";
+            }
+
             BrushState state = BrushSession.instance.State;
             _size?.SetValueWithoutNotify(state.Size);
             _strength?.SetValueWithoutNotify(state.Strength);

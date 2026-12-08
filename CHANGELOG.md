@@ -4,6 +4,22 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-09 · Field operations, undo and first sculpt tools
+- `Terrain.Fields.Ops`: `IFieldOp` (prepare plus per-voxel apply on a read-only `FieldRegion`), `FieldOpRunner`
+  (Burst pipeline: region copy, op, material inheritance, re-normalisation, changed bricks only, extent clipping),
+  `FieldRenormalizer`, `SdfCombine` (smooth union, difference, intersection), `BrushOp` (Raise, Lower, Smooth; averaged
+  normal or world up; blend; volume preservation), `IFieldEditRecorder`.
+- `Editor.Core.FieldUndoStack` and `WorldUndoProxy`: one Unity undo step per stroke, compressed brick deltas,
+  100 steps or 512 MB.
+- `Editor.Tools.SculptTool` with *Raise / Lower* and *Smooth* (Shift held smooths with any sculpt tool), sculpt settings
+  and dab timing in the brush overlay, `WorldTool.AfterDabs` and `WorldTool.Scope`.
+- `AuthoringContext.GetOrCreateService` / `GetService`: per-world editor state that is disposed with the world.
+- Tests: raise, lower and crater, walls pushed sideways by the averaged normal but not by world up, smoothing with and
+  without volume preservation, material inheritance and override, extent clipping, re-normalised distances, 1,000
+  fuzzed ops (finite, watertight), 200 strokes undone and redone bit-exactly, redo branch, history limits, dab latency.
+- Demo scenes `Samples/Tickets/T-09/T-09_ScriptedSculpt.unity` (runtime API) and `T-09_SculptSandbox.unity` (a world
+  for the editor tools).
+
 ### T-08 · Brush engine and field picking
 - `Terrain.Fields.FieldRaycast` and `FieldRaycaster`: ray versus field without colliders (skips constant bricks,
   sphere-traces dense ones, bisection refinement, optional tile extent). `FieldHit` (position, normal, distance).

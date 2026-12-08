@@ -26,3 +26,8 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-08) Picking that ignores foliage and placed objects (ST-21) once those exist (T-25, T-31).
 - (T-08) Raycast worst case: rays near the horizon over kilometres cost up to about 0.2 ms. A coarse occupancy level
   (for example per 4³ bricks) would let them skip larger empty regions (T-43).
+- (T-09) Terrain undo history across domain reloads: the undo stack lives with the loaded world and is lost when scripts
+  reload or Play Mode starts. A persistent stack (for example in `Library/`) keyed by world GUID could keep it.
+- (T-09) Asynchronous, cancellable region operations above `FieldOpRunner.MaxBricks` (ST-19 long operations; T-39).
+- (T-09) Material override UI (ST-17, "force the active palette material"): `FieldOpSettings.MaterialOverride` exists,
+  the palette selection comes with T-14.

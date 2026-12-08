@@ -119,9 +119,16 @@ namespace LowPolyWorldbuilder.Editor.Brushes
     public sealed class BrushSession : ScriptableSingleton<BrushSession>
     {
         [SerializeField] private BrushState _state = new BrushState();
+        [SerializeField] private SculptSettings _sculpt = new SculptSettings();
 
         /// <summary>The shared brush state.</summary>
         public BrushState State => _state;
+
+        /// <summary>Settings of the sculpt tools.</summary>
+        public SculptSettings Sculpt => _sculpt ??= new SculptSettings();
+
+        /// <summary>Timing of the last sculpt dabs (not saved).</summary>
+        [NonSerialized] public SculptTimings Timings;
 
         /// <summary>Raised after a setting changed through <see cref="NotifyChanged"/>.</summary>
         public event Action Changed;

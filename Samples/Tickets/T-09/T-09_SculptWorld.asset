@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c2ad106ef263b946866fc0603ac354b, type: 3}
+  m_Name: T-09_SculptWorld
+  m_EditorClassIdentifier: LowPolyWorldbuilder.Runtime::LowPolyWorldbuilder.WorldAsset
+  _guid: 22fa9e7abd7b4978a173bd6a086590b3
+  _voxelSize: 1
+  _chunkSize: 64
+  _shadingStyle: 0
+  _hybridAngle: 12
+  _jitter: 0.4
+  _dataFolderName: T-09_SculptWorld.worlddata
+  _tileSize: 64
+  _baseHeight: 2
+  _groundBrickY: -1
+  _tiles:
+  - {x: -1, y: -1}
+  - {x: 0, y: -1}
+  - {x: -1, y: 0}
+  - {x: 0, y: 0}
