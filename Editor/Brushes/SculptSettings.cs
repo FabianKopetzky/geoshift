@@ -40,7 +40,7 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         Freehand = 3,
     }
 
-    /// <summary>Settings of the sculpt tools (T-09 to T-11), saved with the brush session (UX-06).</summary>
+    /// <summary>Settings of the sculpt tools (T-09 to T-12), saved with the brush session (UX-06).</summary>
     [Serializable]
     public sealed class SculptSettings
     {
@@ -67,6 +67,18 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         [SerializeField] private float _caveSlopeLimit = 35f;
         [SerializeField] private float _caveDepth = 1f;
         [SerializeField] private Vector3 _chamberRadii = new Vector3(8f, 5f, 8f);
+        [SerializeField] private float _cliffHeight = 20f;
+        [SerializeField] private float _cliffFaceAngle = 80f;
+        [SerializeField] private float _cliffPlateau = 12f;
+        [SerializeField] private float _cliffLayer = 5f;
+        [SerializeField] private float _cliffLedge = 2.5f;
+        [SerializeField] private float _cliffTalus = 0.3f;
+        [SerializeField] private float _cliffRoughness = 0.8f;
+        [SerializeField] private float _cliffErosion = 2f;
+        [SerializeField] private float _cliffNoiseScale = 6f;
+        [SerializeField] private int _cliffSeed = 1;
+        [SerializeField] private bool _cliffFlip;
+        [SerializeField] private int _cliffFaceMaterial = 2;
 
         /// <summary>Direction Raise and Lower push the surface (ST-01).</summary>
         public PushDirection Direction { get => _direction; set => _direction = value; }
@@ -136,6 +148,58 @@ namespace LowPolyWorldbuilder.Editor.Brushes
 
         /// <summary>Semi-axes of a new chamber in metres.</summary>
         public float3 ChamberRadii { get => _chamberRadii; set => _chamberRadii = math.max(value, 0.5f); }
+
+        /// <summary>Height of a new cliff node in metres (ST-07).</summary>
+        public float CliffHeight { get => _cliffHeight; set => _cliffHeight = math.clamp(value, 1f, 256f); }
+
+        /// <summary>Cliff face angle in degrees from horizontal.</summary>
+        public float CliffFaceAngle { get => _cliffFaceAngle; set => _cliffFaceAngle = math.clamp(value, 30f, 85f); }
+
+        /// <summary>Depth of the cliff's plateau in metres before it blends back into the terrain.</summary>
+        public float CliffPlateau { get => _cliffPlateau; set => _cliffPlateau = math.clamp(value, 0f, 200f); }
+
+        /// <summary>Rock layer thickness in metres (ledge spacing).</summary>
+        public float CliffLayer { get => _cliffLayer; set => _cliffLayer = math.clamp(value, 0.5f, 64f); }
+
+        /// <summary>Ledge depth in metres; 0 for no strata.</summary>
+        public float CliffLedge { get => _cliffLedge; set => _cliffLedge = math.clamp(value, 0f, 16f); }
+
+        /// <summary>Talus height as a fraction of the cliff height.</summary>
+        public float CliffTalus { get => _cliffTalus; set => _cliffTalus = math.saturate(value); }
+
+        /// <summary>Face roughness amplitude in metres.</summary>
+        public float CliffRoughness { get => _cliffRoughness; set => _cliffRoughness = math.clamp(value, 0f, 16f); }
+
+        /// <summary>Erosion noise amplitude in metres.</summary>
+        public float CliffErosion { get => _cliffErosion; set => _cliffErosion = math.clamp(value, 0f, 32f); }
+
+        /// <summary>Wavelength of the cliff noise in metres.</summary>
+        public float CliffNoiseScale { get => _cliffNoiseScale; set => _cliffNoiseScale = math.clamp(value, 1f, 128f); }
+
+        /// <summary>Seed of the cliff noise.</summary>
+        public int CliffSeed { get => _cliffSeed; set => _cliffSeed = value; }
+
+        /// <summary>Puts the cliff's high side on the right of the drawing direction.</summary>
+        public bool CliffFlip { get => _cliffFlip; set => _cliffFlip = value; }
+
+        /// <summary>Palette material of the cliff face and talus, or -1 to keep the terrain's material.</summary>
+        public int CliffFaceMaterial { get => _cliffFaceMaterial; set => _cliffFaceMaterial = math.clamp(value, -1, 255); }
+
+        /// <summary>The cliff settings as op parameters.</summary>
+        public CliffShapeSettings CliffShape => new CliffShapeSettings
+        {
+            FaceAngle = _cliffFaceAngle,
+            PlateauDepth = _cliffPlateau,
+            LayerThickness = _cliffLayer,
+            LedgeDepth = _cliffLedge,
+            Talus = _cliffTalus,
+            Roughness = _cliffRoughness,
+            Erosion = _cliffErosion,
+            NoiseScale = _cliffNoiseScale,
+            Seed = (uint)_cliffSeed,
+            FlipSide = _cliffFlip,
+            FaceMaterial = _cliffFaceMaterial,
+        };
 
         /// <summary>The cave noise, floor and blend settings as op parameters.</summary>
         public CaveShapeSettings CaveShape => new CaveShapeSettings

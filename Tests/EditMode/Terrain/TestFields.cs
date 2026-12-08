@@ -76,19 +76,28 @@ namespace LowPolyWorldbuilder.Tests
                     {
                         long a = indices[t + e];
                         long b = indices[t + (e + 1) % 3];
-                        Assert.That(directed.Add((a << 32) | b), Is.True, $"Directed edge {a}->{b} used twice");
+                        if (!directed.Add((a << 32) | b))
+                        {
+                            Assert.Fail($"Directed edge {a}->{b} used twice");
+                        }
                     }
                 }
 
                 foreach (long edge in directed)
                 {
                     long reverse = ((edge & 0xFFFFFFFFL) << 32) | (edge >> 32);
-                    Assert.That(directed.Contains(reverse), Is.True, "Open edge");
+                    if (!directed.Contains(reverse))
+                    {
+                        Assert.Fail("Open edge");
+                    }
                 }
 
                 for (int i = 0; i < mesh.Vertices.Length; i++)
                 {
-                    Assert.That(math.all(math.isfinite(mesh.Vertices[i].Position)), Is.True, "Finite vertex");
+                    if (!math.all(math.isfinite(mesh.Vertices[i].Position)))
+                    {
+                        Assert.Fail("Finite vertex");
+                    }
                 }
             }
             finally

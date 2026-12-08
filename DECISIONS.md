@@ -503,6 +503,49 @@ also applies to the T-09 brush ops. `FieldOpResult.TopologyFlips` counts the cha
 - Air placement (BR-07) is a shared brush setting (`BrushState.AirPlacement`, `AirDistance`, off by default) used by
   every `WorldTool` when the ray misses; `WorldTool.CursorInAir` tells tools the cursor is in the air.
 
+## T-12
+
+### T12-1 · Cliff tool interaction (product owner, 2026-12-08)
+- **Drawing:** click nodes on the terrain along the **foot** of the cliff (like the tunnel path; nodes sit on the hit
+  point, air placement when the ray misses). Handles move nodes, a "+" inserts, Delete removes. The **high side is on
+  the left** of the drawing direction, shown by arrows; *Flip side* (F, or the overlay button) swaps it. Enter or
+  *Commit* builds the cliff as one undo step, Esc cancels; the line is discarded on commit (as T11-1).
+- **Mode:** the cliff **raises the high side** (adds rock) into a plateau that blends back into the old terrain; the low
+  side is untouched except for the talus.
+- **Strata:** **horizontal ledges at world heights** (multiples of the layer thickness), so neighbouring cliffs line up.
+- **Height:** relative to the terrain under the line, **per node** (the node's radius, edited with a slider on a
+  vertical post: `PathEditor.RadiusIsHeight`); new nodes take the *Height* setting (default 20 m). The ends taper.
+
+### T12-2 · Cliff op
+- **Profile:** the curve is smoothed (uniform Catmull-Rom, 4 points per node segment, through the nodes). Every column
+  gets a signed horizontal distance `s` to the curve (nearest segment; at joints the averaged normal decides the side)
+  and is lifted by `L(s)`: 0 in front; a face whose horizontal offset at height `y` above the foot is
+  `y·cot(angle) + ledgeDepth·(G(foot + y) − G(foot))`, where `G` counts layers and steps by one within the top 12 % of
+  each layer (the ledge tread), inverted by bisection; the full height on the plateau; a smoothstep back to 0 over
+  1.5 cliff heights behind it. The height tapers to 0 over one cliff height past each end.
+- **Talus** (deviation from "slope-limited smoothing term"): an analytic concave apron, quadratic from its toe to the
+  point where the face reaches the talus height, with an average slope of 35°. A smoothing term would need several
+  passes over the field; the apron is exact, cheap and stable.
+- **Noise:** ridged noise (roughness, squashed vertically into bands) and low-frequency noise (erosion, stretched
+  vertically into gullies) shift `s`, so they move steep parts sideways and leave the plateau flat.
+- **Lift is a vertical displacement** of the old field (`d(p − L·up)`): the top follows the old terrain, the terrain's
+  material moves up with it, and caves under the plateau move too. The re-normaliser fixes the distance scale on the
+  face.
+- **Face material** (addition): the face and talus get a palette material (default 2, rock in the default palette;
+  -1 keeps the lifted material); the plateau keeps its own. Without it a cliff in grass terrain is a grass wall,
+  because the displacement lifts the grass surface. To revisit with the material palette (T-13/T-14).
+- **Bounds:** per curve point, the high side's reach (face, plateau, back slope; +15 % for curvature) and only the
+  talus in front. `Create` guesses the vertical range (a quarter of the reach above and below the nodes: gentle
+  terrain); `FitToTerrain` (used by the tool and the demo) samples the topmost surface every 6 m and fits the range to
+  the terrain plus the cliff height, so the op touches fewer bricks and works on steeper terrain. Voxels below the
+  fitted range are read clamped, which is correct as long as the range starts below the surface (the fit adds a margin).
+- **Preview shows the added rock** (`CliffOpMode.AddedVolume`: solid only where the lift adds terrain), the mirror of
+  T11-2's removed rock. It skips the re-normaliser (it only nudges vertices of a throw-away mesh), and
+  `FieldPreviewLayer` now meshes in parallel chunks of 4 × 4 brick columns. Measured for the 104 m gate cliff:
+  fit 5 ms, copy 5 ms, op 49 ms, mesh 13 ms; worst 75 ms per handle drag (gate 100 ms). Before these changes: 221 ms.
+- **Defaults** (gate: default parameters only): height 20 m, face 80°, plateau 12 m, layers 5 m, ledges 2.5 m (2 m
+  ledges barely show at 1 m voxels), talus 0.3 of the height, roughness 0.8 m, erosion 2 m, noise scale 6 m.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

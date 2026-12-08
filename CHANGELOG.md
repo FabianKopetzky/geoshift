@@ -4,6 +4,23 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-12 · Cliff tool
+- `Terrain.Fields.Ops.CliffOp`: lifts one side of a curve (up to 32 nodes, smoothed with Catmull-Rom) into a cliff:
+  face angle, horizontal ledges at world heights (strata), plateau, smooth fall back to the old terrain, concave talus
+  apron, ridged roughness and erosion noise, end taper, optional face material. `CliffShapeSettings`, `CliffOpMode`
+  (lift; added volume for previews). `FitToTerrain` fits the vertical range of the op to the terrain under it.
+- *Cliff* tool: click nodes along the foot of the cliff, per-node height on a post handle, arrows towards the high
+  side, Flip side (F), preview of the added rock, Enter or Commit builds it as one undo step, Esc cancels. Cliff
+  section in the brush overlay with a status line (length, height, preview time).
+- `PathEditor.RadiusIsHeight` (a node's radius drawn and edited as a height). `FieldPreviewLayer` meshes in parallel
+  chunks, takes op settings (previews skip re-normalisation) and reports copy, op and mesh times.
+- `TestFields.AssertWatertight` asserts only on failure (about 50 s to under 1 s on a 68k-triangle mesh).
+- Tests: 104 m cliff on 3° terrain with default settings (untouched in front and behind, plateau at +20 m, steep face,
+  ledges, talus apron, tapered ends), flip side, preview speed and isolation, commit undo, seed determinism, curve
+  smoothing and node validation, tool defaults equal op defaults, 40 fuzzed cliffs (finite, watertight).
+- Demo scenes `Samples/Tickets/T-12/T-12_GentleHills.unity` (world for the editor tool) and `T-12_Scripted<View>.unity`
+  (overview, face, plateau), with screenshots in `Samples/Tickets/T-12/Screenshots~/`.
+
 ### T-11 · Path editor and Cave tool
 - `Terrain.Fields.Ops`: `CapsuleSweepOp` (tunnel along up to 32 nodes: round cones, wobble, radius noise, flat walkable
   floor), `EllipsoidOp` (chamber), `CaveShapeSettings`, `CaveOpMode` (subtract, add, intersect for previews).

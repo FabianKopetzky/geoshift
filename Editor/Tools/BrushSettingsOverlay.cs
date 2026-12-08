@@ -32,6 +32,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         private readonly List<(Type Tool, VisualElement Section)> _toolSections = new List<(Type, VisualElement)>();
         private FloatField _levelHeight;
         private Label _caveStatus;
+        private Label _cliffStatus;
         private Button _eyedropper;
 
         /// <inheritdoc/>
@@ -96,6 +97,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
             root.Add(AddToolSection(typeof(ExtrudeTool), CreateExtrudeSection()));
             root.Add(AddToolSection(typeof(UndercutTool), CreateUndercutSection()));
             root.Add(AddToolSection(typeof(CaveTool), CreateCaveSection()));
+            root.Add(AddToolSection(typeof(CliffTool), CreateCliffSection()));
             ToolManager.activeToolChanged -= UpdateSections;
             ToolManager.activeToolChanged += UpdateSections;
             UpdateSections();
@@ -316,6 +318,46 @@ namespace LowPolyWorldbuilder.Editor.Tools
             return section;
         }
 
+        private static CliffTool ActiveCliffTool()
+        {
+            if (ToolManager.activeToolType != typeof(CliffTool))
+            {
+                return null;
+            }
+
+            CliffTool[] tools = UnityEngine.Resources.FindObjectsOfTypeAll<CliffTool>();
+            return tools.Length > 0 ? tools[0] : null;
+        }
+
+        private VisualElement CreateCliffSection()
+        {
+            VisualElement section = Section("Cliff");
+            CaveSlider(section, "Height (m)", 2f, 80f, Settings.CliffHeight, "Height of new nodes; drag a node's post handle to change one node.", v => Settings.CliffHeight = v);
+            CaveSlider(section, "Face angle (°)", 30f, 85f, Settings.CliffFaceAngle, "Steepness of the face.", v => Settings.CliffFaceAngle = v);
+            CaveSlider(section, "Plateau (m)", 0f, 80f, Settings.CliffPlateau, "How far the full height reaches behind the top edge before it blends back.", v => Settings.CliffPlateau = v);
+            CaveSlider(section, "Layer (m)", 1f, 16f, Settings.CliffLayer, "Rock layer thickness: ledges sit at multiples of it in world height.", v => Settings.CliffLayer = v);
+            CaveSlider(section, "Ledge depth (m)", 0f, 6f, Settings.CliffLedge, "How far each ledge sticks out. 0 for a face without strata.", v => Settings.CliffLedge = v);
+            CaveSlider(section, "Talus", 0f, 1f, Settings.CliffTalus, "Height of the rubble slope at the foot, relative to the cliff height.", v => Settings.CliffTalus = v);
+            CaveSlider(section, "Roughness (m)", 0f, 4f, Settings.CliffRoughness, "Ridged noise on the face.", v => Settings.CliffRoughness = v);
+            CaveSlider(section, "Erosion (m)", 0f, 8f, Settings.CliffErosion, "Gullies and bays along the face.", v => Settings.CliffErosion = v);
+            CaveSlider(section, "Noise scale (m)", 1f, 32f, Settings.CliffNoiseScale, "Wavelength of the roughness; erosion uses three times this.", v => Settings.CliffNoiseScale = v);
+            var seed = new IntegerField("Seed") { value = Settings.CliffSeed };
+            seed.RegisterValueChangedCallback(e => Apply(_ => Settings.CliffSeed = e.newValue));
+            section.Add(seed);
+            var material = new IntegerField("Face material") { value = Settings.CliffFaceMaterial, tooltip = "Palette slot of the face and talus (2 is rock in the default palette); -1 keeps the terrain's material." };
+            material.RegisterValueChangedCallback(e => Apply(_ => Settings.CliffFaceMaterial = e.newValue));
+            section.Add(material);
+            section.Add(Hint("Click along the foot of the cliff to add nodes. The arrows point to the high side. Click a node to select it, drag its handles, click a '+' dot to insert, Delete removes."));
+            var buttons = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            buttons.Add(new Button(() => ActiveCliffTool()?.FlipSide()) { text = "Flip side (F)", style = { flexGrow = 1 } });
+            buttons.Add(new Button(() => ActiveCliffTool()?.Commit(WorldTool.FindContext())) { text = "Commit (Enter)", style = { flexGrow = 1 } });
+            buttons.Add(new Button(() => ActiveCliffTool()?.Cancel()) { text = "Cancel (Esc)", style = { flexGrow = 1 } });
+            section.Add(buttons);
+            _cliffStatus = Hint("");
+            section.Add(_cliffStatus);
+            return section;
+        }
+
         private void UpdateSections()
         {
             Type active = ToolManager.activeToolType;
@@ -346,6 +388,12 @@ namespace LowPolyWorldbuilder.Editor.Tools
             {
                 CaveTool cave = ActiveCaveTool();
                 _caveStatus.text = cave != null ? cave.Status : "";
+            }
+
+            if (_cliffStatus != null)
+            {
+                CliffTool cliff = ActiveCliffTool();
+                _cliffStatus.text = cliff != null ? cliff.Status : "";
             }
 
             if (_eyedropper != null)

@@ -19,6 +19,8 @@ using Unity.Mathematics;
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.FieldOpJob<LowPolyWorldbuilder.Terrain.Fields.Ops.CapsuleSweepOp>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.PrepareJob<LowPolyWorldbuilder.Terrain.Fields.Ops.EllipsoidOp>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.FieldOpJob<LowPolyWorldbuilder.Terrain.Fields.Ops.EllipsoidOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.PrepareJob<LowPolyWorldbuilder.Terrain.Fields.Ops.CliffOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.FieldOpJob<LowPolyWorldbuilder.Terrain.Fields.Ops.CliffOp>))]
 
 namespace LowPolyWorldbuilder.Terrain.Fields.Ops
 {
@@ -37,7 +39,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
         /// </summary>
         public int FallbackMaterial;
 
-        /// <summary>Skip the re-normalisation pass (tests only; the field may drift out of shape without it).</summary>
+        /// <summary>Skip the re-normalisation pass (tests and throw-away preview copies; a kept field may drift out of shape without it).</summary>
         public bool SkipRenormalize;
 
         /// <summary>Defaults: inherit materials, re-normalise.</summary>

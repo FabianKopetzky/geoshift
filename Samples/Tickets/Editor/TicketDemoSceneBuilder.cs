@@ -42,6 +42,12 @@ namespace LowPolyWorldbuilder.Samples.Tickets
                 Build("T-11", "Scripted" + view, demo => demo.GetComponent<T11CaveDemo>().View = view, typeof(T11CaveDemo));
             }
 
+            Build("T-12", "GentleHills", ConfigureT12GentleHills);
+            foreach (T12View view in new[] { T12View.Overview, T12View.Face, T12View.Plateau })
+            {
+                Build("T-12", "Scripted" + view, demo => demo.GetComponent<T12CliffDemo>().View = view, typeof(T12CliffDemo));
+            }
+
             AssetDatabase.SaveAssets();
         }
 
@@ -103,6 +109,20 @@ namespace LowPolyWorldbuilder.Samples.Tickets
             camera.farClipPlane = 2000f;
             camera.transform.position = new Vector3(-55f, 45f, -75f);
             camera.transform.LookAt(new Vector3(0f, 4f, 0f));
+        }
+
+        private static void ConfigureT12GentleHills(GameObject demo)
+        {
+            WorldAsset asset = T12GentleHillsBuilder.Build(PackagePaths.GetToolPath("Samples/Tickets/T-12"));
+            var world = new GameObject("World").AddComponent<WorldAuthoring>();
+            world.Asset = asset;
+            world.ShowBounds = true;
+            UnityEngine.Object.DestroyImmediate(demo);
+
+            Camera camera = UnityEngine.Object.FindAnyObjectByType<Camera>();
+            camera.farClipPlane = 2000f;
+            camera.transform.position = new Vector3(-40f, 45f, -110f);
+            camera.transform.LookAt(new Vector3(0f, 8f, 0f));
         }
 
         private static void ConfigureT11CaveMountain(GameObject demo)

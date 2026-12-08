@@ -8,7 +8,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// <summary>
     /// A small 3D path editor for tools (T-11; no Splines package): an ordered list of nodes with a position and a radius.
     /// <see cref="OnSceneGUI"/> draws the path, lets the user select a node (click its dot), move it (position handle),
-    /// change its radius (radius handle), insert a node (click a segment's midpoint "+") and delete the selected node
+    /// change its radius (radius handle, or a height slider with <see cref="RadiusIsHeight"/>), insert a node (click a segment's midpoint "+") and delete the selected node
     /// (Delete or Backspace). Segments steeper than a slope limit are drawn red. Adding nodes by clicking the terrain is
     /// left to the tool.
     /// </summary>
@@ -46,6 +46,12 @@ namespace LowPolyWorldbuilder.Editor.Tools
 
         /// <summary>Index of the selected node, or -1.</summary>
         public int Selected { get; set; } = -1;
+
+        /// <summary>
+        /// Shows each node's radius as a height (T-12): a vertical post from the node with a slider handle at its top,
+        /// instead of a disc and a radius handle.
+        /// </summary>
+        public bool RadiusIsHeight { get; set; }
 
         /// <summary>Incremented by every change, so callers can tell when to rebuild a preview.</summary>
         public int Version { get; private set; }
@@ -201,7 +207,14 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 }
 
                 Handles.color = new Color(s_PathColor.r, s_PathColor.g, s_PathColor.b, 0.6f);
-                Handles.DrawWireDisc(n.Position, Vector3.up, n.Radius, 1.5f);
+                if (RadiusIsHeight)
+                {
+                    Handles.DrawLine(n.Position, n.Position + new float3(0f, n.Radius, 0f), 2f);
+                }
+                else
+                {
+                    Handles.DrawWireDisc(n.Position, Vector3.up, n.Radius, 1.5f);
+                }
             }
 
             if (Selected >= 0 && Selected < _nodes.Count)
@@ -216,7 +229,18 @@ namespace LowPolyWorldbuilder.Editor.Tools
 
                 EditorGUI.BeginChangeCheck();
                 Handles.color = Color.white;
-                float radius = Handles.RadiusHandle(Quaternion.identity, n.Position, n.Radius);
+                float radius;
+                if (RadiusIsHeight)
+                {
+                    Vector3 top = n.Position + new float3(0f, n.Radius, 0f);
+                    Vector3 slid = Handles.Slider(top, Vector3.up, HandleUtility.GetHandleSize(top) * 0.12f, Handles.CubeHandleCap, 0f);
+                    radius = slid.y - n.Position.y;
+                }
+                else
+                {
+                    radius = Handles.RadiusHandle(Quaternion.identity, n.Position, n.Radius);
+                }
+
                 if (EditorGUI.EndChangeCheck())
                 {
                     SetRadius(Selected, radius);

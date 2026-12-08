@@ -39,5 +39,12 @@ Things noticed outside the current ticket's scope. Each item names where it came
   (DECISIONS T11-1).
 - (T-11) Chamber rotation handle (the op supports a rotation; the tool places axis-aligned chambers).
 - (T-11) Noise on Entrance (it uses `SweptOp`, which has no noise); a two-node `CapsuleSweepOp` would add it.
+- (T-12) Stored, re-editable cliff lines (as for caves, T-11). The line is discarded on commit.
+- (T-12) Cliff ops over steep or very uneven terrain: `FitToTerrain` samples every 6 m and keeps the lowest top surface;
+  deep caves under a plateau below that range are not lifted. A per-column range (or a column table built in
+  `Prepare`, which needs an op-owned buffer the runner can free) would be exact and faster.
+- (T-12) Cut mode for cliffs (quarry, escarpment dug into the low side) and a "both" mode, if wanted.
+- (T-12) The cliff op evaluates the curve distance for every voxel; a per-column cache would make large cliffs (and
+  their preview) several times faster.
 - (T-10) Curved Extrude and Undercut paths (drag along a curve) would reuse `SweptOp` segments; the path editor comes
   with T-11.
