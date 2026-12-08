@@ -201,7 +201,12 @@ namespace LowPolyWorldbuilder.Editor.Tools
                     break;
 
                 case EventType.MouseDown:
-                    if (e.button == 0 && !e.alt && context != null && UpdateCursor(context, view, e.mousePosition))
+                    if (e.button == 0 && !e.alt && context != null && context.IsBusy)
+                    {
+                        view.ShowNotification(new GUIContent("The world is busy (a fill is running)."), 1.5);
+                        e.Use();
+                    }
+                    else if (e.button == 0 && !e.alt && context != null && UpdateCursor(context, view, e.mousePosition))
                     {
                         GUIUtility.hotControl = id;
                         BeginStroke(context);

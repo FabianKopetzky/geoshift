@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using LowPolyWorldbuilder.Editor.Brushes;
+using LowPolyWorldbuilder.Editor.Painting;
+using LowPolyWorldbuilder.Terrain.Materials;
 using LowPolyWorldbuilder.Terrain.Fields.Ops;
 using UnityEditor;
 using UnityEditor.EditorTools;
@@ -34,6 +36,15 @@ namespace LowPolyWorldbuilder.Editor.Tools
         private Label _caveStatus;
         private Label _cliffStatus;
         private Button _eyedropper;
+        private VisualElement _palette;
+        private VisualElement _swatches;
+        private Label _activeMaterial;
+        private Toggle _sculptOverride;
+        private VisualElement _paint;
+        private Label _fillStatus;
+        private MaterialPalette _shownPalette;
+        private int _shownVersion = -1;
+        private int _shownActive = -1;
 
         /// <inheritdoc/>
         public bool visible => ToolManager.activeToolType != null && typeof(WorldTool).IsAssignableFrom(ToolManager.activeToolType);
@@ -91,7 +102,12 @@ namespace LowPolyWorldbuilder.Editor.Tools
             });
 
             root.Add(CreateSculptSection());
+            root.Add(CreatePaletteSection());
+            root.Add(CreatePaintSection());
             _toolSections.Clear();
+            root.Add(AddToolSection(typeof(ReplaceMaterialTool), CreateReplaceSection()));
+            root.Add(AddToolSection(typeof(TintPaintTool), CreateTintSection()));
+            root.Add(AddToolSection(typeof(FillTool), CreateFillSection()));
             root.Add(AddToolSection(typeof(FlattenTool), CreateFlattenSection()));
             root.Add(AddToolSection(typeof(LevelTool), CreateLevelSection()));
             root.Add(AddToolSection(typeof(ExtrudeTool), CreateExtrudeSection()));
@@ -135,6 +151,196 @@ namespace LowPolyWorldbuilder.Editor.Tools
             _timing = new Label { style = { opacity = 0.7f, whiteSpace = WhiteSpace.Normal } };
             _sculpt.Add(_timing);
             return _sculpt;
+        }
+
+        private static PaintSettings PaintSettings => BrushSession.instance.Paint;
+
+        private static void ApplyPaint(Action<PaintSettings> change)
+        {
+            change(PaintSettings);
+            BrushSession.instance.NotifyChanged();
+            SceneView.RepaintAll();
+        }
+
+        private VisualElement CreatePaletteSection()
+        {
+            _palette = Section("Palette");
+            _swatches = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginTop = 2 } };
+            _palette.Add(_swatches);
+            _activeMaterial = Hint("");
+            _palette.Add(_activeMaterial);
+            var row = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            row.Add(new Button(EyedropperTool.Select) { text = "Eyedropper", tooltip = "Click a surface to pick its material." });
+            _palette.Add(row);
+            _sculptOverride = new Toggle("Sculpt with active material")
+            {
+                value = PaintSettings.SculptWithActiveMaterial,
+                tooltip = "Sculpt tools give new terrain the active material instead of inheriting the material it grew from (ST-17).",
+            };
+            _sculptOverride.RegisterValueChangedCallback(e => ApplyPaint(p => p.SculptWithActiveMaterial = e.newValue));
+            _palette.Add(_sculptOverride);
+            return _palette;
+        }
+
+        private void RefreshPalette()
+        {
+            AuthoringContext context = WorldTool.FindContext();
+            MaterialPalette palette = context != null ? context.Palette.Palette : null;
+            int active = PaintSettings.ActiveMaterial;
+            int version = palette != null ? palette.Version : -1;
+            if (palette == _shownPalette && version == _shownVersion && active == _shownActive)
+            {
+                return;
+            }
+
+            _shownPalette = palette;
+            _shownVersion = version;
+            _shownActive = active;
+            _swatches.Clear();
+            int count = palette != null ? Math.Min(palette.Count, MaterialPalette.MaxEntries) : 0;
+            for (int i = 0; i < count; i++)
+            {
+                int index = i;
+                PaletteEntry entry = palette[i];
+                var swatch = new Button(() => ApplyPaint(p => p.ActiveMaterial = index))
+                {
+                    tooltip = index + ": " + entry.Name + (string.IsNullOrEmpty(entry.SurfaceTag) ? "" : " (" + entry.SurfaceTag + ")"),
+                    style =
+                    {
+                        width = 22, height = 22, marginLeft = 1, marginRight = 1, marginTop = 1, marginBottom = 1,
+                        backgroundColor = new UnityEngine.Color(entry.Side.Tint.r, entry.Side.Tint.g, entry.Side.Tint.b, 1f),
+                    },
+                };
+                if (entry.IsTextured && entry.Side.Albedo != null)
+                {
+                    swatch.style.backgroundImage = new StyleBackground(entry.Side.Albedo);
+                }
+
+                float border = index == active ? 2f : 0f;
+                swatch.style.borderTopWidth = border;
+                swatch.style.borderBottomWidth = border;
+                swatch.style.borderLeftWidth = border;
+                swatch.style.borderRightWidth = border;
+                UnityEngine.Color white = UnityEngine.Color.white;
+                swatch.style.borderTopColor = white;
+                swatch.style.borderBottomColor = white;
+                swatch.style.borderLeftColor = white;
+                swatch.style.borderRightColor = white;
+                _swatches.Add(swatch);
+            }
+
+            _activeMaterial.text = palette == null
+                ? "Open a world scene to see its palette."
+                : "Active: " + active + " " + (active < count ? palette[active].Name : "(not in the palette)");
+        }
+
+        private static string MaterialName(int index)
+        {
+            AuthoringContext context = WorldTool.FindContext();
+            MaterialPalette palette = context != null ? context.Palette.Palette : null;
+            return palette != null && index < palette.Count ? index + " " + palette[index].Name : index.ToString();
+        }
+
+        private static List<int> MaterialIndices()
+        {
+            var list = new List<int>();
+            for (int i = 0; i < MaterialPalette.MaxEntries; i++)
+            {
+                list.Add(i);
+            }
+
+            return list;
+        }
+
+        private VisualElement CreatePaintSection()
+        {
+            _paint = Section("Paint");
+            _paint.Add(Hint("Strength = opacity, brush falloff = hardness. Hold Ctrl to invert, Shift to smooth blends."));
+            var filter = new EnumField("Surface filter", PaintSettings.Filter)
+            {
+                tooltip = "Camera-facing only (default), every surface in the brush volume (reaches hidden surfaces), or by normal direction.",
+            };
+            var direction = new EnumField("Normal direction", PaintSettings.NormalDirection) { tooltip = "Which way painted surfaces face (By Normal)." };
+            var angle = new Slider("Normal angle", 1f, 180f) { showInputField = true, value = PaintSettings.NormalAngle, tooltip = "Largest angle from the direction." };
+            void UpdateNormal()
+            {
+                DisplayStyle d = PaintSettings.Filter == SurfaceFilter.ByNormal ? DisplayStyle.Flex : DisplayStyle.None;
+                direction.style.display = d;
+                angle.style.display = d;
+            }
+
+            filter.RegisterValueChangedCallback(e =>
+            {
+                ApplyPaint(p => p.Filter = (SurfaceFilter)e.newValue);
+                UpdateNormal();
+            });
+            direction.RegisterValueChangedCallback(e => ApplyPaint(p => p.NormalDirection = (NormalFilterDirection)e.newValue));
+            angle.RegisterValueChangedCallback(e => ApplyPaint(p => p.NormalAngle = e.newValue));
+            _paint.Add(filter);
+            _paint.Add(direction);
+            _paint.Add(angle);
+            UpdateNormal();
+            return _paint;
+        }
+
+        private VisualElement CreateReplaceSection()
+        {
+            VisualElement section = Section("Replace");
+            var from = new PopupField<int>("From material", MaterialIndices(), PaintSettings.ReplaceFrom, MaterialName, MaterialName)
+            {
+                tooltip = "Replace changes this material into the active material, only where it exists. Ctrl swaps them.",
+            };
+            from.RegisterValueChangedCallback(e => ApplyPaint(p => p.ReplaceFrom = e.newValue));
+            section.Add(from);
+            return section;
+        }
+
+        private VisualElement CreateTintSection()
+        {
+            VisualElement section = Section("Tint");
+            var preview = new VisualElement { style = { height = 12, marginTop = 2, marginBottom = 2 } };
+            void UpdatePreview() => preview.style.backgroundColor = TintCode.Multiplier(PaintSettings.TintCode) * new UnityEngine.Color(0.6f, 0.6f, 0.6f, 1f);
+            var hue = new SliderInt("Hue", 0, TintCode.HueCount) { showInputField = true, value = PaintSettings.TintHue, tooltip = "0 = no colour, 1 to 15 = hues around the colour wheel." };
+            var brightness = new SliderInt("Brightness", TintCode.MinBrightness, TintCode.MaxBrightness)
+            {
+                showInputField = true,
+                value = PaintSettings.TintBrightness,
+                tooltip = "Brightness steps of 7 %; 0 keeps the material's brightness.",
+            };
+            hue.RegisterValueChangedCallback(e =>
+            {
+                ApplyPaint(p => p.TintHue = e.newValue);
+                UpdatePreview();
+            });
+            brightness.RegisterValueChangedCallback(e =>
+            {
+                ApplyPaint(p => p.TintBrightness = e.newValue);
+                UpdatePreview();
+            });
+            section.Add(hue);
+            section.Add(brightness);
+            section.Add(preview);
+            section.Add(Hint("Hold Ctrl to clear the tint."));
+            UpdatePreview();
+            return section;
+        }
+
+        private VisualElement CreateFillSection()
+        {
+            VisualElement section = Section("Fill");
+            var angle = new Slider("Max angle", 1f, 180f) { showInputField = true, value = PaintSettings.FillMaxAngle, tooltip = "Largest angle from the clicked surface's normal (180 = any)." };
+            angle.RegisterValueChangedCallback(e => ApplyPaint(p => p.FillMaxAngle = e.newValue));
+            var same = new Toggle("Same material only") { value = PaintSettings.FillSameMaterial, tooltip = "Only fill surfaces showing the clicked material." };
+            same.RegisterValueChangedCallback(e => ApplyPaint(p => p.FillSameMaterial = e.newValue));
+            var distance = new FloatField("Max distance (m)") { value = PaintSettings.FillMaxDistance, tooltip = "0 = unlimited." };
+            distance.RegisterValueChangedCallback(e => ApplyPaint(p => p.FillMaxDistance = e.newValue));
+            section.Add(angle);
+            section.Add(same);
+            section.Add(distance);
+            section.Add(Hint("Click a surface to fill it with the active material (Ctrl: base material). Runs in the background."));
+            _fillStatus = Hint("");
+            section.Add(_fillStatus);
+            return section;
         }
 
         private VisualElement AddToolSection(Type tool, VisualElement section)
@@ -363,8 +569,22 @@ namespace LowPolyWorldbuilder.Editor.Tools
             Type active = ToolManager.activeToolType;
             if (_sculpt != null)
             {
-                bool sculpting = active != null && typeof(SculptTool).IsAssignableFrom(active);
+                bool sculpting = active != null && typeof(SculptTool).IsAssignableFrom(active) && !typeof(PaintTool).IsAssignableFrom(active);
                 _sculpt.style.display = sculpting ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
+            if (_palette != null)
+            {
+                bool painting = active != null && (typeof(SculptTool).IsAssignableFrom(active) || active == typeof(FillTool) || active == typeof(EyedropperTool));
+                _palette.style.display = painting ? DisplayStyle.Flex : DisplayStyle.None;
+                _sculptOverride.style.display = active != null && typeof(SculptTool).IsAssignableFrom(active) && !typeof(PaintTool).IsAssignableFrom(active)
+                    ? DisplayStyle.Flex
+                    : DisplayStyle.None;
+            }
+
+            if (_paint != null)
+            {
+                _paint.style.display = active != null && typeof(PaintTool).IsAssignableFrom(active) ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
             foreach ((Type tool, VisualElement section) in _toolSections)
@@ -384,6 +604,17 @@ namespace LowPolyWorldbuilder.Editor.Tools
             }
 
             _levelHeight?.SetValueWithoutNotify(Settings.LevelHeight);
+            if (_swatches != null)
+            {
+                RefreshPalette();
+            }
+
+            if (_fillStatus != null)
+            {
+                AuthoringContext context = WorldTool.FindContext();
+                FillTask task = context != null ? context.GetService<FillTask>() : null;
+                _fillStatus.text = task != null ? task.Status : "";
+            }
             if (_caveStatus != null)
             {
                 CaveTool cave = ActiveCaveTool();

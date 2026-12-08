@@ -4,6 +4,29 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-14 · Material paint tools
+- `Terrain.Fields.Ops.PaintOp` (modes Paint, Erase, Replace, Smooth, Tint; surface filters camera-facing with
+  occlusion, all surfaces, by normal) and `MaterialMix` (two strongest materials kept, transfer, relaxation, tint
+  blending). Distances never change.
+- `PaintRunner`: applies paint dabs to surface bricks only in parallel Burst jobs (100 m dab about 14 ms on a
+  4 × 4 km world) and runs Fill as a cancelable background job (`FillOperation`, `FillSettings`: max angle, same
+  material, max distance). Whole 4 × 4 km world filled in 6.1 s (`Docs/Benchmarks/T-14_Paint.md`).
+- Tools: *Paint Material*, *Erase Material*, *Replace Material*, *Smooth Materials*, *Tint Paint*, *Fill*,
+  *Eyedropper*. Brush overlay: palette swatches, active material, "Sculpt with active material" (ST-17), surface
+  filter, Replace source, tint hue and brightness, fill thresholds and status.
+- `WorldAsset.BaseMaterial` (what Erase paints and new terrain starts with); `AuthoringContext.IsBusy` while a fill runs.
+- Tests: material mixing, camera-facing vs. all-surfaces painting on an overhang, ceiling-only by-normal filter, paint
+  through the generic runner, fill angle/material/distance thresholds, no-seed and cancel, undo of strokes and fills,
+  eyedropper, 100 m dab speed.
+- How to use: open a world scene and pick *Tools > Low Poly Worldbuilder > Paint > Paint Material* (or the tool in the
+  Tools overlay). Click a swatch in the brush overlay to choose the material (or use the *Eyedropper* and click the
+  terrain), then drag over the terrain; strength is opacity, falloff is hardness. Hold Ctrl to erase back to the
+  world's base material, Shift to soften blends. *Surface filter* "All Surfaces" also reaches hidden surfaces (behind
+  overhangs, inside caves); "By Normal" with direction Down paints only ceilings. *Replace* turns the "From" material
+  into the active one; *Tint Paint* shifts hue and brightness. *Fill* paints all connected surface from the clicked
+  point within the angle, material and distance limits; it runs in the background with a progress bar you can cancel.
+  Every stroke and fill is one undo step (fills over 60 000 bricks ask first and cannot be undone).
+
 ### T-13 · Material palette and triplanar terrain shader
 - `Terrain.Materials.MaterialPalette` (asset, *Create > Low Poly Worldbuilder > Material Palette*): up to 32 entries
   with name, solid or textured type, surface tag, tint, albedo, normal and mask maps, triplanar scale and sharpness,

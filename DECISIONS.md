@@ -612,6 +612,49 @@ float: no keywords, no material change, no remesh.
   (SSAO ignores normal-map detail).
 - Material indices are `nointerpolation` varyings (constant per triangle by T13-1).
 
+## T-14
+
+### T14-1 · Paint runner instead of the generic op runner
+`PaintOp` is an `IFieldOp` (it also runs through `FieldOpRunner` with `SkipRenormalize`, tested to give the same
+materials), but the tools apply it through `PaintRunner`: it visits only bricks with a dense distance channel inside
+the brush bounds (the only bricks that hold surface-band voxels), reads neighbours straight from the field snapshot and
+writes material channels only. A 100 m dab on the 4 × 4 km world takes about 14 ms (`Docs/Benchmarks/T-14_Paint.md`).
+
+### T14-2 · Camera-facing occlusion: short SDF march, not `FieldRaycaster`
+The ticket names `FieldRaycaster` for the occlusion test. A full raycast per surface voxel is too slow for 100 m
+brushes, so the test marches the distance field from the voxel towards the camera for at most 24 voxels
+(`PaintOp.OcclusionVoxels`). Overhangs, cave ceilings and ridges inside that reach hide what is behind them; terrain
+farther away does not (a distant mountain in front of the brush can still be painted through; rare in practice because
+the brush is placed by a ray from the camera).
+
+### T14-3 · Erase paints the world's base material (product owner 2026-12-08)
+`WorldAsset.BaseMaterial` (default 1). Erase blends it in and fades the tint to neutral. New worlds and new tiles are
+filled with it.
+
+### T14-4 · Tint paint targets hue and brightness (product owner 2026-12-08)
+Tint paint moves the signed brightness nibble towards the target by opacity × falloff and switches the hue where that
+amount is at least one half. Ctrl clears the tint.
+
+### T14-5 · Fill: brick-level walk
+Instead of a voxel BFS over `NativeQueue<int3>`, Fill walks bricks: a queue of brick slots and, per brick, bit sets for
+visited, accepted and pending voxels. Inside a brick neighbours are read directly from its record; the six face
+neighbours of a brick are resolved once per brick visit. The walk runs in a Burst job on a worker thread (cancelable
+through the progress bar); painting and writing run in parallel jobs afterwards. Whole-world fill: 48.6 M voxels in
+6.1 s (walk 4.3 s, write 1.8 s).
+Fills that write more than 60 000 bricks ask first and are not undoable (the undo snapshot would need several GB);
+smaller fills are one undo step.
+
+### T14-6 · Busy flag
+`AuthoringContext.IsBusy` is set while a fill job reads the field; tools refuse to start strokes meanwhile (a scene
+view notification says why).
+
+### T14-7 · Side-facing normal filter and tool UX
+- The by-normal filter has a fourth direction, *Sideways* (normals within the angle of the horizontal plane), for walls.
+- Paint tools: strength = opacity, brush falloff = hardness; Ctrl inverts (Paint → Erase, Replace swaps its materials,
+  Tint clears), Shift smooths. Fill and Eyedropper are click tools; the Eyedropper returns to the previous tool.
+- The brush overlay shows the palette as swatches (click to make active), the "Sculpt with active material" toggle
+  (ST-17) for sculpt tools, and per-tool sections for the surface filter, Replace source, tint and fill thresholds.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

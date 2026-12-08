@@ -23,6 +23,7 @@ namespace LowPolyWorldbuilder
         private readonly Material _material;
         private readonly Dictionary<Type, object> _services = new Dictionary<Type, object>();
         private TileExtent _extent;
+        private int _busy;
 
         /// <summary>Loads a world from its data folder and starts meshing it under <paramref name="parent"/>.</summary>
         /// <param name="asset">World settings and extent.</param>
@@ -86,6 +87,18 @@ namespace LowPolyWorldbuilder
             }
         }
 
+        /// <summary>
+        /// True while a long-running job reads the field (T-14: an asynchronous fill). Tools must not edit the field
+        /// then; <see cref="BeginBusy"/> and <see cref="EndBusy"/> bracket such jobs.
+        /// </summary>
+        public bool IsBusy => _busy > 0;
+
+        /// <summary>Marks the start of a job that reads the field asynchronously.</summary>
+        public void BeginBusy() => _busy++;
+
+        /// <summary>Marks the end of a job started with <see cref="BeginBusy"/>.</summary>
+        public void EndBusy() => _busy = Math.Max(0, _busy - 1);
+
         /// <summary>Binds the world's material palette and blend mode (T-13).</summary>
         public PaletteBinder Palette => _palette;
 
@@ -128,7 +141,7 @@ namespace LowPolyWorldbuilder
         /// <returns>False if the tile already exists.</returns>
         public bool AddTile(int2 tile, float blendMetres = TileOperations.DefaultBlendMetres)
         {
-            if (!TileOperations.AddTile(Field, ref _extent, tile, Asset.BaseHeight, SyntheticTerrainSource.GrassMaterial, blendMetres))
+            if (!TileOperations.AddTile(Field, ref _extent, tile, Asset.BaseHeight, (byte)Asset.BaseMaterial, blendMetres))
             {
                 return false;
             }

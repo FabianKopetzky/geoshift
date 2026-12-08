@@ -130,7 +130,7 @@ namespace LowPolyWorldbuilder.Editor.Core
                     TerrainField field = storage.CreateField(scope);
                     foreach (Vector2Int t in asset.Tiles)
                     {
-                        TileOperations.FillFlat(field, new int2(t.x, t.y), asset.TileSizeBricks, settings.BaseHeight, SyntheticTerrainSource.GrassMaterial);
+                        TileOperations.FillFlat(field, new int2(t.x, t.y), asset.TileSizeBricks, settings.BaseHeight, (byte)asset.BaseMaterial);
                     }
 
                     storage.SaveAll(field);

@@ -131,12 +131,16 @@ namespace LowPolyWorldbuilder.Editor.Brushes
     {
         [SerializeField] private BrushState _state = new BrushState();
         [SerializeField] private SculptSettings _sculpt = new SculptSettings();
+        [SerializeField] private PaintSettings _paint = new PaintSettings();
 
         /// <summary>The shared brush state.</summary>
         public BrushState State => _state;
 
         /// <summary>Settings of the sculpt tools.</summary>
         public SculptSettings Sculpt => _sculpt ??= new SculptSettings();
+
+        /// <summary>Settings of the material paint tools (T-14).</summary>
+        public PaintSettings Paint => _paint ??= new PaintSettings();
 
         /// <summary>Timing of the last sculpt dabs (not saved).</summary>
         [NonSerialized] public SculptTimings Timings;

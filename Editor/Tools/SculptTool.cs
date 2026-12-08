@@ -20,6 +20,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
     public abstract class SculptTool : WorldTool
     {
         private FieldOpRunner _runner;
+        private PaintRunner _paintRunner;
         private FieldUndoStack _undo;
         private long _waitingSince;
         private long _meshedAtDab;
@@ -80,8 +81,28 @@ namespace LowPolyWorldbuilder.Editor.Tools
         {
             _runner ??= new FieldOpRunner(Scope);
             FieldOpSettings settings = materialSource.HasValue ? FieldOpSettings.AtSurface(context.Field, materialSource.Value) : FieldOpSettings.Default;
-            FieldOpResult result = _runner.Apply(context.Field, op, context.Extent, settings, _undo);
+            PaintSettings paint = BrushSession.instance.Paint;
+            if (paint.SculptWithActiveMaterial)
+            {
+                settings.MaterialOverride = paint.ActiveMaterial; // ST-17: the active material override (T-14)
+            }
 
+            FieldOpResult result = _runner.Apply(context.Field, op, context.Extent, settings, _undo);
+            RecordTiming(context, result);
+            return result;
+        }
+
+        /// <summary>Applies a material paint dab (T-14) inside the extent and records it in the stroke's undo step.</summary>
+        protected FieldOpResult ApplyPaint(AuthoringContext context, in PaintOp op)
+        {
+            _paintRunner ??= new PaintRunner(Scope);
+            FieldOpResult result = _paintRunner.Apply(context.Field, op, context.Extent, _undo);
+            RecordTiming(context, result);
+            return result;
+        }
+
+        private void RecordTiming(AuthoringContext context, in FieldOpResult result)
+        {
             ref SculptTimings timings = ref BrushSession.instance.Timings;
             timings.LastOpMs = result.Milliseconds;
             timings.LastBricksWritten = result.BricksWritten;
@@ -92,8 +113,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 _waitingSince = Stopwatch.GetTimestamp() - (long)(result.Milliseconds * Stopwatch.Frequency / 1000.0);
                 _meshedAtDab = context.MeshView.TotalSectionsMeshed;
             }
-
-            return result;
         }
 
         /// <summary>
@@ -159,6 +178,8 @@ namespace LowPolyWorldbuilder.Editor.Tools
             base.OnDisable();
             _runner?.Dispose();
             _runner = null;
+            _paintRunner?.Dispose();
+            _paintRunner = null;
         }
 
         private void CheckVisible()

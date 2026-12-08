@@ -37,6 +37,7 @@ namespace LowPolyWorldbuilder
         [SerializeField] private List<Vector2Int> _tiles = new List<Vector2Int>();
         [SerializeField] private MaterialPalette _palette;
         [SerializeField] private MaterialBlendMode _materialBlendMode = MaterialBlendMode.Blended;
+        [SerializeField, Range(0, MaterialPalette.MaxEntries - 1)] private int _baseMaterial = 1;
 
         /// <summary>Stable identifier of the world.</summary>
         public string Guid => _guid;
@@ -58,6 +59,9 @@ namespace LowPolyWorldbuilder
 
         /// <summary>World-level material blend mode (MP-03): Blended or Hard-Edged. Switching is instant.</summary>
         public MaterialBlendMode MaterialBlendMode { get => _materialBlendMode; set => _materialBlendMode = value; }
+
+        /// <summary>Base material: what new flat tiles start with and what the Erase paint tool paints back (MP-10).</summary>
+        public int BaseMaterial { get => _baseMaterial; set => _baseMaterial = Mathf.Clamp(value, 0, MaterialPalette.MaxEntries - 1); }
 
         /// <summary>Mesh vertex jitter, 0 to 1 (TC-05).</summary>
         public float Jitter { get => _jitter; set => _jitter = value; }

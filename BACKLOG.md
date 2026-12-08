@@ -54,3 +54,7 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-13) Material slots 3 and 4 (MP-03) stay reserved: if three-way junctions ever look wrong, a 24-byte vertex could
   carry a third material per triangle (DECISIONS T13-1).
 - (T-13) Deferred rendering (GBuffer pass) is still missing (see T-05).
+- (T-14) Undo for very large fills (over 60 000 bricks) would need a compressed or disk-backed undo snapshot.
+- (T-14) Occlusion for camera-facing paint beyond 24 voxels (a coarse brick-level occupancy march would be cheap).
+- (T-14) Fill could stream its writes per batch so the scene updates while a large fill is still walking.
+- (T-14) Palette swatches show the side tint or albedo only; a rendered preview sphere per entry would be clearer.
