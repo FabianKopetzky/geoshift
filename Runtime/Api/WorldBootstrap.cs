@@ -28,6 +28,8 @@ namespace LowPolyWorldbuilder
         [SerializeField, TagField, Tooltip("Tag of the terrain colliders.")] private string _collisionTag = "Untagged";
         [SerializeField, Range(0, 2), Tooltip("Terrain LOD the colliders are built from (0 matches the visible surface).")] private int _collisionLod;
         [SerializeField, Tooltip("Terrain LOD rings, hysteresis and cross-fade time.")] private LodPolicy _lod = LodPolicy.Default;
+        [SerializeField, Min(0f), Tooltip("Distant terrain is shown up to this distance in metres (0 = off). Set the camera's far clip plane at least this far.")]
+        private float _farDistance = 3000f;
 
         private CancellationTokenSource _cancel;
 
@@ -71,6 +73,7 @@ namespace LowPolyWorldbuilder
                 CollisionTag = _collisionTag,
                 CollisionLod = _collisionLod,
                 Lod = _lod,
+                FarDistance = _farDistance,
                 Progress = new Progress<float>(p => Progress = p),
             };
 

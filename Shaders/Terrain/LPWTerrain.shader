@@ -3,7 +3,9 @@
 // _LPW_BlendMode) and a selectable shading style (Faceted, Smooth, Hybrid) as a material property, so every switch is
 // instant and needs no remesh. T-15: the editor cutaway (LPW_EDITOR_CLIP, stripped from builds) discards fragments
 // beyond the section plane or box; shadows are not clipped, so the cave keeps its lighting. T-19: _LPW_LodFade dithers
-// two terrain LODs into each other while a chunk switches level (set per renderer only during the fade).
+// two terrain LODs into each other while a chunk switches level (set per renderer only during the fade). T-20: the
+// LPW_FAR_TERRAIN variant draws the distant terrain proxy: lowered by _LPW_FarDrop and clipped where the chunk mask
+// _LPW_FarMask says nearer terrain is shown, with a small depth offset.
 Shader "LowPolyWorldbuilder/Terrain"
 {
     Properties
@@ -13,6 +15,11 @@ Shader "LowPolyWorldbuilder/Terrain"
         _Smoothness("Smoothness", Range(0, 1)) = 0.1
         _ColorMultiplier("Color Multiplier", Color) = (1, 1, 1, 1)
         [HideInInspector] _LPW_LodFade("LOD Fade", Float) = 0
+        [HideInInspector] _LPW_FarDrop("Far Drop", Float) = 0
+        [HideInInspector] _LPW_FarMaskInfo("Far Mask Info", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _LPW_DepthOffset("Depth Offset", Float) = 0
+        [HideInInspector] _LPW_FarCenter("Far Center", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _LPW_FarMask("Far Mask", 2D) = "black" {}
     }
 
     SubShader
@@ -31,7 +38,34 @@ Shader "LowPolyWorldbuilder/Terrain"
             float _Smoothness;
             float4 _ColorMultiplier;
             float _LPW_LodFade; // T-19 cross-fade, set per renderer while fading: 0 off, f > 0 fading in, -f fading out
+            float _LPW_FarDrop; // T-20 distant terrain: metres the proxy is lowered
+            float4 _LPW_FarMaskInfo; // T-20: 1 / chunk size, mask size - 1 (a power of two minus one), full-drop distance, 1 / fade length
+            float _LPW_DepthOffset;
+            float4 _LPW_FarCenter; // T-20: xz of the interest source the loaded area is centred on
         CBUFFER_END
+
+        TEXTURE2D(_LPW_FarMask); // T-20: 1 where a chunk shows nearer terrain (toroidal, indexed by chunk coordinate)
+
+        // T-20: the distant terrain proxy sits slightly below the real surface, so where it meets loaded chunks the step
+        // goes down and the chunks' skirts hide it.
+        float3 LPW_FarVertex(float3 positionWS)
+        {
+        #if defined(LPW_FAR_TERRAIN)
+            // Full drop where loaded chunks can be, none far beyond, so the distant silhouette keeps its true height.
+            float distance = length(positionWS.xz - _LPW_FarCenter.xy);
+            positionWS.y -= _LPW_FarDrop * saturate(1.0 - (distance - _LPW_FarMaskInfo.z) * _LPW_FarMaskInfo.w);
+        #endif
+            return positionWS;
+        }
+
+        // T-20: the proxy is not drawn over chunks that show nearer terrain.
+        void LPW_ApplyFarMask(float3 positionWS)
+        {
+        #if defined(LPW_FAR_TERRAIN)
+            int2 chunk = (int2)floor(positionWS.xz * _LPW_FarMaskInfo.x) & (int)_LPW_FarMaskInfo.y;
+            clip(0.5 - LOAD_TEXTURE2D(_LPW_FarMask, chunk).r);
+        #endif
+        }
 
         float LPW_HybridCos()
         {
@@ -57,6 +91,7 @@ Shader "LowPolyWorldbuilder/Terrain"
         {
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
+            Offset [_LPW_DepthOffset], [_LPW_DepthOffset]
 
             HLSLPROGRAM
             #pragma target 3.5
@@ -76,6 +111,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             #pragma multi_compile_fragment _ DEBUG_DISPLAY
             #pragma multi_compile_fog
             #pragma multi_compile_fragment _ LPW_EDITOR_CLIP
+            #pragma multi_compile_local _ LPW_FAR_TERRAIN
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
@@ -100,14 +136,14 @@ Shader "LowPolyWorldbuilder/Terrain"
             Varyings Vert(Attributes input)
             {
                 Varyings output;
-                VertexPositionInputs positions = GetVertexPositionInputs(input.positionOS.xyz);
-                output.positionCS = positions.positionCS;
-                output.positionWS = positions.positionWS;
+                float3 positionWS = LPW_FarVertex(TransformObjectToWorld(input.positionOS.xyz));
+                output.positionCS = TransformWorldToHClip(positionWS);
+                output.positionWS = positionWS;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 LPWVertexMaterials materials = LPW_DecodeVertexMaterials(input.color);
                 output.materialIds = materials.ids;
                 output.blendTint = float4(materials.blend, materials.tint);
-                output.fogFactor = ComputeFogFactor(positions.positionCS.z);
+                output.fogFactor = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
 
@@ -115,6 +151,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             {
                 LPW_ApplyClip(input.positionWS);
                 LPW_ApplyLodFade(input.positionCS.xy);
+                LPW_ApplyFarMask(input.positionWS);
                 float3 normalWS = LPW_ShadingNormal(input.positionWS, input.normalWS, _ShadingStyle, LPW_HybridCos());
                 LPWVertexMaterials materials;
                 materials.ids = input.materialIds;
@@ -208,12 +245,14 @@ Shader "LowPolyWorldbuilder/Terrain"
             Tags { "LightMode" = "DepthOnly" }
             ZWrite On
             ColorMask R
+            Offset [_LPW_DepthOffset], [_LPW_DepthOffset]
 
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex DepthVert
             #pragma fragment DepthFrag
             #pragma multi_compile_fragment _ LPW_EDITOR_CLIP
+            #pragma multi_compile_local _ LPW_FAR_TERRAIN
 
             struct DepthVaryings
             {
@@ -224,7 +263,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             DepthVaryings DepthVert(float4 positionOS : POSITION)
             {
                 DepthVaryings output;
-                output.positionWS = TransformObjectToWorld(positionOS.xyz);
+                output.positionWS = LPW_FarVertex(TransformObjectToWorld(positionOS.xyz));
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 return output;
             }
@@ -233,6 +272,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             {
                 LPW_ApplyClip(input.positionWS);
                 LPW_ApplyLodFade(input.positionCS.xy);
+                LPW_ApplyFarMask(input.positionWS);
                 return input.positionCS.z;
             }
             ENDHLSL
@@ -243,6 +283,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             Name "DepthNormals"
             Tags { "LightMode" = "DepthNormals" }
             ZWrite On
+            Offset [_LPW_DepthOffset], [_LPW_DepthOffset]
 
             HLSLPROGRAM
             #pragma target 3.5
@@ -250,6 +291,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             #pragma fragment DepthNormalsFrag
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             #pragma multi_compile_fragment _ LPW_EDITOR_CLIP
+            #pragma multi_compile_local _ LPW_FAR_TERRAIN
 
             struct Attributes
             {
@@ -267,7 +309,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             Varyings DepthNormalsVert(Attributes input)
             {
                 Varyings output;
-                output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.positionWS = LPW_FarVertex(TransformObjectToWorld(input.positionOS.xyz));
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 return output;
@@ -277,6 +319,7 @@ Shader "LowPolyWorldbuilder/Terrain"
             {
                 LPW_ApplyClip(input.positionWS);
                 LPW_ApplyLodFade(input.positionCS.xy);
+                LPW_ApplyFarMask(input.positionWS);
                 float3 normalWS = LPW_ShadingNormal(input.positionWS, input.normalWS, _ShadingStyle, LPW_HybridCos());
             #if defined(_GBUFFER_NORMALS_OCT)
                 float2 octNormalWS = PackNormalOctQuadEncode(normalWS);

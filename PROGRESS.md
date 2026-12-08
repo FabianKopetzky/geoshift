@@ -24,27 +24,37 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-17 | Runtime load, unload and terrain streaming | Done | EditMode 220/220, PlayMode 35/35, 0 warnings. LoadAsync completes only when the ready area is active, with progress. 50 load/unload cycles: managed and native memory within 1%, no meshes or objects left. 5 km flight, 2 ms budget: worst tick 2.4 ms in warm-up, 1.8 ms after (gate 4 ms); GC in the measured pass equals the control pass without streaming. Product owner's TestWorld streams all 64 chunks (929k triangles) through a WorldBootstrap. Manual: fly the TestWorld in Play Mode with the Free Fly Camera |
 | T-18 | Terrain collision and readiness API | Done | EditMode 220/220, PlayMode 38/38, 0 warnings. 6,828 downward rays over the collision radius all hit (worst 0.01 m off the analytic surface); cave floor and ceiling hit along a carved tunnel. Ball held until collision ready (false before, true after, one OnAreaReady) lands at ground + radius. Painted sand patch returns Sand/"Sand". Collision activation worst 0.42 ms per frame (budget 2 ms); 5 km flight with collision: worst tick 2.3 ms, GC equal to the control pass. Manual: walk or drop objects in the TestWorld after rebaking |
 | T-19 | Terrain LOD chain and seam handling | Done | EditMode 226/226, PlayMode 40/40, 0 warnings. Spike: stitching needs 16 variants per chunk and LOD; skirts chosen, flared 1 cell across the border (straight skirts left slots: 7 to 391 of 44,800 rays and 10 of 44 rendered views leaked). All 24 borders of a 4 × 4 chunk block × every neighbouring LOD pair: 2.69 M rays, 0 see-through, worst gap 3.96 m (within the skirt depth); 44 rendered views, 8.55 M terrain pixels, 0 background below the terrain. LOD error at LOD3 1.15 m with ~¼ triangles per level. Rings consistent before and after moving 256 m; up to 33 cross-fading switches at once. Default rings within 1.5 km: ~1.03 M triangles (NF-P02 1.5 M); counts per ring via `GetTriangleCount(lod)` until the T-22 overlay (T19-3). 5 km flight on a 4-level world: worst tick 2.44 ms after warm-up, GC equal to the control pass |
+| T-20 | Distant terrain proxy | Done | EditMode 230/230, PlayMode 42/42, 0 warnings. Proxy per 8 × 8-chunk far tile at 16-voxel cells: ±0.17 m on gentle hills, −2.04/+1.73 m on steep ones, 1/237 of LOD0's triangles. Horizon at 3 km (6.4 km test world): silhouette within 2 px of a reference with every chunk loaded (mean 0.17 px), 0 background pixels below terrain in 8 horizon, 4 overview and 18 border views; at most 18 draw calls (tiles merged 2 × 2, T20-3; 49 unmerged); loaded terrain changed by the proxy in 75 pixels over 18 views (control without mask: 21,925 in 3). 5 km flight with the proxy: far tick < 1 ms, median GC per frame equal to the control (criterion T20-4). Coarse LOD materials now come from the surface (T20-2, Revision 4) |
 
 ## Next session
-**T-16 and T-17 are Done** and wait for product owner review, together with T-13 to T-15; T-00 to T-12 are approved.
-Next: **T-18 (Terrain collision and readiness API; TC-30 to TC-32, RT-11 collision radius, RT-12)**.
+**T-13 to T-20 are Done** and wait for product owner review; T-00 to T-12 are approved. Next: **T-21 (Settings,
+presets and Project Settings page; RT-40 to RT-42, UX-01 partial, UX-06)**.
 
-1. **Review first (product owner):** fly the TestWorld (`Assets/_WorldData/TestWorld.unity`, Free Fly Camera on the
-   Main Camera, World Bootstrap object) in Play Mode; bake again after edits (*Tools > Low Poly Worldbuilder > Bake*).
-   Check the T-13 to T-17 "How to use" paragraphs. Fix review findings before starting T-18.
-2. **Read first for T-18:** the T-18 ticket, TC-30 to TC-32, RT-11, RT-12, DECISIONS T16-x (blob format, quantisation)
-   and T17-x (polled `IChunkSource`, `IChunkLayer` with `BeginFrame`/`EndFrame`, pools, JIT warm-up), and
-   `Runtime/Streaming/Layers/TerrainVisualLayer.cs` (the pattern for `TerrainCollisionLayer`: load slots, budgeted
-   main-thread work), `Runtime/Streaming/ChunkStreamer.cs`, `Runtime/Baking/TerrainBlob.cs`.
-3. **Ask the product owner before coding**, at least: whether collision uses LOD0 or a coarser collision mesh by
-   default; the collision layer and tag defaults; what a "surface tag" is (palette entry field?) for `SurfaceLookup`.
-4. **Constraints:** blob v2 adds the per-triangle material table; old v1 blobs must still load or force a rebake
-   (bump `TerrainBakeSettings.Revision`, so every chunk's hash changes); `Physics.BakeMesh` in a job (verify the Unity 6
-   signature); collider assignment within the frame budget; no GC after warm-up (extend the flight test with collision).
+1. **Review first (product owner):** open `Assets/_WorldData/TestWorld.unity`, bake (*Tools > Low Poly Worldbuilder >
+   Bake*: LOD levels 4, Distant terrain 8 × 8; already rebaked at Revision 4 on 2026-12-08) and fly in Play Mode. The
+   512 m TestWorld streams in completely, so LOD rings show (lower *Bias* on the World Bootstrap to see them closer) but
+   the distant proxy stays hidden there. Check the T-13 to T-20 "How to use" paragraphs.
+2. **Read first for T-21:** the T-21 ticket and RT-40 to RT-42, `Runtime/Api/WorldLoadOptions.cs` (today's settings:
+   radii, `StreamingSettings`, `LodPolicy`, `FarDistance`, collision LOD/layer/tag), `Runtime/Api/WorldBootstrap.cs`,
+   `Runtime/Terrain/Lod/LodPolicy.cs`, and how the streamer and layers read their settings (`ChunkStreamer`,
+   `TerrainVisualLayer.Policy`, `FarTerrainLayer.FarDistance`). Runtime changes must reach them without reloading.
+3. **Ask the product owner before coding**, at least: which fields the presets set (radii, LOD bias, far distance,
+   budget?) and their Low/Medium/High/Ultra values; whether `WorldSettings` is one project-wide asset (Project
+   Settings) or per world (on `WorldAsset`); where PlayerPrefs keys live. The "demo UI" of the review gate conflicts with
+   P-8 (no demo scenes): propose a test plus a runtime API instead, or a small UI in the TestWorld.
+4. **Constraints:** `[RuntimeAdjustable]` table built once by reflection (no per-frame reflection, no GC on apply);
+   JSON with `JsonUtility` round trip; `SettingsProvider` in the Editor assembly only.
 5. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), the T-09 sample `.bak` files (never
    commit their untracked `.meta` files; stage with `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
+- T-20: `FarTerrainLayer` is ticked by `WorldInstance.Tick` after the streamer; it reads `TerrainVisualLayer.ActiveVersion`
+  and `GetActiveChunk(i)` for its mask. The proxy is the terrain shader's `LPW_FAR_TERRAIN` variant; PlayMode tests
+  that capture it must set `UnityEditor.ShaderUtil.allowAsyncCompilation = false` (see `FarTerrainPlayModeTests`).
+  `StreamingTestWorld.Create` takes `farTileChunks`, `voxelSize` and `brickCapacity` for large test worlds.
+- T-19: LOD levels are archive layers `BakeLayers.TerrainLod(l)`; blob v3 carries skirt indices after the surface.
+  `TerrainLodTests` (EditMode) take about 2 minutes. Render checks: `TerrainLodPlayModeTests.Capture` and
+  `CountHoles` (magenta background, a hole is background below terrain in its column).
 - T-17: `WorldManager.LoadAsync` opens the archive on a worker thread, builds `WorldInstance` (own `NativeScope`,
   disposing logs leaks), prewarms pools, then waits for `IsAreaReady`. `WorldRunner` (on the world root) ticks the
   streamer in `LateUpdate`. Layers implement `IChunkLayer`; `Activate` may return false to continue next frame. Tests

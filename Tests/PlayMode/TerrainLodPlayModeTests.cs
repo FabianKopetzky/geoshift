@@ -256,13 +256,13 @@ namespace LowPolyWorldbuilder.Tests
             }
         }
 
-        private const int Width = 640, Height = 360;
+        internal const int Width = 640, Height = 360;
 
         /// <summary>
         /// Background pixels with terrain above them in the same column. The terrain is a heightfield seen from above, so
         /// in every column the background (sky or beyond the world) can only be on top; anything else is a crack.
         /// </summary>
-        private static int CountHoles(Color32[] pixels, out int background)
+        internal static int CountHoles(Color32[] pixels, out int background)
         {
             int holes = 0;
             background = 0;
@@ -288,7 +288,7 @@ namespace LowPolyWorldbuilder.Tests
             return holes;
         }
 
-        private static Color32[] Capture(Camera camera, string name, bool save = true)
+        internal static Color32[] Capture(Camera camera, string name, bool save = true)
         {
             var rt = new RenderTexture(Width, Height, 24);
             RenderTexture previous = RenderTexture.active;

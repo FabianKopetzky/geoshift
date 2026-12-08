@@ -31,6 +31,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
 
         /// <summary>Terrain LOD levels to bake (TC-10): 1 bakes LOD0 only; clamped to the grid's coarsest LOD + 1.</summary>
         public int LodLevels = 1;
+
+        /// <summary>Far tile edge in chunks for the distant terrain proxy (TC-13, T-20); 0 bakes no proxy.</summary>
+        public int FarTileChunks;
     }
 
     /// <summary>

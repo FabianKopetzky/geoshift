@@ -43,13 +43,14 @@ namespace LowPolyWorldbuilder.Tests
         /// painting) and bakes them with <paramref name="lodLevels"/> terrain LODs (T-19).
         /// </summary>
         public static StreamingTestWorld Create(float2 halfSize, float chunkSize = 64f, float hills = 40f, int caves = 0,
-            Action<TerrainField, NativeScope> edit = null, int lodLevels = 1, float hillWavelength = 0f)
+            Action<TerrainField, NativeScope> edit = null, int lodLevels = 1, float hillWavelength = 0f, int farTileChunks = 0, float voxelSize = 1f,
+            int brickCapacity = 1 << 16)
         {
             string folder = Path.Combine(Path.GetTempPath(), "LPW_T17_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             var asset = ScriptableObject.CreateInstance<WorldAsset>();
             asset.name = "StreamingTest";
-            var grid = new ChunkGrid(1f, FieldConstants.BrickShift, chunkSize);
+            var grid = new ChunkGrid(voxelSize, FieldConstants.BrickShift, chunkSize);
             int blobs = 0;
             using (var scope = new NativeScope("StreamingTestWorld"))
             {
@@ -62,17 +63,18 @@ namespace LowPolyWorldbuilder.Tests
                     source.HillWavelength = hillWavelength;
                 }
 
-                var field = new TerrainField(scope, 1f, FieldConstants.BrickShift, 1 << 16, source.GroundBrickY(1f, FieldConstants.BrickSize),
+                var field = new TerrainField(scope, voxelSize, FieldConstants.BrickShift, brickCapacity, source.GroundBrickY(voxelSize, FieldConstants.BrickSize),
                     SyntheticTerrainSource.RockMaterial);
                 int tileBricks = 16;
-                int2 tileMax = (int2)math.ceil(halfSize / (tileBricks * 8f));
+                float brickWorld = FieldConstants.BrickSize * voxelSize;
+                int2 tileMax = (int2)math.ceil(halfSize / (tileBricks * brickWorld));
                 TileExtent extent = TileExtent.Create(tileBricks, Allocator.Persistent, 1024);
                 var blobBytes = new Dictionary<(ChunkCoord, int), byte[]>();
                 var entries = new List<ChunkArchiveEntry>();
                 try
                 {
-                    IntAabb all = source.BrickBounds(1f, field.BrickSize);
-                    int2 brickHalf = (int2)math.ceil(halfSize / 8f);
+                    IntAabb all = source.BrickBounds(voxelSize, field.BrickSize);
+                    int2 brickHalf = (int2)math.ceil(halfSize / brickWorld);
                     var bounds = new IntAabb(new int3(-brickHalf.x - 1, all.Min.y, -brickHalf.y - 1), new int3(brickHalf.x, all.Max.y, brickHalf.y));
                     FieldGenerator.Generate(field, source, bounds);
                     if (edit != null)
@@ -104,6 +106,20 @@ namespace LowPolyWorldbuilder.Tests
                         if (lod == 0)
                         {
                             blobs = entries.Count;
+                        }
+                    }
+
+                    if (farTileChunks > 0)
+                    {
+                        int layer = BakeLayers.FarTerrain(farTileChunks);
+                        using (var baker = new FarTileBaker(FarTileSettings.Create(grid, farTileChunks), 8))
+                        {
+                            baker.BakeAll(field, extent, (tile, blob, stats) =>
+                            {
+                                var key = new ChunkCoord(tile);
+                                blobBytes[(key, layer)] = blob.ToArray();
+                                entries.Add(new ChunkArchiveEntry { Chunk = key, Layer = layer, Length = blob.Length, RawLength = stats.RawBytes });
+                            });
                         }
                     }
                 }

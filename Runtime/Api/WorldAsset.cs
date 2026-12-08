@@ -29,6 +29,7 @@ namespace LowPolyWorldbuilder
         [SerializeField] private float _voxelSize = 1f;
         [SerializeField] private int _chunkSize = 64;
         [SerializeField, Range(1, 6)] private int _lodLevels = 4;
+        [SerializeField] private int _farTileChunks = 8;
         [SerializeField] private ShadingStyle _shadingStyle = ShadingStyle.Faceted;
         [SerializeField, Range(1f, 60f)] private float _hybridAngle = 12f;
         [SerializeField, Range(0f, 1f)] private float _jitter = 0.5f;
@@ -58,6 +59,12 @@ namespace LowPolyWorldbuilder
         /// size. Default 4, up to 6 (fewer if the chunk is too small for the coarsest cells).
         /// </summary>
         public int LodLevels { get => _lodLevels; set => _lodLevels = Mathf.Clamp(value, 1, 6); }
+
+        /// <summary>
+        /// Far tile edge in chunks for the distant terrain proxy (TC-13, T-20): one merged ultra-coarse mesh per far tile.
+        /// Default 8 (8 × 8 chunks); 0 bakes no proxy. Rounded to a power of two up to 32.
+        /// </summary>
+        public int FarTileChunks { get => _farTileChunks; set => _farTileChunks = value <= 0 ? 0 : Mathf.Clamp(Mathf.NextPowerOfTwo(value), 1, 32); }
 
         /// <summary>The runtime chunk grid for the current voxel and chunk size.</summary>
         public ChunkGrid CreateChunkGrid() => new ChunkGrid(_voxelSize, FieldConstants.BrickShift, _chunkSize);

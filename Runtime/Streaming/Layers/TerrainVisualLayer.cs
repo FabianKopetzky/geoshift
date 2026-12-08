@@ -163,6 +163,15 @@ namespace LowPolyWorldbuilder.Streaming.Layers
         /// <summary>The LOD a chunk of this layer shows, or -1 if it is not active.</summary>
         public static int GetLod(ChunkEntry entry) => entry?.LayerData is ChunkVisual v && v.ActiveIndex >= 0 ? v.Lod : -1;
 
+        /// <summary>Changes whenever a chunk becomes visible or is released (T-20: the distant terrain mask follows it).</summary>
+        public int ActiveVersion { get; private set; }
+
+        /// <summary>Number of chunks with visible terrain.</summary>
+        public int ActiveChunkCount => _active.Count;
+
+        /// <summary>The chunk of one visible chunk, 0 to <see cref="ActiveChunkCount"/> - 1 (order changes as chunks come and go).</summary>
+        public ChunkCoord GetActiveChunk(int index) => _active[index].Entry.Chunk;
+
         /// <summary>Section renderers (pool statistics).</summary>
         public SectionRendererPool Renderers => _renderers;
 
@@ -278,6 +287,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             v.Slot = null;
             v.ActiveIndex = _active.Count;
             _active.Add(v);
+            ActiveVersion++;
             _lodChunks[v.Lod]++;
             return true;
         }
@@ -376,6 +386,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             moved.ActiveIndex = v.ActiveIndex;
             _active.RemoveAt(last);
             v.ActiveIndex = -1;
+            ActiveVersion++;
         }
 
         private void EndSwitch(ChunkVisual v)

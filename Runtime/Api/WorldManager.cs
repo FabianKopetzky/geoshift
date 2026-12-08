@@ -92,6 +92,13 @@ namespace LowPolyWorldbuilder
                         progress = Math.Min(progress, world.GetAreaProgress(center, collisionRadius, ReadyFlags.Collision));
                     }
 
+                    // The distant terrain proxy loads with the world (T-20).
+                    if (world.FarLayer != null)
+                    {
+                        world.FarLayer.Tick(world.Interests, world.TerrainLayer);
+                        progress = Math.Min(progress, world.FarLayer.IsReady ? 1f : world.FarLayer.Progress * 0.999f);
+                    }
+
                     options.Progress?.Report(progress);
                     if (progress >= 1f)
                     {

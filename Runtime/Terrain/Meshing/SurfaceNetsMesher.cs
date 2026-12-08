@@ -218,6 +218,10 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
 
                         float3 gradient = stride == 1 ? local.CellGradient(cell, offset) : FineGradient(((float3)cell + offset) * stride, ref sampler);
                         uint material = materials[local.Index(cell + Corner(SurfaceCorner(corners)))];
+                        if (stride > 1)
+                        {
+                            material = SurfaceMaterial(((float3)cell + offset) * stride, gradient, ref sampler, material);
+                        }
 
                         float3 position = ((float3)(cell - voxelMin) + offset) * voxelSize;
                         boundsMin = math.min(boundsMin, position);
@@ -558,6 +562,25 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                 sampler.GetVoxel(v + new int3(1, 0, 0)).DistanceVoxels - sampler.GetVoxel(v - new int3(1, 0, 0)).DistanceVoxels,
                 sampler.GetVoxel(v + new int3(0, 1, 0)).DistanceVoxels - sampler.GetVoxel(v - new int3(0, 1, 0)).DistanceVoxels,
                 sampler.GetVoxel(v + new int3(0, 0, 1)).DistanceVoxels - sampler.GetVoxel(v - new int3(0, 0, 1)).DistanceVoxels);
+        }
+
+        /// <summary>
+        /// Material of the first solid fine voxel below a LOD vertex, stepping against the surface normal (T-20). A coarse
+        /// cell's solid corner can lie many voxels deep, under a thin top layer, so coarse levels would lose it.
+        /// </summary>
+        private uint SurfaceMaterial(float3 finePosition, float3 gradient, ref FieldSampler sampler, uint fallback)
+        {
+            float3 normal = math.normalizesafe(gradient, new float3(0f, 1f, 0f));
+            for (int i = 0; i <= 2 * _stride; i++)
+            {
+                Voxel v = sampler.GetVoxel((int3)math.round(finePosition - normal * (0.5f + 0.5f * i)));
+                if (v.DistanceVoxels < 0f)
+                {
+                    return v.MaterialBits;
+                }
+            }
+
+            return fallback;
         }
 
         /// <summary>The solid corner closest to the surface (its material is the vertex material).</summary>

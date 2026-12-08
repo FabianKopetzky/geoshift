@@ -79,6 +79,17 @@ namespace LowPolyWorldbuilder.Editor.Windows
                     _world.LodLevels = levels;
                     EditorUtility.SetDirty(_world);
                 }
+
+                EditorGUI.BeginChangeCheck();
+                int far = EditorGUILayout.IntPopup(new GUIContent("Distant terrain", "Merged ultra-coarse proxy per far tile, shown beyond the loaded area."),
+                    _world.FarTileChunks, new[] { new GUIContent("Off"), new GUIContent("4 × 4 chunks"), new GUIContent("8 × 8 chunks"), new GUIContent("16 × 16 chunks") },
+                    new[] { 0, 4, 8, 16 });
+                if (EditorGUI.EndChangeCheck())
+                {
+                    Undo.RecordObject(_world, "Change Distant Terrain");
+                    _world.FarTileChunks = far;
+                    EditorUtility.SetDirty(_world);
+                }
             }
 
             ChunkGrid grid = _world.CreateChunkGrid();

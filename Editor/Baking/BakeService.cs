@@ -94,6 +94,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 Jitter = Asset.Jitter,
                 Seed = Asset.MeshSeed,
                 LodLevels = Asset.LodLevels,
+                FarTileChunks = Asset.FarTileChunks,
             };
         }
 

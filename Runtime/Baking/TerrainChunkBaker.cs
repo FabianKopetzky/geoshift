@@ -22,13 +22,25 @@ namespace LowPolyWorldbuilder.Baking
 
         /// <summary>Archive layer of a terrain LOD: <see cref="Terrain"/> for LOD0, 16 + lod for coarser levels (T-19).</summary>
         public static int TerrainLod(int lod) => lod <= 0 ? Terrain : 16 + lod;
+
+        /// <summary>First archive layer of the distant terrain proxy (T-20): 32 + log2(tile edge in chunks).</summary>
+        public const int FarTerrainBase = 32;
+
+        /// <summary>
+        /// Archive layer of the distant terrain proxy for far tiles of <paramref name="tileChunks"/> × tileChunks chunks
+        /// (T-20). The tile size is part of the layer, so the runtime knows it from the archive alone.
+        /// </summary>
+        public static int FarTerrain(int tileChunks) => FarTerrainBase + math.floorlog2(math.max(1, tileChunks));
+
+        /// <summary>Tile edge in chunks of a far terrain layer, or 0 if the layer is not one.</summary>
+        public static int FarTileChunks(int layer) => layer >= FarTerrainBase && layer <= FarTerrainBase + 5 ? 1 << (layer - FarTerrainBase) : 0;
     }
 
     /// <summary>Settings that shape the baked terrain. Part of every chunk's content hash.</summary>
     public struct TerrainBakeSettings
     {
         /// <summary>Format revision of the terrain bake; bump it when the mesher or the blob changes output.</summary>
-        public const int Revision = 3; // 2: blob v2 with triangle materials (T-18); 3: LOD, skirts, margin (T-19)
+        public const int Revision = 4; // 2: blob v2 with triangle materials (T-18); 3: LOD, skirts, margin (T-19); 4: LOD materials from the surface (T-20)
 
         /// <summary>How far skirts reach into the solid, in cells of the LOD (DECISIONS.md T19-1).</summary>
         public const float SkirtDepthCells = 2f;
@@ -381,7 +393,8 @@ namespace LowPolyWorldbuilder.Baking
             return sides;
         }
 
-        private static bool OverlapsExtent(int2 chunk, int chunkBricks, in TileExtent extent)
+        /// <summary>True if any tile of the extent overlaps the chunk's columns.</summary>
+        internal static bool OverlapsExtent(int2 chunk, int chunkBricks, in TileExtent extent)
         {
             int2 tileMin = CoordMath.FloorDiv(chunk * chunkBricks, extent.TileBricks);
             int2 tileMax = CoordMath.FloorDiv(chunk * chunkBricks + chunkBricks - 1, extent.TileBricks);

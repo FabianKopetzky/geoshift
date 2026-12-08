@@ -4,6 +4,31 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-20 · Distant terrain proxy
+- Bake (TC-13): one merged ultra-coarse mesh per far tile, 8 × 8 chunks by default, at cells of 16 voxels (about 1/240
+  of LOD0's triangles; error ±0.2 m on gentle hills).
+  - `WorldAsset.FarTileChunks` (*Distant terrain* in the Bake window: Off, 4 × 4, 8 × 8, 16 × 16).
+  - Archive layer `BakeLayers.FarTerrain(tileChunks)`; incremental (one edited brick rebakes its chunk and its tile).
+- Runtime: `Streaming.Layers.FarTerrainLayer` (on `WorldInstance.FarLayer`).
+  - Every tile within `WorldLoadOptions.FarDistance` (default 3 km) loads with the world and stays resident.
+  - Tiles are merged 2 × 2 into one renderer each: at most 18 draw calls toward the horizon.
+  - A chunk mask clips the proxy wherever chunks are shown, so there is no z-fighting, and it is lowered slightly near
+    the loaded area, so no gap opens at the border.
+  - Statistics: `DrawnGroupCount`, `DrawnTriangleCount`, `LoadedTileCount`, `LastTickMilliseconds`.
+- Coarse LODs (chunks LOD1+ and the proxy) take their vertex material from the surface instead of a deep cell corner,
+  so grass stays grass in the distance. Bake revision 4: every chunk rebakes once.
+- Tests:
+  - The proxy follows the surface. The pipeline writes and rebakes far tiles.
+  - Horizon views at 3 km match a fully loaded reference within 2 px, with no gaps (also from far above and along the
+    border).
+  - The proxy never draws over loaded terrain (with a control).
+  - The 5 km flight runs with the proxy, without GC per frame (the check now compares the median frame with the
+    control, DECISIONS T20-4).
+- How to use: in *Tools > Low Poly Worldbuilder > Bake*, keep *Distant terrain* at 8 × 8 chunks and bake. In Play
+  Mode the proxy shows the world beyond the streamed area up to *Far Distance* on the World Bootstrap (default 3000 m;
+  0 turns it off). Set your camera's far clip plane at least that far. Small worlds that stream in completely never
+  show it. In code: `options.FarDistance = 5000f;`, `world.FarLayer.Drop` to tune the border step.
+
 ### T-19 · Terrain LOD chain and seam handling
 - LOD chain per chunk (TC-10): LOD0 at the authored resolution, each next level at double the cell size.
   `WorldAsset.LodLevels` sets the count (default 4, up to 6), with a *LOD levels* slider in the Bake window. The mesher

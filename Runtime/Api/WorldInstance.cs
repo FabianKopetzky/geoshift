@@ -57,6 +57,7 @@ namespace LowPolyWorldbuilder
                 CollisionLayer = new TerrainCollisionLayer(Source, Container.Root.transform, options.CollisionLayer, options.CollisionTag, _scope);
                 CollisionLayer.Lod = math.max(0, options.CollisionLod);
                 CollisionLayerIndex = Streamer.AddLayer(CollisionLayer);
+                FarLayer = CreateFarLayer(archive, options);
                 Runner = Container.Root.AddComponent<WorldRunner>();
                 Runner.World = this;
 
@@ -105,6 +106,9 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Index of the collision layer in the streamer.</summary>
         public int CollisionLayerIndex { get; } = -1;
+
+        /// <summary>The distant terrain proxy (T-20), or null if the world was baked without one or far distance is 0.</summary>
+        public FarTerrainLayer FarLayer { get; }
 
         /// <summary>The runtime root (RT-04).</summary>
         public RuntimeContainer Container { get; }
@@ -244,6 +248,7 @@ namespace LowPolyWorldbuilder
             }
 
             Streamer?.Tick();
+            FarLayer?.Tick(Interests, TerrainLayer);
             if (Streamer == null || _watches.Count == 0)
             {
                 return;
@@ -281,6 +286,7 @@ namespace LowPolyWorldbuilder
 
             _watches.Clear();
             Streamer?.Dispose();
+            FarLayer?.Dispose();
             Source?.Dispose();
             if (_scope != null)
             {
@@ -303,6 +309,35 @@ namespace LowPolyWorldbuilder
 
         /// <summary>The scene unload started by <see cref="Dispose"/>, if the world had its own scene.</summary>
         internal AsyncOperation ContainerUnload => _containerUnload;
+
+        private FarTerrainLayer CreateFarLayer(ChunkArchive archive, WorldLoadOptions options)
+        {
+            if (options.FarDistance <= 0f)
+            {
+                return null;
+            }
+
+            // The proxy's layer id carries the tile size; take the first one the archive holds.
+            var tiles = new List<int2>();
+            int tileChunks = 0;
+            foreach (ChunkArchiveEntry e in archive.Entries)
+            {
+                int size = BakeLayers.FarTileChunks(e.Layer);
+                if (size > 0 && (tileChunks == 0 || size == tileChunks))
+                {
+                    tileChunks = size;
+                    tiles.Add(e.Chunk.Value);
+                }
+            }
+
+            if (tiles.Count == 0)
+            {
+                return null;
+            }
+
+            float reach = options.Radii.TerrainVisual + options.Streaming.UnloadMargin;
+            return new FarTerrainLayer(Source, tiles, tileChunks, Container.Root.transform, _material, options.FarDistance, reach, options.RenderLayer, _scope);
+        }
 
         private static Material CreateMaterial(WorldAsset asset)
         {

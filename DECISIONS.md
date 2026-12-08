@@ -921,6 +921,78 @@ collision layers (dictionary lookup, no allocation) and returns the palette inde
   region-independent offsets, so neighbouring regions decide alike. This changes LOD0 output slightly (covered by
   Revision 3).
 
+## T-20
+
+### T20-1 · Far tile bake
+- **Answer:** coarsest LOD, 8 × 8 chunks. `FarTileBaker` meshes one far tile (8 × 8 chunks, 512 m by default) as one
+  region at LOD 4 (cells of 16 voxels), over the height range of its chunks. It writes one section per tile.
+- **Archive layer:** `BakeLayers.FarTerrain(tileChunks)` = 32 + log2(tile edge). The tile coordinate is the entry key,
+  so the runtime reads the tile size from the archive alone.
+- **Settings:** `WorldAsset.FarTileChunks` (0 = off, 4 / 8 / 16 in the Bake window). One `FarTerrainBakeStep` follows
+  the LOD steps.
+- **Dirty detection:** a tile hash combines its chunks' padded brick hashes (padding for LOD 4 is 5 bricks: the coarse
+  mesher reads 33 voxels beyond). Editing one brick rebakes one chunk and one far tile (tested).
+- **No mesher snapping for the proxy:** `QuantizeSteps` 0. At this LOD the chunk quantisation would leave 4 steps per
+  16 m cell (a mean error of 3 m on gentle hills). The blob still stores positions on a 16-bit grid of 1/64 voxel.
+- **Accuracy against the real surface,** on one tile at 1 m voxels (`FarTerrainTests`):
+
+  | Hills | Error range | Mean error | Triangles (vs LOD0) |
+  |---|---|---|---|
+  | 600 m | ±0.17 m | 0.04 m | 2,296 (1/237) |
+  | 150 m, steep | −2.04 to +1.73 m | 0.26 m | — |
+
+### T20-2 · LOD vertex materials from the surface (also coarse chunk LODs)
+- The overview render showed the proxy almost entirely in rock colour. A coarse cell's solid corner, whose material
+  the vertex took, is often up to 16 voxels deep, under a thin top layer.
+- Above LOD0 the mesher now takes the material of the first solid fine voxel below the vertex, stepping against the
+  normal (`SurfaceNetsMesher.SurfaceMaterial`).
+- This also corrects LOD1 to LOD3 chunks. `TerrainBakeSettings.Revision` is now 4.
+
+### T20-3 · Runtime: resident tiles, merged draw groups, chunk mask, drop
+- **Resident tiles:** `FarTerrainLayer` sits outside chunk streaming. At world load it loads every far tile within
+  `WorldLoadOptions.FarDistance` (default 3 km, 0 = off; also on the World Bootstrap) of an interest source; loading
+  waits for them. Tiles that come within range later also load, and none unload.
+- **Deviation (draw calls):** tiles are merged into draw groups of 2 × 2 tiles (1 km, one renderer each, no shadows).
+  - Unmerged, a 60° 16:9 view of the horizon sees up to 49 tiles of 512 m within 3 km; merged, at most 18 groups
+    (`FarTerrainTests` sweep). The PlayMode views measured 18.
+  - The bake granularity stays at the answer's 8 × 8 chunks: rebakes and loads stay small.
+- **Hiding:** "hide where nearer LODs fully cover them" is done per pixel, not per tile.
+  - A toroidal R8 chunk mask (`_LPW_FarMask`, rebuilt from `TerrainVisualLayer.ActiveVersion` only when the shown
+    chunks change) clips the proxy wherever a chunk is shown. Proxy and chunks therefore never overlap, which rules out
+    z-fighting.
+  - Groups whose chunks are all shown, or that lie beyond the far distance, are not drawn at all (28 of 64 in the test).
+  - A depth offset of 1 (`_LPW_DepthOffset`) is kept as the ticket asks.
+- **Drop:** the proxy is lowered by `Drop` (default 4 voxels), so at the border of the loaded area the step goes down.
+  - Looking outward from the loaded area, a ray past a chunk's edge then always meets the proxy's top surface, never
+    the underside of a proxy clipped higher. Without the drop, the overview showed specks of background there.
+  - The drop applies in full within the loaded radius around the first interest source and fades to zero at twice that
+    distance. The 3 km silhouette therefore keeps its true height: with the drop measured from the camera instead, it
+    sat 1.9 px low, and views from a camera far from the interest source showed specks.
+- **Shader:** `LPW_FAR_TERRAIN` is a `multi_compile_local` variant of the terrain shader (built into players; the
+  editor compiles it asynchronously on first use). Shadow casting is off for the proxy.
+- **Measured** (PlayMode, 6.4 km world at 4 m voxels with 64 m chunks, so tiles are 512 m as with the defaults):
+  - Silhouette: 8 horizon views at 3 km against a reference with every chunk loaded to 3.4 km. Mean difference
+    0.17 px, 99th percentile 1 px, worst 2 px. Without the proxy, 95,992 pixel rows of terrain are missing.
+  - Gaps: 0 background pixels below the terrain in the horizon views, in 4 overviews from 2.9 km and in 18 border views.
+  - No z-fighting: loaded terrain changed by the proxy in 75 pixels over 18 views (SSAO). The control without mask and
+    drop changed 21,925 pixels in 3 views.
+  - Draw calls: at most 18 proxy groups in view.
+  - 5 km flight with the proxy: worst far-layer tick 0.42 to 0.87 ms across runs (asserted < 1 ms); median GC per
+    frame equal to the control pass.
+- **Finding:** `Texture2D.GetPixelData` allocated managed memory on every mask rebuild (+2.5 KB over the flight). The
+  layer keeps its own `NativeArray` and uploads it with `SetPixelData`.
+
+### T20-4 · Flight test GC criterion
+- In full-suite runs, the 5 km flight's measured pass exceeded the control by 1.1 to 6 KB over 626 frames. The excess
+  came from 2 to 9 frames with a few hundred bytes each, at random positions.
+- The same happens with the proxy disabled, and on the T-19 commit (1 of 2 suite runs failed there, +2.4 KB). It
+  passes when the test runs alone. Allocation from the streaming code would show in every streaming frame.
+- The check is now:
+  - the median frame equals the control's (466 B in both, within 16 B);
+  - at most 2 % of frames exceed the control's highest frame (4 to 6 of 626 seen);
+  - the total excess is at most 8 KB (was 1 KB).
+- Finding the allocating frames' source is in BACKLOG.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

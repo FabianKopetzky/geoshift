@@ -97,3 +97,13 @@ Things noticed outside the current ticket's scope. Each item names where it came
   nightly category if the suite gets slow.
 - (T-19) A chunk whose LOD0 bake is empty is not streamed even if a coarser level has a few triangles (coarse cells
   read one cell beyond). Rare, at surface edges only.
+- (T-20) The proxy's drop fades around the first interest source only. With several distant interest sources, the
+  border near the others gets no drop and may show specks where the proxy is higher than the chunk edge.
+- (T-20) Far tiles never unload. A huge world crossed end to end keeps every tile it passed within the far distance
+  (a few MB per 100 tiles). Unloading beyond 1.5 × far distance would bound it.
+- (T-20) The proxy casts no shadows and gets none. Beyond the shadow distance that is invisible, but with a long
+  shadow distance the border to the loaded area could show a lighting step.
+- (T-20) The editor compiles the proxy's shader variant asynchronously, so the proxy appears a moment late the first
+  time in a session. Players precompile it.
+- (T-20) Find the sporadic editor allocations in the 5 km flight test (a few hundred bytes in 2 to 9 of 626 frames,
+  full-suite runs only, also on T-19): profile with allocation call stacks in an editor session (DECISIONS T20-4).

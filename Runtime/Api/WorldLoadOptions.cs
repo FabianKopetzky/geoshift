@@ -68,6 +68,13 @@ namespace LowPolyWorldbuilder
         public Terrain.Lod.LodPolicy Lod = Terrain.Lod.LodPolicy.Default;
 
         /// <summary>
+        /// Distance in metres up to which the distant terrain proxy is shown (TC-13, T-20; default 3 km). Its tiles within
+        /// this distance load with the world and stay resident. 0 turns the proxy off. Set the camera's far clip plane at
+        /// least this far.
+        /// </summary>
+        public float FarDistance = 3000f;
+
+        /// <summary>
         /// Creates renderers and buffers for the chunks around the initial position during the load (spread over
         /// frames), so streaming later creates none (RT-17). Default true.
         /// </summary>
