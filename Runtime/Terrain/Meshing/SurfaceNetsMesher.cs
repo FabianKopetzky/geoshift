@@ -207,9 +207,17 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                         {
                             offset = Jitter(cell, offset, corners, local);
                         }
+                        else if (Settings.Jitter > 0f)
+                        {
+                            // The jitter keeps LOD0 vertices 0.01 voxel inside their cell; the same margin in voxels here,
+                            // so ground lying exactly on a voxel plane has the same height at every level.
+                            offset = math.clamp(offset, JitterEdge / stride, 1f - JitterEdge / stride);
+                        }
 
-                        int quantize = Settings.QuantizeSteps / stride;
-                        if (quantize > 1)
+                        // The same grid of 1/QuantizeSteps voxel at every LOD (QuantizeSteps × stride steps per coarse
+                        // cell): a coarser grid put flat ground at a different height per level (12.5 cm at LOD3).
+                        int quantize = Settings.QuantizeSteps * stride;
+                        if (Settings.QuantizeSteps > 1)
                         {
                             // Snap inside the cell (never onto its faces, so cells never share a vertex position).
                             float steps = quantize;
@@ -468,6 +476,9 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
 
         private const float CrossingMargin = 1f / 256f;
 
+        /// <summary>How far jittered vertices stay inside their cell, in voxels (coarse levels use the same distance).</summary>
+        private const float JitterEdge = 0.01f;
+
         /// <summary>Average of the edge crossings of a cell, relative to its first corner.</summary>
         private static float3 MassPoint(float* corners)
         {
@@ -537,7 +548,9 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                         float b = sampler.GetVoxel(fine + step * (i + 1)).DistanceVoxels;
                         if (a < 0f != b < 0f)
                         {
-                            t = math.clamp((i + math.clamp(a / (a - b), 0f, 1f)) / _stride, CrossingMargin, 1f - CrossingMargin);
+                            // The margin in fine voxels, as at LOD0, so ground on a voxel plane lands at the same height.
+                            float margin = CrossingMargin / _stride;
+                            t = math.clamp((i + math.clamp(a / (a - b), 0f, 1f)) / _stride, margin, 1f - margin);
                             break;
                         }
 
@@ -624,7 +637,7 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                 f -= g * (d / gg);
             }
 
-            return math.clamp(f, 0.01f, 0.99f);
+            return math.clamp(f, JitterEdge, 1f - JitterEdge);
         }
 
         private static float Trilinear(float* c, float3 f)

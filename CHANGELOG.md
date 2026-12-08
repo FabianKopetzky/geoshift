@@ -5,6 +5,9 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 ## [Unreleased]
 
 ### T-20 · Distant terrain proxy
+- Review fix: coarse LODs put flat ground at slightly different heights (up to 12.5 cm at LOD3). The LOD rings then
+  showed as square shapes with dotted lines around the camera. Every level now snaps on the LOD0 grid with the same edge
+  margin (DECISIONS T20-5). Bake revision 5: bake again.
 - Bake (TC-13): one merged ultra-coarse mesh per far tile, 8 × 8 chunks by default, at cells of 16 voxels (about 1/240
   of LOD0's triangles; error ±0.2 m on gentle hills).
   - `WorldAsset.FarTileChunks` (*Distant terrain* in the Bake window: Off, 4 × 4, 8 × 8, 16 × 16).

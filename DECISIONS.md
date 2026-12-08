@@ -993,6 +993,23 @@ collision layers (dictionary lookup, no allocation) and returns the palette inde
   - the total excess is at most 8 KB (was 1 KB).
 - Finding the allocating frames' source is in BACKLOG.
 
+### T20-5 · Review finding: LOD levels at different heights on flat ground
+- **Product owner report (LargeWorld, 4 × 4 km, mostly flat at height 0):** square shapes and dotted lines in the
+  ground around the camera.
+- **Measured** from the baked archive: flat ground sat at a different height per level: −0.0098 / −0.0078 / −0.031 /
+  −0.125 m for LOD0..3. The LOD rings, made of square chunks, showed as squares with steps at their borders.
+- **Two causes:**
+  - Coarse levels snapped vertices to 1/(QuantizeSteps / 2^L) of a coarse cell, which is 12.5 cm at LOD3 (T19-2). They
+    now snap to the LOD0 grid of 1/QuantizeSteps voxel.
+  - The edge margins differed: LOD0's jitter keeps vertices 0.01 voxel inside their cell, while coarse levels kept
+    1/256 of a coarse cell. Coarse levels now keep the same 0.01 voxel (when jitter is on), and their refined crossing
+    margin is in fine voxels.
+- **Result:** flat ground at 0, 3.5 and 7.3 m has the same height at every level (`LodFlatGroundTests`). Sculpted
+  terrain had the same rounding as up to ±6 cm noise. `TerrainBakeSettings.Revision` is 5.
+- **Rendered check** of the user's scene after the fix: no squares or lines once the levels have switched.
+  - While a chunk cross-fades (0.3 s), it can show a shade difference of about 4/255.
+  - On fast flights, about 650 chunks switch at once; the backlog drains in about 0.5 s.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

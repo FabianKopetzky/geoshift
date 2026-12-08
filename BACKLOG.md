@@ -107,3 +107,9 @@ Things noticed outside the current ticket's scope. Each item names where it came
   time in a session. Players precompile it.
 - (T-20) Find the sporadic editor allocations in the 5 km flight test (a few hundred bytes in 2 to 9 of 626 frames,
   full-suite runs only, also on T-19): profile with allocation call stacks in an editor session (DECISIONS T20-4).
+- (T-20 review) While a chunk cross-fades between levels (0.3 s), a faint shade difference (about 4/255) and dithered
+  chunk edges can show on large flat areas. Geomorphing instead of dithering would remove it.
+- (T-20 review) New worlds have no World Bootstrap, so Play Mode keeps the editor's full-resolution authoring view
+  (slow start on large worlds). Add a bootstrap in *New World*, or warn on entering Play Mode.
+- (T-20 review) Sculpting lags on a 4 × 4 km world (1024 tiles): the authoring view meshes and holds the whole world at
+  LOD0. Profile and limit the editor view distance.

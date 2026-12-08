@@ -40,7 +40,7 @@ namespace LowPolyWorldbuilder.Baking
     public struct TerrainBakeSettings
     {
         /// <summary>Format revision of the terrain bake; bump it when the mesher or the blob changes output.</summary>
-        public const int Revision = 4; // 2: blob v2 with triangle materials (T-18); 3: LOD, skirts, margin (T-19); 4: LOD materials from the surface (T-20)
+        public const int Revision = 5; // 2: blob v2 with triangle materials (T-18); 3: LOD, skirts, margin (T-19); 4: LOD materials from the surface (T-20); 5: LOD snapping on the LOD0 grid
 
         /// <summary>How far skirts reach into the solid, in cells of the LOD (DECISIONS.md T19-1).</summary>
         public const float SkirtDepthCells = 2f;
