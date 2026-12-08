@@ -36,6 +36,12 @@ namespace LowPolyWorldbuilder.Samples.Tickets
                 Build("T-10", "Scripted" + view, demo => demo.GetComponent<T10TerraformDemo>().View = view, typeof(T10TerraformDemo));
             }
 
+            Build("T-11", "CaveMountain", ConfigureT11CaveMountain);
+            foreach (T11View view in new[] { T11View.Outside, T11View.Tunnel, T11View.Chamber })
+            {
+                Build("T-11", "Scripted" + view, demo => demo.GetComponent<T11CaveDemo>().View = view, typeof(T11CaveDemo));
+            }
+
             AssetDatabase.SaveAssets();
         }
 
@@ -97,6 +103,20 @@ namespace LowPolyWorldbuilder.Samples.Tickets
             camera.farClipPlane = 2000f;
             camera.transform.position = new Vector3(-55f, 45f, -75f);
             camera.transform.LookAt(new Vector3(0f, 4f, 0f));
+        }
+
+        private static void ConfigureT11CaveMountain(GameObject demo)
+        {
+            WorldAsset asset = T11CaveMountainBuilder.Build(PackagePaths.GetToolPath("Samples/Tickets/T-11"));
+            var world = new GameObject("World").AddComponent<WorldAuthoring>();
+            world.Asset = asset;
+            world.ShowBounds = true;
+            UnityEngine.Object.DestroyImmediate(demo);
+
+            Camera camera = UnityEngine.Object.FindAnyObjectByType<Camera>();
+            camera.farClipPlane = 2000f;
+            camera.transform.position = new Vector3(-70f, 40f, -80f);
+            camera.transform.LookAt(new Vector3(0f, 10f, 0f));
         }
 
         private static void ConfigureT10CliffWall(GameObject demo)

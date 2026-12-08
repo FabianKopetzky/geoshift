@@ -15,18 +15,22 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-08 | Brush engine and field picking | Approved | EditMode 133/133, PlayMode 12/12, 0 warnings. Raycast 0.013 ms mean on 4 × 4 km. Manual: LPW Test Brush cursor in the T-08 scene (cave, overhang), overlay, shortcuts |
 | T-09 | Field operations, undo and first sculpt tools | Approved | EditMode 148/148, PlayMode 14/14, 0 warnings. 16-voxel dab visible in 11.5 ms; 200 strokes undo/redo bit-exact; 1,000 fuzzed ops watertight. Manual: Raise / Lower, Smooth, Ctrl, Shift and Ctrl+Z in T-09_SculptSandbox |
 | T-10 | Flatten, Level, Extrude and Undercut | Approved | EditMode 163/163, PlayMode 20/20, 0 warnings. Ledge, overhang (with lip), Flatten within one voxel, Level to target; one undo step per stroke. Topology guard keeps meshes manifold. Screenshots in `Samples/Tickets/T-10/Screenshots~/`. Manual: tools in T-10_CliffWall |
-| T-11 | Path editor and Cave tool | Not started | |
+| T-11 | Path editor and Cave tool | Done | EditMode 172/172, PlayMode 24/24, 0 warnings. 60 m tunnel under the test mountain: open, rock above, flat floor below 35°. Preview 16.7 ms per drag. Commit is one undo step. Manual: Cave tool in T-11_CaveMountain |
+| T-12 | Cliff tool | Not started | |
 
 ## Next session
-1. Product owner review of T-10: open `Samples/Tickets/T-10/T-10_CliffWall.unity`, pick *Flatten*, *Level*, *Extrude*
-   and *Undercut* (scene view tool bar or Tools > Low Poly Worldbuilder). Flatten: first click sets the plane, drag the
-   arrow or rings, PageUp/PageDown, Esc. Level: type a height or *Pick*, *Limit range*. Extrude: drag from the wall
-   (Ctrl pushes in). Undercut: click the wall, drag into it, *Lip*. Ctrl+Z undoes a whole stroke.
-2. Then T-11 (Path editor and Cave tool). `SweptOp` (round-cone segments) can carry path segments; BACKLOG lists curved
-   sweeps.
-3. Still open from before: stroke modes (BACKLOG BR-03, O-7 decided), scene view tile expansion UI (T07-3).
+1. Product owner review of T-11: open `Samples/Tickets/T-11/T-11_CaveMountain.unity`, pick *Cave* (tool bar or Tools >
+   Low Poly Worldbuilder > Cave). Tunnel: click the mountain to add nodes (brush size = radius), click a node to select
+   it, drag its handles, click a '+' dot to insert, Delete removes, Enter commits, Esc cancels, Ctrl+Z undoes. Chamber:
+   click, move and size with the handles, Enter. Entrance: drag from the surface. Freehand: paint (Ctrl adds). Air
+   placement is a toggle in the brush overlay.
+2. Then T-12 (Cliff tool): reuse `PathEditor` for the line or curve and `FieldPreviewLayer` for the live preview.
+3. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3), T-09 sample `.bak` files.
 
 ## Handoff notes for the next agent
+- T-11: `Editor.Tools.PathEditor` (nodes with radius, handles, `Version` counter) and `FieldPreviewLayer` (op on a brick
+  copy, meshed, drawn as overlay) are reusable for T-12. `CaveTool` derives from `SweepTool`; Tunnel and Chamber consume
+  mouse clicks in `ToolGUI`, so no stroke starts. Commit uses `SculptTool.ApplyAsUndoStep`.
 - T-10: drag tools derive from `Editor.Tools.SweepTool` (`WorldTool.UsesDabs = false`, `StrokeDrag` with the mouse
   ray, `FieldUndoStack.RevertRecording` to re-apply while dragging). `WorldTool.ToolGUI` draws handles and reads keys
   before the tool handles the mouse. `SculptTool.ApplyOp(context, op, materialSource)` runs any `IFieldOp` with undo

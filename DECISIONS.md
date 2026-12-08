@@ -473,6 +473,36 @@ also applies to the T-09 brush ops. `FieldOpResult.TopologyFlips` counts the cha
   then only the voxels it flipped. The T-09 latency test measured a 16-voxel dab visible after at most 13.8 ms (gate
   50 ms) and a 48-voxel dab after 58.9 ms with no call above 48 ms (T-09: 49 and 38 ms; limit 100 ms).
 
+## T-11
+
+### T11-1 · Cave tool interaction (product owner, 2026-12-08)
+- **Node placement:** a click puts a tunnel node at the hit point pushed into the terrain by a *Depth* setting (default:
+  one tunnel radius) along the view ray; handles fine-tune it. When the ray hits nothing, air placement (BR-07) puts it
+  at the air distance along the view ray.
+- **Commit flow:** Tunnel and Chamber show a preview and change the terrain only on *Commit* (Enter or the overlay
+  button), as one undo step. Entrance and Freehand act immediately like the other brushes (one undo step per stroke).
+- **Walkable floor:** the floor is flattened across the tunnel; segments steeper than the slope limit (default 35°) are
+  drawn red and the overlay shows the steepest slope. The tool does not change the path.
+- **Paths are discarded on commit** (Ctrl+Z restores the terrain). Re-editable stored paths are backlog.
+
+### T11-2 · Cave ops and preview
+- `CapsuleSweepOp` (tunnel) reuses T-10's exact round cones between up to 32 nodes, evaluated in domain-warped space
+  (`Noise.Warp`, the *wobble*), minus fractal noise on the radius. The floor term is `max(d, floorY − y)` with
+  `floorY = centreY(t) − r(t)·(1 − Floor)` at the nearest point of the path: flat across the tunnel, following the path
+  along it, and taken in unwarped space so it stays flat under wobble. One node gives a noisy sphere (Freehand dabs).
+  `EllipsoidOp` (chamber) uses the usual ellipsoid distance bound with the same noise and floor. Entrance reuses
+  `SweptOp` along the view direction (no noise).
+- **Preview shows the rock to be removed** (deviation from "run the same op on a copy"): the preview runs the same op
+  in `CaveOpMode.Intersect` on a copy of only the affected bricks. A carved copy would look the same as the mountain
+  from outside, because the tunnel lies inside it; the removed volume, drawn as an overlay (solid where visible, faint
+  behind terrain), shows where the cave goes. `FieldPreviewLayer` copies bricks with `ReadBrick`/`WriteBrick` into a
+  temporary field without ground, applies the op with a private `FieldOpRunner`, meshes with `SurfaceNetsMesher` and
+  draws with an editor-only overlay shader. Measured: 16.7 ms per update for the 60 m test tunnel (gate 100 ms).
+- The preview rebuilds only when the path, the chamber or a cave setting changed (version check on Layout and Repaint).
+- Commit runs the op on the real field as one undo step (`SculptTool.ApplyAsUndoStep`), then clears the path.
+- Air placement (BR-07) is a shared brush setting (`BrushState.AirPlacement`, `AirDistance`, off by default) used by
+  every `WorldTool` when the ray misses; `WorldTool.CursorInAir` tells tools the cursor is in the air.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

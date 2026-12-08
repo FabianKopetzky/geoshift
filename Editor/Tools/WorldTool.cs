@@ -41,6 +41,19 @@ namespace LowPolyWorldbuilder.Editor.Tools
         /// <summary>The last terrain hit under the mouse.</summary>
         public FieldHit CursorHit { get; private set; }
 
+        /// <summary>True if <see cref="CursorHit"/> was placed in the air (BR-07) because the ray hit no terrain.</summary>
+        public bool CursorInAir { get; private set; }
+
+        /// <summary>
+        /// Brush position for a ray that hit nothing, with air placement (BR-07): <paramref name="distance"/> metres along
+        /// the ray, facing the camera.
+        /// </summary>
+        public static FieldHit AirHit(Ray ray, float distance)
+        {
+            float3 direction = math.normalizesafe((float3)ray.direction, new float3(0f, 0f, 1f));
+            return new FieldHit { Position = (float3)ray.origin + direction * distance, Normal = -direction, Distance = distance };
+        }
+
         /// <summary>Camera forward direction of the last pick.</summary>
         public float3 ViewDirection { get; private set; } = new float3(0f, 0f, 1f);
 
@@ -256,6 +269,14 @@ namespace LowPolyWorldbuilder.Editor.Tools
             Ray ray = HandleUtility.GUIPointToWorldRay(mousePosition);
             ViewDirection = view.camera != null ? (float3)view.camera.transform.forward : (float3)ray.direction;
             HasCursorHit = Pick(context, ray, out FieldHit hit);
+            CursorInAir = false;
+            if (!HasCursorHit && context != null && Brush.AirPlacement)
+            {
+                hit = AirHit(ray, Brush.AirDistance);
+                HasCursorHit = true;
+                CursorInAir = true;
+            }
+
             CursorHit = hit;
             return HasCursorHit;
         }

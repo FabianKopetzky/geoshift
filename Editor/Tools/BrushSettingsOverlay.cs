@@ -31,6 +31,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         private Label _timing;
         private readonly List<(Type Tool, VisualElement Section)> _toolSections = new List<(Type, VisualElement)>();
         private FloatField _levelHeight;
+        private Label _caveStatus;
         private Button _eyedropper;
 
         /// <inheritdoc/>
@@ -71,6 +72,18 @@ namespace LowPolyWorldbuilder.Editor.Tools
             _invert.RegisterValueChangedCallback(e => Apply(s => s.Invert = e.newValue));
             root.Add(_invert);
 
+            var air = new Toggle("Air placement") { value = state.AirPlacement, tooltip = "When the cursor points at no terrain, place the brush this far along the view ray." };
+            var airDistance = new FloatField("Air distance (m)") { value = state.AirDistance };
+            air.RegisterValueChangedCallback(e =>
+            {
+                Apply(s => s.AirPlacement = e.newValue);
+                airDistance.SetEnabled(e.newValue);
+            });
+            airDistance.RegisterValueChangedCallback(e => Apply(s => s.AirDistance = e.newValue));
+            airDistance.SetEnabled(state.AirPlacement);
+            root.Add(air);
+            root.Add(airDistance);
+
             root.Add(new Label("[ ] size · Shift+[ ] strength · hold Ctrl invert · hold Shift smooth")
             {
                 style = { opacity = 0.7f, whiteSpace = WhiteSpace.Normal, marginTop = 4 },
@@ -82,6 +95,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
             root.Add(AddToolSection(typeof(LevelTool), CreateLevelSection()));
             root.Add(AddToolSection(typeof(ExtrudeTool), CreateExtrudeSection()));
             root.Add(AddToolSection(typeof(UndercutTool), CreateUndercutSection()));
+            root.Add(AddToolSection(typeof(CaveTool), CreateCaveSection()));
             ToolManager.activeToolChanged -= UpdateSections;
             ToolManager.activeToolChanged += UpdateSections;
             UpdateSections();
@@ -224,6 +238,84 @@ namespace LowPolyWorldbuilder.Editor.Tools
             return section;
         }
 
+        private static CaveTool ActiveCaveTool()
+        {
+            if (ToolManager.activeToolType != typeof(CaveTool))
+            {
+                return null;
+            }
+
+            CaveTool[] tools = UnityEngine.Resources.FindObjectsOfTypeAll<CaveTool>();
+            return tools.Length > 0 ? tools[0] : null;
+        }
+
+        private static Slider CaveSlider(VisualElement section, string label, float min, float max, float value, string tooltip, Action<float> set)
+        {
+            var slider = new Slider(label, min, max) { showInputField = true, value = value, tooltip = tooltip };
+            slider.RegisterValueChangedCallback(e => Apply(_ => set(e.newValue)));
+            section.Add(slider);
+            return slider;
+        }
+
+        private VisualElement CreateCaveSection()
+        {
+            VisualElement section = Section("Cave");
+            var mode = new EnumField("Mode", Settings.CaveMode);
+            section.Add(mode);
+            var tunnelOnly = new VisualElement();
+            var chamberOnly = new VisualElement();
+            var previewed = new VisualElement();
+
+            CaveSlider(section, "Radius noise", 0f, 1f, Settings.CaveRadiusNoise, "Variation of the radius, relative to it.", v => Settings.CaveRadiusNoise = v);
+            CaveSlider(section, "Wobble (m)", 0f, 8f, Settings.CaveWobble, "How far the walls and the path meander.", v => Settings.CaveWobble = v);
+            CaveSlider(section, "Noise scale (m)", 1f, 64f, Settings.CaveNoiseScale, "Wavelength of the noise.", v => Settings.CaveNoiseScale = v);
+            var seed = new IntegerField("Seed") { value = Settings.CaveSeed };
+            seed.RegisterValueChangedCallback(e => Apply(_ => Settings.CaveSeed = e.newValue));
+            section.Add(seed);
+
+            CaveSlider(previewed, "Floor", 0f, 1f, Settings.CaveFloor, "Flattens the bottom so the cave is walkable: the fraction of the radius cut off.", v => Settings.CaveFloor = v);
+            CaveSlider(previewed, "Depth (radii)", 0f, 4f, Settings.CaveDepth, "How far a click goes into the terrain, in tunnel radii (chamber: vertical radii).", v => Settings.CaveDepth = v);
+            CaveSlider(tunnelOnly, "Slope limit (°)", 5f, 90f, Settings.CaveSlopeLimit, "Steeper segments are drawn red (not walkable).", v => Settings.CaveSlopeLimit = v);
+            tunnelOnly.Add(Hint("Click to add nodes (radius = brush size). Click a node to select it, drag its handles, click a '+' dot to insert, Delete removes."));
+            var radii = new Vector3Field("Chamber radii (m)") { value = Settings.ChamberRadii };
+            radii.RegisterValueChangedCallback(e => Apply(_ => Settings.ChamberRadii = e.newValue));
+            chamberOnly.Add(radii);
+            chamberOnly.Add(Hint("Click to place, then move and size it with the handles."));
+            var buttons = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            buttons.Add(new Button(() =>
+            {
+                CaveTool tool = ActiveCaveTool();
+                tool?.Commit(WorldTool.FindContext());
+            }) { text = "Commit (Enter)", style = { flexGrow = 1 } });
+            buttons.Add(new Button(() => ActiveCaveTool()?.Cancel()) { text = "Cancel (Esc)", style = { flexGrow = 1 } });
+            previewed.Add(tunnelOnly);
+            previewed.Add(chamberOnly);
+            previewed.Add(buttons);
+            section.Add(previewed);
+            var immediate = Hint("Entrance: drag from the surface; the distance sets the depth. Freehand: paint to carve, Ctrl adds.");
+            section.Add(immediate);
+            _caveStatus = Hint("");
+            section.Add(_caveStatus);
+
+            void ShowMode(CaveMode m)
+            {
+                bool preview = m == CaveMode.Tunnel || m == CaveMode.Chamber;
+                previewed.style.display = preview ? DisplayStyle.Flex : DisplayStyle.None;
+                tunnelOnly.style.display = m == CaveMode.Tunnel ? DisplayStyle.Flex : DisplayStyle.None;
+                chamberOnly.style.display = m == CaveMode.Chamber ? DisplayStyle.Flex : DisplayStyle.None;
+                immediate.style.display = preview ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+
+            mode.RegisterValueChangedCallback(e =>
+            {
+                ActiveCaveTool()?.Cancel();
+                Apply(_ => Settings.CaveMode = (CaveMode)e.newValue);
+                ShowMode((CaveMode)e.newValue);
+            });
+            ShowMode(Settings.CaveMode);
+            return section;
+        }
+
         private void UpdateSections()
         {
             Type active = ToolManager.activeToolType;
@@ -250,6 +342,12 @@ namespace LowPolyWorldbuilder.Editor.Tools
             }
 
             _levelHeight?.SetValueWithoutNotify(Settings.LevelHeight);
+            if (_caveStatus != null)
+            {
+                CaveTool cave = ActiveCaveTool();
+                _caveStatus.text = cave != null ? cave.Status : "";
+            }
+
             if (_eyedropper != null)
             {
                 _eyedropper.text = BrushSession.instance.EyedropperArmed ? "Click…" : "Pick";

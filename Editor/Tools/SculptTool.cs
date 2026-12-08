@@ -96,6 +96,21 @@ namespace LowPolyWorldbuilder.Editor.Tools
             return result;
         }
 
+        /// <summary>
+        /// Applies one op outside a stroke as its own undo step (T-11: committing a previewed cave), remeshes and marks
+        /// the scene dirty.
+        /// </summary>
+        /// <returns>True if the op changed the terrain.</returns>
+        protected bool ApplyAsUndoStep<TOp>(AuthoringContext context, TOp op, float3? materialSource = null) where TOp : unmanaged, IFieldOp
+        {
+            _undo = UndoStackOf(context);
+            _undo.BeginRecording();
+            FieldOpResult result = ApplyOp(context, op, materialSource);
+            FinishUndo();
+            AfterDabs(context);
+            return result.BricksWritten > 0;
+        }
+
         /// <inheritdoc/>
         protected override void AfterDabs(AuthoringContext context)
         {
@@ -107,7 +122,9 @@ namespace LowPolyWorldbuilder.Editor.Tools
         }
 
         /// <inheritdoc/>
-        protected override void StrokeEnd(AuthoringContext context)
+        protected override void StrokeEnd(AuthoringContext context) => FinishUndo();
+
+        private void FinishUndo()
         {
             if (_undo != null && _undo.EndRecording(UndoName))
             {

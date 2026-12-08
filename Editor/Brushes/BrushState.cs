@@ -24,6 +24,8 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         [SerializeField] private float _size = 4f;
         [SerializeField] private float _strength = 0.5f;
         [SerializeField] private bool _invert;
+        [SerializeField] private bool _airPlacement;
+        [SerializeField] private float _airDistance = 20f;
 
         /// <summary>Selected preset; may be null (a soft sphere is used).</summary>
         public BrushDefinition Brush { get => _brush; set => _brush = value; }
@@ -36,6 +38,15 @@ namespace LowPolyWorldbuilder.Editor.Brushes
 
         /// <summary>Invert toggle (subtract instead of add). Holding Ctrl flips it for one stroke.</summary>
         public bool Invert { get => _invert; set => _invert = value; }
+
+        /// <summary>
+        /// Air placement (BR-07): when the cursor ray hits no terrain, the brush is placed <see cref="AirDistance"/> metres
+        /// along the view ray, so terrain can be added or carved in free space.
+        /// </summary>
+        public bool AirPlacement { get => _airPlacement; set => _airPlacement = value; }
+
+        /// <summary>Distance along the view ray for air placement, in metres.</summary>
+        public float AirDistance { get => _airDistance; set => _airDistance = math.clamp(value, 0.5f, 5000f); }
 
         /// <summary>Ctrl (Cmd on macOS) is held: invert this stroke.</summary>
         public bool InvertHeld { get; set; }

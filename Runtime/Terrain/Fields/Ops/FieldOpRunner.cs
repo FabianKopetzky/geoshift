@@ -15,6 +15,10 @@ using Unity.Mathematics;
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.FieldOpJob<LowPolyWorldbuilder.Terrain.Fields.Ops.HeightOp>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.PrepareJob<LowPolyWorldbuilder.Terrain.Fields.Ops.SweptOp>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.FieldOpJob<LowPolyWorldbuilder.Terrain.Fields.Ops.SweptOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.PrepareJob<LowPolyWorldbuilder.Terrain.Fields.Ops.CapsuleSweepOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.FieldOpJob<LowPolyWorldbuilder.Terrain.Fields.Ops.CapsuleSweepOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.PrepareJob<LowPolyWorldbuilder.Terrain.Fields.Ops.EllipsoidOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.FieldOpJob<LowPolyWorldbuilder.Terrain.Fields.Ops.EllipsoidOp>))]
 
 namespace LowPolyWorldbuilder.Terrain.Fields.Ops
 {

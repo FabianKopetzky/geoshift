@@ -4,6 +4,23 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-11 · Path editor and Cave tool
+- `Terrain.Fields.Ops`: `CapsuleSweepOp` (tunnel along up to 32 nodes: round cones, wobble, radius noise, flat walkable
+  floor), `EllipsoidOp` (chamber), `CaveShapeSettings`, `CaveOpMode` (subtract, add, intersect for previews).
+- `Editor.Tools.PathEditor`: self-contained 3D path editor (add, select, move, insert at segment midpoints, delete,
+  per-node radius, slope colouring). `FieldPreviewLayer`: previews an op on a copy of the affected bricks, meshed and
+  drawn as an overlay (`PreviewOverlay.shader`).
+- *Cave* tool with Tunnel and Chamber (preview, Enter or Commit, Esc cancels; one undo step), Entrance (drag along the
+  view direction) and Freehand (noisy carve brush, Ctrl adds). Cave section in the brush overlay with a status line
+  (length, steepest slope, preview time).
+- Air placement (BR-07): `BrushState.AirPlacement` and `AirDistance`, `WorldTool.AirHit`, `CursorInAir`; overlay toggle.
+- `SculptTool.ApplyAsUndoStep` for ops committed outside a stroke.
+- Tests: 60 m tunnel under a test mountain (open, rock above, floor at the expected height, flat across, slope below
+  35°), preview speed and isolation, commit undo, chamber, seed determinism, node list validation, path editor, air
+  placement, 120 fuzzed cave ops (finite, watertight).
+- Demo scenes `Samples/Tickets/T-11/T-11_CaveMountain.unity` (world for the editor tool) and `T-11_Scripted<View>.unity`
+  (outside, inside the tunnel, inside the chamber), with screenshots in `Samples/Tickets/T-11/Screenshots~/`.
+
 ### T-10 · Flatten, Level, Extrude and Undercut
 - `Terrain.Fields.Ops`: `PlaneOp` (Flatten), `HeightOp` (Level with optional max cut and max fill), `SweptOp` (sphere
   swept along a path with a falloff-shaped radius profile and an optional lip; `Extrude` and `Undercut` factories),

@@ -24,7 +24,23 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         AxisZ = 4,
     }
 
-    /// <summary>Settings of the sculpt tools (T-09, T-10), saved with the brush session (UX-06).</summary>
+    /// <summary>Mode of the Cave tool (ST-08).</summary>
+    public enum CaveMode : byte
+    {
+        /// <summary>Carve a tube along a path of nodes (preview, then commit).</summary>
+        Tunnel = 0,
+
+        /// <summary>Carve a noisy ellipsoid (preview, then commit).</summary>
+        Chamber = 1,
+
+        /// <summary>Drag from the surface to carve inward along the view direction.</summary>
+        Entrance = 2,
+
+        /// <summary>Carve noisy spheres along a brush stroke.</summary>
+        Freehand = 3,
+    }
+
+    /// <summary>Settings of the sculpt tools (T-09 to T-11), saved with the brush session (UX-06).</summary>
     [Serializable]
     public sealed class SculptSettings
     {
@@ -42,6 +58,15 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         [SerializeField] private float _extrudeTip = 0.35f;
         [SerializeField] private float _undercutTip = 0.7f;
         [SerializeField] private float _undercutLip = 0.2f;
+        [SerializeField] private CaveMode _caveMode = CaveMode.Tunnel;
+        [SerializeField] private float _caveRadiusNoise = 0.25f;
+        [SerializeField] private float _caveWobble = 1f;
+        [SerializeField] private float _caveNoiseScale = 8f;
+        [SerializeField] private float _caveFloor = 0.4f;
+        [SerializeField] private int _caveSeed = 1;
+        [SerializeField] private float _caveSlopeLimit = 35f;
+        [SerializeField] private float _caveDepth = 1f;
+        [SerializeField] private Vector3 _chamberRadii = new Vector3(8f, 5f, 8f);
 
         /// <summary>Direction Raise and Lower push the surface (ST-01).</summary>
         public PushDirection Direction { get => _direction; set => _direction = value; }
@@ -84,6 +109,44 @@ namespace LowPolyWorldbuilder.Editor.Brushes
 
         /// <summary>Undercut's lip size as a fraction of the brush radius, 0 (no lip) to 0.5 (ST-06).</summary>
         public float UndercutLip { get => _undercutLip; set => _undercutLip = math.clamp(value, 0f, 0.5f); }
+
+        /// <summary>Cave tool mode (ST-08).</summary>
+        public CaveMode CaveMode { get => _caveMode; set => _caveMode = value; }
+
+        /// <summary>Cave radius variation as a fraction of the radius, 0 to 1.</summary>
+        public float CaveRadiusNoise { get => _caveRadiusNoise; set => _caveRadiusNoise = math.saturate(value); }
+
+        /// <summary>Cave wall wobble (domain warp) in metres.</summary>
+        public float CaveWobble { get => _caveWobble; set => _caveWobble = math.clamp(value, 0f, 16f); }
+
+        /// <summary>Wavelength of the cave noise in metres.</summary>
+        public float CaveNoiseScale { get => _caveNoiseScale; set => _caveNoiseScale = math.clamp(value, 0.5f, 256f); }
+
+        /// <summary>Floor flattening, 0 (round) to 1 (floor at the centre line).</summary>
+        public float CaveFloor { get => _caveFloor; set => _caveFloor = math.saturate(value); }
+
+        /// <summary>Seed of the cave noise.</summary>
+        public int CaveSeed { get => _caveSeed; set => _caveSeed = value; }
+
+        /// <summary>Tunnel segments steeper than this (degrees) are marked as not walkable.</summary>
+        public float CaveSlopeLimit { get => _caveSlopeLimit; set => _caveSlopeLimit = math.clamp(value, 1f, 90f); }
+
+        /// <summary>How far a clicked tunnel node or chamber goes into the terrain, in radii (DECISIONS T11-1).</summary>
+        public float CaveDepth { get => _caveDepth; set => _caveDepth = math.clamp(value, 0f, 10f); }
+
+        /// <summary>Semi-axes of a new chamber in metres.</summary>
+        public float3 ChamberRadii { get => _chamberRadii; set => _chamberRadii = math.max(value, 0.5f); }
+
+        /// <summary>The cave noise, floor and blend settings as op parameters.</summary>
+        public CaveShapeSettings CaveShape => new CaveShapeSettings
+        {
+            RadiusNoise = _caveRadiusNoise,
+            Wobble = _caveWobble,
+            NoiseScale = _caveNoiseScale,
+            Floor = _caveFloor,
+            Seed = (uint)_caveSeed,
+            Blend = _blend,
+        };
     }
 
     /// <summary>Timing of the last sculpt dabs, shown in the brush overlay (T-09 review gate).</summary>

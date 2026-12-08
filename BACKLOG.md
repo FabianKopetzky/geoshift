@@ -35,5 +35,9 @@ Things noticed outside the current ticket's scope. Each item names where it came
   and repair them in imported or older data.
 - (T-10) Body-diagonal sign patterns (two voxels touching at one corner) still give a non-manifold vertex, though no
   open or doubled edge. Harmless for rendering; revisit with collision (T-18) or meshing extras (T-49) if needed.
+- (T-11) Stored, re-editable cave paths (select a committed tunnel, edit, re-carve). Discarded on commit for now
+  (DECISIONS T11-1).
+- (T-11) Chamber rotation handle (the op supports a rotation; the tool places axis-aligned chambers).
+- (T-11) Noise on Entrance (it uses `SweptOp`, which has no noise); a two-node `CapsuleSweepOp` would add it.
 - (T-10) Curved Extrude and Undercut paths (drag along a curve) would reuse `SweptOp` segments; the path editor comes
   with T-11.
