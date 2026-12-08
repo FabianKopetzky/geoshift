@@ -68,19 +68,5 @@ namespace LowPolyWorldbuilder.Tests
                 Object.DestroyImmediate(material);
             }
         }
-
-        [Test]
-        public void PaletteBinderSetsGlobalTexture()
-        {
-            using (var binder = new PaletteBinder())
-            {
-                Assert.That(Shader.GetGlobalTexture(PaletteBinder.PaletteTextureName), Is.SameAs(binder.Texture));
-                Assert.That(binder.Texture.width, Is.EqualTo(PaletteBinder.Size));
-                Assert.That(binder.Texture.filterMode, Is.EqualTo(FilterMode.Point));
-                binder.SetColor(3, new Color32(1, 2, 3, 255));
-                binder.Apply();
-                Assert.That(binder.Texture.GetPixel(3, 0), Is.EqualTo((Color)new Color32(1, 2, 3, 255)));
-            }
-        }
     }
 }

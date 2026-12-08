@@ -1,5 +1,7 @@
-// Low Poly Worldbuilder terrain shader v1 (T-05): URP, palette materials from the vertex colour, selectable shading
-// style (Faceted, Smooth, Hybrid) as a material property, so switching is instant and needs no remesh.
+// Low Poly Worldbuilder terrain shader (T-05, T-13): URP, palette materials from the vertex colour with triplanar
+// texturing from global texture arrays, top/side variants, Blended or Hard-Edged material blending (global
+// _LPW_BlendMode) and a selectable shading style (Faceted, Smooth, Hybrid) as a material property, so every switch is
+// instant and needs no remesh.
 Shader "LowPolyWorldbuilder/Terrain"
 {
     Properties
@@ -70,8 +72,10 @@ Shader "LowPolyWorldbuilder/Terrain"
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
-                float4 color : TEXCOORD2;
-                float fogFactor : TEXCOORD3;
+                // Material indices are constant across each triangle (DECISIONS.md T13-1): no interpolation needed.
+                nointerpolation float3 materialIds : TEXCOORD2;
+                float4 blendTint : TEXCOORD3; // blend of MatB, tint colour
+                float fogFactor : TEXCOORD4;
             };
 
             Varyings Vert(Attributes input)
@@ -81,7 +85,9 @@ Shader "LowPolyWorldbuilder/Terrain"
                 output.positionCS = positions.positionCS;
                 output.positionWS = positions.positionWS;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-                output.color = input.color;
+                LPWVertexMaterials materials = LPW_DecodeVertexMaterials(input.color);
+                output.materialIds = materials.ids;
+                output.blendTint = float4(materials.blend, materials.tint);
                 output.fogFactor = ComputeFogFactor(positions.positionCS.z);
                 return output;
             }
@@ -89,7 +95,18 @@ Shader "LowPolyWorldbuilder/Terrain"
             half4 Frag(Varyings input) : SV_Target
             {
                 float3 normalWS = LPW_ShadingNormal(input.positionWS, input.normalWS, _ShadingStyle, LPW_HybridCos());
-                LPWMaterialData materials = LPW_DecodeMaterials(input.color);
+                LPWVertexMaterials materials;
+                materials.ids = input.materialIds;
+                materials.blend = input.blendTint.x;
+                materials.tint = input.blendTint.yzw;
+
+                LPWTriplanarInput triplanar;
+                triplanar.positionWS = input.positionWS;
+                triplanar.normalWS = normalWS;
+                triplanar.dpdx = ddx(input.positionWS);
+                triplanar.dpdy = ddy(input.positionWS);
+                LPWSurface terrain = LPW_TerrainSurface(materials, triplanar, _Smoothness);
+                normalWS = terrain.normalWS;
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS;
@@ -103,11 +120,11 @@ Shader "LowPolyWorldbuilder/Terrain"
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
                 SurfaceData surface = (SurfaceData)0;
-                surface.albedo = LPW_Albedo(materials) * _ColorMultiplier.rgb;
-                surface.metallic = 0;
+                surface.albedo = terrain.albedo * _ColorMultiplier.rgb;
+                surface.metallic = terrain.metallic;
                 surface.specular = 0;
-                surface.smoothness = _Smoothness;
-                surface.occlusion = 1;
+                surface.smoothness = terrain.smoothness;
+                surface.occlusion = terrain.occlusion;
                 surface.alpha = 1;
 
                 half4 color = UniversalFragmentPBR(inputData, surface);

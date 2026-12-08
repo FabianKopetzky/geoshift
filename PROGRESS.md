@@ -17,6 +17,7 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-10 | Flatten, Level, Extrude and Undercut | Approved | EditMode 163/163, PlayMode 20/20, 0 warnings. Ledge, overhang (with lip), Flatten within one voxel, Level to target; one undo step per stroke. Topology guard keeps meshes manifold. Screenshots in `Samples/Tickets/T-10/Screenshots~/`. Manual: tools in T-10_CliffWall |
 | T-11 | Path editor and Cave tool | Approved | EditMode 172/172, PlayMode 24/24, 0 warnings. 60 m tunnel under the test mountain: open, rock above, flat floor below 35°. Preview 16.7 ms per drag. Commit is one undo step. Manual: Cave tool in T-11_CaveMountain |
 | T-12 | Cliff tool | Approved | EditMode 180/180, PlayMode 28/28, 0 warnings. 104 m cliff on 3° terrain with defaults: steep face 35/35 columns, ledges 31/35, talus 35/35, plateau +20 m; preview 75 ms worst per drag (gate 100); commit one undo step. Screenshots in `Samples/Tickets/T-12/Screenshots~/`. Manual: Cliff tool in T-12_GentleHills |
+| T-13 | Material palette and triplanar terrain shader | Done | EditMode 192/192, PlayMode 30/30, 0 warnings. O-3 resolved: 2 materials per triangle, exact Hard-Edged (DECISIONS T13-1). Checker-textured wall and ceiling render without stretching; blend switch without remesh or rebuild (captures `Logs/LPW/Screens/T-13_*.png`). Manual: edit a palette and watch the scene view; SRP Batcher in the Frame Debugger |
 
 ## Next session
 **Start T-13 (Material palette and triplanar terrain shader; MP-01, MP-02, MP-03, TC-20, MP-31).** T-00 to T-12 are

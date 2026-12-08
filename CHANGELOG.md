@@ -4,6 +4,33 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-13 · Material palette and triplanar terrain shader
+- `Terrain.Materials.MaterialPalette` (asset, *Create > Low Poly Worldbuilder > Material Palette*): up to 32 entries
+  with name, solid or textured type, surface tag, tint, albedo, normal and mask maps, triplanar scale and sharpness,
+  normal strength, and optional separate top surface with blend angle and softness. Texture size per palette (256,
+  512, 1024). Default entries keep the tool indices (1 grass, 2 rock, ...). UI Toolkit inspector with validation.
+- `PaletteBinder` rewritten: parameter lookup texture plus albedo, normal and mask `Texture2DArray`s as globals; any
+  texture size or format is resampled; rebuilds only what changed. `MaterialBlendMode` (Blended, Hard-Edged) as the
+  global `_LPW_BlendMode`. `TintCode`: tint byte encoding (hue and brightness nibbles, 0 neutral).
+- `WorldAsset.Palette` and `WorldAsset.MaterialBlendMode`; `AuthoringContext` follows changes every frame (also
+  shading style changes) and exposes `Palette` and `TerrainMaterial`.
+- Terrain shader: triplanar texturing from the arrays (weights from the shading normal, so no stretching on cliffs or
+  cave ceilings), top/side variants, normal and mask maps, two materials per triangle with instant Blended/Hard-Edged
+  switch, decoded tint. Still one `UnityPerMaterial` buffer and no keywords (SRP Batcher).
+- Mesher: `VertexMaterials`; triangles whose corners differ in material get their own vertices so material indices are
+  constant per triangle (DECISIONS T13-1). Watertight test helpers weld by position.
+- Tests: tint round trip and multiplier, palette limits and validation, binder globals, mixed solid and textured
+  entries with format conversion, selective rebuilds, blend mode switch without rebuild or keywords, canonical and
+  merged vertex materials, seam triangles constant and watertight, single-material meshes unsplit; PlayMode renders of
+  a checker-textured wall and ceiling (no stretching) and the blend switch without remesh (captures `T-13_*.png`).
+- How to use: create a palette (*Assets > Create > Low Poly Worldbuilder > Material Palette*; it starts with the
+  default colours) and drag it into the **Palette** field of your World asset (empty = built-in default). Expand an
+  entry to change its colour, or set **Type** to Textured and assign an albedo (optionally normal and mask) texture;
+  **Scale** is metres per repeat. Tick **Separate Top Surface** for e.g. grass on top and rock on slopes, tuned with
+  the blend angle. The terrain in the scene view updates as you edit. Switch **Material Blend Mode** on the World asset
+  between Blended and Hard-Edged; the change is instant. Check the SRP Batcher in *Window > Analysis > Frame Debugger*
+  (terrain draws are grouped under "SRP Batch").
+
 ### T-12 · Cliff tool
 - `Terrain.Fields.Ops.CliffOp`: lifts one side of a curve (up to 32 nodes, smoothed with Catmull-Rom) into a cliff:
   face angle, horizontal ledges at world heights (strata), plateau, smooth fall back to the old terrain, concave talus

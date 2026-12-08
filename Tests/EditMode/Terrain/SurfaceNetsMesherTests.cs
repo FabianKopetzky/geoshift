@@ -55,12 +55,13 @@ namespace LowPolyWorldbuilder.Tests
             Assert.That(mesh.TriangleCount, Is.GreaterThan(0));
             var directed = new HashSet<long>();
             NativeArray<uint> indices = mesh.Indices.AsArray();
+            int[] weld = TestFields.Weld(mesh);
             for (int t = 0; t < indices.Length; t += 3)
             {
                 for (int e = 0; e < 3; e++)
                 {
-                    long a = indices[t + e];
-                    long b = indices[t + (e + 1) % 3];
+                    long a = weld[indices[t + e]];
+                    long b = weld[indices[t + (e + 1) % 3]];
                     Assert.That(directed.Add((a << 32) | b), Is.True, $"Directed edge {a}->{b} used twice (bad winding or non-manifold).");
                 }
             }

@@ -564,6 +564,54 @@ also applies to the T-09 brush ops. `FieldOpResult.TopologyFlips` counts the cha
   push the gate preview (75 ms) over 100 ms. Users who want a long table land raise *Plateau*. Revisit together with
   the per-column cache in BACKLOG (T-12), which would make a wider default affordable.
 
+## T-13
+
+### T13-1 · Two materials per voxel and per triangle (resolves O-3, product owner 2026-12-08)
+- The voxel keeps two materials (MatA, MatB, Blend; 4 bytes with the tint, MP-31). The third and fourth blend slots
+  of MP-03 stay reserved.
+- DX11 cannot read the other vertices of a triangle (no portable barycentrics), and interpolating material indices
+  gives garbage. So **material indices are constant across every triangle**: the mesher keeps shared vertices where all
+  three corners show the same materials and blend (`VertexMaterials.Canonical`, tint ignored) and gives every other
+  triangle its own three vertices, re-expressed in the triangle's two strongest materials (summed corner weights,
+  ties to the lower index; `VertexMaterials.MergeTriangle`). Only blend and tint interpolate. Neighbouring triangles
+  agree along shared edges except where three materials meet (a corner holding neither kept material shows the
+  dominant one), which is invisible at 1 m facets.
+- **Hard-Edged** is exact and API independent: a split triangle stores its dominant material in MatA with flag bit 7
+  (`VertexMaterials.DominantFlag`); a shared triangle has one blend value at all corners, which picks A or B.
+- Cost: only seam triangles get extra vertices (test: under a quarter of the triangles on a two-material wavy field).
+  Topology tests weld by exact position (`TestFields.Weld`); the vertex format (20 bytes) is unchanged.
+
+### T13-2 · Tint encoding (product owner 2026-12-08)
+`TintCode`: high nibble = hue (0 none, 1 to 15 around the wheel, mixed in at 35 %), low nibble = signed brightness
+step (-8 to +7, 7 % each). 0 stays neutral, so existing data is unchanged (nothing painted tint before). The vertex
+shader decodes it to a multiplicative colour, so tints interpolate smoothly. Replaces the provisional T05-1 meaning.
+
+### T13-3 · Palette textures (product owner 2026-12-08)
+- `MaterialPalette.TextureSize` (256, 512 default, 1024). `PaletteBinder` builds one `Texture2DArray` per kind
+  (albedo sRGB, normal and mask linear), RGBA32 with mips, one slice per distinct texture. Any source size, format or
+  import setting works: each texture is blitted to a temporary render texture of the slice size and read back (needs a
+  graphics device, as rendering does). Compressed arrays are a T-43 option (BACKLOG).
+- Normal maps are decoded with an RG/AG-agnostic unpack, so normal-map imports (DXT5nm, BC5) and plain RGB normal
+  textures both work. Mask maps use the URP layout (R metallic, G occlusion, A smoothness).
+- Entry parameters go into a 32 × 5 RGBA float lookup texture (`_LPW_PaletteParams`, read with `LOAD_TEXTURE2D`),
+  layout documented in `LPWCommon.hlsl`. Indices beyond the palette show a generated hue ramp.
+- Rebuilds: the parameter texture on every palette change (`MaterialPalette.Version`, bumped by `OnValidate`), the
+  arrays only when the texture set, sizes or texture contents (`Texture.updateCount`) change.
+
+### T13-4 · Blend mode and palette on the world (product owner 2026-12-08)
+`WorldAsset.Palette` (null = built-in default palette) and `WorldAsset.MaterialBlendMode`. `AuthoringContext.Update`
+syncs both each frame (cheap when unchanged) and also re-applies changed shading settings. `_LPW_BlendMode` is a global
+float: no keywords, no material change, no remesh.
+
+### T13-5 · Shader details
+- Triplanar weights use the **shading normal** (faceted in Faceted style), so a facet never shows a projection seam;
+  weights are `abs(n)^sharpness`. Sampling uses explicit gradients (`SAMPLE_TEXTURE2D_ARRAY_GRAD`) so the per-material
+  branches are safe. Top surfaces are full triplanar too (no stretching even with steep blend angles); the top weight
+  is a smoothstep over `normal.y` from the entry's blend angle and softness.
+- Normal maps use the whiteout blend per projection. The DepthNormals pass still writes the geometric shading normal
+  (SSAO ignores normal-map detail).
+- Material indices are `nointerpolation` varyings (constant per triangle by T13-1).
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)
@@ -608,8 +656,8 @@ Changes WA-03, WA-04 and ST-22 (the Requirements Specification is annotated):
   `Streaming` (e.g. `Streaming.Layers`), keeping meshing and collision building in Terrain.
 - **O-2 (T-21):** `WorldRuntimeSettings` holds `LayerRadii`, but Settings may only use Core and Data. Proposal:
   define `LayerRadii` in Settings; Streaming consumes it.
-- **O-3 (T-13):** MP-03 asks for up to four blended materials per surface point, the voxel format stores two
-  (MatA, MatB, Blend). Interpolation across a triangle's three vertices can still show more than two materials.
+- **O-3 (resolved in T-13, T13-1):** MP-03 asks for up to four blended materials per surface point, the voxel format
+  stores two (MatA, MatB, Blend). Decision: two per voxel and two per triangle; slots 3 and 4 stay reserved.
 - **O-4 (T-35/T-37):** the map's zone overlay needs Maps to read Zones, which 2.3 forbids. Proposal: allow
   Maps → Zones (both are leaf modules) or route it through the root API.
 - **O-6 (T-07, resolved by P-6):** "Flat ground at a chosen height" and "the world has no bounds" (WA-03, WA-04) do not say how far the

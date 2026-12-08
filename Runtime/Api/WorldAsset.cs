@@ -35,6 +35,8 @@ namespace LowPolyWorldbuilder
         [SerializeField] private float _baseHeight;
         [SerializeField] private int _groundBrickY = FieldConstants.NoGround;
         [SerializeField] private List<Vector2Int> _tiles = new List<Vector2Int>();
+        [SerializeField] private MaterialPalette _palette;
+        [SerializeField] private MaterialBlendMode _materialBlendMode = MaterialBlendMode.Blended;
 
         /// <summary>Stable identifier of the world.</summary>
         public string Guid => _guid;
@@ -50,6 +52,12 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Hybrid shading threshold in degrees.</summary>
         public float HybridAngle { get => _hybridAngle; set => _hybridAngle = value; }
+
+        /// <summary>Material palette of the terrain (MP-01); null uses the built-in default palette.</summary>
+        public MaterialPalette Palette { get => _palette; set => _palette = value; }
+
+        /// <summary>World-level material blend mode (MP-03): Blended or Hard-Edged. Switching is instant.</summary>
+        public MaterialBlendMode MaterialBlendMode { get => _materialBlendMode; set => _materialBlendMode = value; }
 
         /// <summary>Mesh vertex jitter, 0 to 1 (TC-05).</summary>
         public float Jitter { get => _jitter; set => _jitter = value; }

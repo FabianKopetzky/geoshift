@@ -48,3 +48,9 @@ Things noticed outside the current ticket's scope. Each item names where it came
   their preview) several times faster.
 - (T-10) Curved Extrude and Undercut paths (drag along a curve) would reuse `SweptOp` segments; the path editor comes
   with T-11.
+- (T-13) Compressed palette texture arrays (BC7/ASTC) and streaming of their mips; today slices are RGBA32 (about
+  1.4 MB per 512² slice with mips). T-43.
+- (T-13) Normal-map detail in the DepthNormals pass (SSAO); today it writes the geometric shading normal.
+- (T-13) Material slots 3 and 4 (MP-03) stay reserved: if three-way junctions ever look wrong, a 24-byte vertex could
+  carry a third material per triangle (DECISIONS T13-1).
+- (T-13) Deferred rendering (GBuffer pass) is still missing (see T-05).

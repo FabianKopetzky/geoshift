@@ -16,6 +16,8 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
     /// <para>One vertex per cell that straddles the surface, at the average of its edge crossings (optionally jittered,
     /// TC-05). Every voxel edge with a sign change becomes a quad between the four cells around it, split along the
     /// shorter diagonal. Normals are the field gradient (smooth); faceting happens in the shader (T-05).</para>
+    /// <para>Triangles whose corners carry different materials get their own vertices (<see cref="VertexMaterials"/>),
+    /// so a material index is constant across every triangle.</para>
     /// <para>A region owns the edges that start at its voxels and reads one voxel beyond its upper faces and two below
     /// its lower faces. Because vertices depend only on the field and the cell, adjacent regions produce identical
     /// vertices on shared borders and no edge is meshed twice.</para>
@@ -203,7 +205,7 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                         {
                             Position = position,
                             Normal = TerrainVertex.PackNormal(math.normalizesafe(gradient, new float3(0f, 1f, 0f))),
-                            Materials = material,
+                            Materials = VertexMaterials.Canonical(material),
                         });
                     }
                 }
@@ -402,9 +404,29 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                 return; // degenerate
             }
 
+            uint ma = Vertices[a].Materials;
+            uint mb = Vertices[b].Materials;
+            uint mc = Vertices[c].Materials;
+            if (!VertexMaterials.SameSurface(ma, mb) || !VertexMaterials.SameSurface(mb, mc))
+            {
+                // Material seam: the triangle gets its own vertices in its two strongest materials (DECISIONS.md T13-1).
+                VertexMaterials.MergeTriangle(ref ma, ref mb, ref mc);
+                a = CopyVertex(a, ma);
+                b = CopyVertex(b, mb);
+                c = CopyVertex(c, mc);
+            }
+
             Indices.Add((uint)a);
             Indices.Add((uint)b);
             Indices.Add((uint)c);
+        }
+
+        private int CopyVertex(int index, uint materials)
+        {
+            TerrainVertex v = Vertices[index];
+            v.Materials = materials;
+            Vertices.Add(v);
+            return Vertices.Length - 1;
         }
 
         private const float CrossingMargin = 1f / 256f;

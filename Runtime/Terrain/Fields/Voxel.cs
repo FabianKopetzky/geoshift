@@ -25,7 +25,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         /// <summary>Blend of <see cref="MatB"/> over <see cref="MatA"/>, 0 to 255.</summary>
         public byte Blend;
 
-        /// <summary>Paintable tint (encoding defined in T-13; 0 is neutral).</summary>
+        /// <summary>Paintable tint: hue nibble and signed brightness nibble (<c>Terrain.Materials.TintCode</c>); 0 is neutral.</summary>
         public byte Tint;
 
         /// <summary>Creates a voxel from raw values.</summary>

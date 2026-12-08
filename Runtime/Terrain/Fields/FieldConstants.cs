@@ -33,7 +33,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         /// <summary>Material index used for new solid space when nothing else is known.</summary>
         public const byte DefaultMaterial = 0;
 
-        /// <summary>Tint value meaning "no tint". The full tint encoding is defined in T-13.</summary>
+        /// <summary>Tint value meaning "no tint" (encoding: <c>Terrain.Materials.TintCode</c>, DECISIONS.md T13-2).</summary>
         public const byte NeutralTint = 0;
 
         /// <summary>The value of every voxel in space without data: empty air at maximum distance.</summary>

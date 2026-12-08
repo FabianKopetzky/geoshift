@@ -1,58 +1,76 @@
-// Low Poly Worldbuilder: shared shader code (vertex material decode, palette lookup, shading normals).
-// Reused by the terrain shader (T-05) and later by foliage and object shaders.
+// Low Poly Worldbuilder: shared shader code (vertex material decode, palette lookup, triplanar sampling, shading
+// normals). Reused by the terrain shader and later by foliage and object shaders.
 #ifndef LPW_COMMON_INCLUDED
 #define LPW_COMMON_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
 
-// Global palette: 32 x 1 texels, one colour per material index (set by Terrain.Materials.PaletteBinder).
-TEXTURE2D(_LPW_PaletteTex);
-SAMPLER(sampler_LPW_PaletteTex);
+// ---------------------------------------------------------------------------------------------------------------------
+// Globals set by Terrain.Materials.PaletteBinder (T-13). Globals keep the SRP Batcher valid for every terrain renderer.
+//
+// _LPW_PaletteParams: RGBA float, 32 columns (one per material index) x 5 rows:
+//   row 0: side colour (linear rgb), side albedo slice (-1 = none)
+//   row 1: side 1/scale, side sharpness, side normal slice, side mask slice
+//   row 2: top colour, top albedo slice          (equal to rows 0 and 1 when the entry has no top surface)
+//   row 3: top 1/scale, top sharpness, top normal slice, top mask slice
+//   row 4: top weight smoothstep start and end over normal.y, has top (0/1), normal strength
+// ---------------------------------------------------------------------------------------------------------------------
+TEXTURE2D(_LPW_PaletteParams);
+TEXTURE2D_ARRAY(_LPW_AlbedoArray);
+SAMPLER(sampler_LPW_AlbedoArray);
+TEXTURE2D_ARRAY(_LPW_NormalArray);
+SAMPLER(sampler_LPW_NormalArray);
+TEXTURE2D_ARRAY(_LPW_MaskArray);
+SAMPLER(sampler_LPW_MaskArray);
+float _LPW_BlendMode; // 0 Blended, 1 Hard-Edged (Terrain.Materials.MaterialBlendMode)
 
 #define LPW_PALETTE_SIZE 32.0
-
 #define LPW_SHADING_FACETED 0
 #define LPW_SHADING_SMOOTH 1
 #define LPW_SHADING_HYBRID 2
 
-// Material data carried in the vertex colour (TerrainVertex.Materials): MatA, MatB, Blend, Tint as unorm8.
-struct LPWMaterialData
+// Tint encoding (Terrain.Materials.TintCode): high nibble hue (0 none, 1..15), low nibble signed brightness step.
+#define LPW_TINT_BRIGHTNESS_STEP 0.07
+#define LPW_TINT_HUE_STRENGTH 0.35
+
+// Material data decoded per vertex from TerrainVertex.Materials (vertex colour: MatA | flag, MatB, Blend, Tint).
+// The mesher keeps material indices constant across each triangle (DECISIONS.md T13-1); only blend and tint vary.
+struct LPWVertexMaterials
 {
-    float matA;
-    float matB;
-    float blend;
-    float tint;
+    float3 ids;   // MatA, MatB, dominant flag (1: MatA is the triangle's dominant material)
+    float blend;  // weight of MatB
+    float3 tint;  // multiplicative tint colour
 };
 
-LPWMaterialData LPW_DecodeMaterials(float4 vertexColor)
+float3 LPW_HueColor(float hue)
+{
+    float h = (hue - 1.0) / 15.0;
+    return saturate(abs(fmod(h * 6.0 + float3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0);
+}
+
+float3 LPW_TintMultiplier(float code)
+{
+    float hue = floor(code / 16.0);
+    float brightness = code - hue * 16.0;
+    brightness = brightness >= 8.0 ? brightness - 16.0 : brightness;
+    float3 color = hue < 0.5 ? float3(1.0, 1.0, 1.0) : lerp(float3(1.0, 1.0, 1.0), LPW_HueColor(hue), LPW_TINT_HUE_STRENGTH);
+    return color * (1.0 + brightness * LPW_TINT_BRIGHTNESS_STEP);
+}
+
+LPWVertexMaterials LPW_DecodeVertexMaterials(float4 vertexColor)
 {
     float4 bytes = round(vertexColor * 255.0);
-    LPWMaterialData data;
-    data.matA = bytes.r;
-    data.matB = bytes.g;
+    float flag = bytes.r >= 128.0 ? 1.0 : 0.0;
+    LPWVertexMaterials data;
+    data.ids = float3(fmod(bytes.r - flag * 128.0, LPW_PALETTE_SIZE), fmod(bytes.g, LPW_PALETTE_SIZE), flag);
     data.blend = vertexColor.b;
-    data.tint = bytes.a;
+    data.tint = LPW_TintMultiplier(bytes.a);
     return data;
 }
 
-float3 LPW_PaletteColor(float index)
+float4 LPW_PaletteParam(float index, int row)
 {
-    float u = (fmod(index, LPW_PALETTE_SIZE) + 0.5) / LPW_PALETTE_SIZE;
-    return SAMPLE_TEXTURE2D_LOD(_LPW_PaletteTex, sampler_LPW_PaletteTex, float2(u, 0.5), 0).rgb;
-}
-
-// Provisional tint (the full encoding arrives in T-13): 0 is neutral, 1..255 scale brightness from 0.6 to 1.4.
-float3 LPW_ApplyTint(float3 color, float tint)
-{
-    float factor = tint < 0.5 ? 1.0 : lerp(0.6, 1.4, (tint - 1.0) / 254.0);
-    return color * factor;
-}
-
-float3 LPW_Albedo(LPWMaterialData data)
-{
-    float3 a = LPW_PaletteColor(data.matA);
-    float3 b = LPW_PaletteColor(data.matB);
-    return LPW_ApplyTint(lerp(a, b, data.blend), data.tint);
+    return LOAD_TEXTURE2D(_LPW_PaletteParams, int2((int)index, row));
 }
 
 // Flat face normal from screen-space derivatives of the world position, oriented like the interpolated normal.
@@ -79,6 +97,165 @@ float3 LPW_ShadingNormal(float3 positionWS, float3 smoothNormalWS, float style, 
     }
 
     return dot(facetN, smoothN) < hybridCos ? facetN : smoothN;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Triplanar surface sampling (MP-02, TC-20). Projections are weighted by abs(normal)^sharpness of the shading normal,
+// so vertical cliffs and cave ceilings never stretch. Explicit gradients keep the branches on material data safe.
+// ---------------------------------------------------------------------------------------------------------------------
+struct LPWTriplanarInput
+{
+    float3 positionWS;
+    float3 normalWS;   // shading normal (faceted in Faceted style)
+    float3 dpdx;       // ddx(positionWS)
+    float3 dpdy;       // ddy(positionWS)
+};
+
+struct LPWSurface
+{
+    float3 albedo;
+    float3 normalWS;
+    float metallic;
+    float occlusion;
+    float smoothness;
+};
+
+float3 LPW_TriplanarWeights(float3 n, float sharpness)
+{
+    float3 w = pow(abs(n), sharpness);
+    return w / max(dot(w, float3(1.0, 1.0, 1.0)), 1e-5);
+}
+
+float4 LPW_SampleArray(TEXTURE2D_ARRAY_PARAM(tex, samp), float slice, LPWTriplanarInput t, float invScale, float3 w)
+{
+    float3 p = t.positionWS * invScale;
+    float3 dx = t.dpdx * invScale;
+    float3 dy = t.dpdy * invScale;
+    float4 x = SAMPLE_TEXTURE2D_ARRAY_GRAD(tex, samp, p.zy, slice, dx.zy, dy.zy);
+    float4 y = SAMPLE_TEXTURE2D_ARRAY_GRAD(tex, samp, p.xz, slice, dx.xz, dy.xz);
+    float4 z = SAMPLE_TEXTURE2D_ARRAY_GRAD(tex, samp, p.xy, slice, dx.xy, dy.xy);
+    return x * w.x + y * w.y + z * w.z;
+}
+
+float3 LPW_UnpackArrayNormal(float4 packed, float strength)
+{
+    // Handles normal-map imports (AG or RG) and plain RGB normal textures alike.
+    packed.a *= packed.r;
+    float3 n;
+    n.xy = (packed.ag * 2.0 - 1.0) * strength;
+    n.z = sqrt(max(1.0 - saturate(dot(n.xy, n.xy)), 1e-4));
+    return n;
+}
+
+float3 LPW_SampleNormalTriplanar(float slice, LPWTriplanarInput t, float invScale, float3 w, float strength)
+{
+    float3 p = t.positionWS * invScale;
+    float3 dx = t.dpdx * invScale;
+    float3 dy = t.dpdy * invScale;
+    float3 n = t.normalWS;
+    float3 tx = LPW_UnpackArrayNormal(SAMPLE_TEXTURE2D_ARRAY_GRAD(_LPW_NormalArray, sampler_LPW_NormalArray, p.zy, slice, dx.zy, dy.zy), strength);
+    float3 ty = LPW_UnpackArrayNormal(SAMPLE_TEXTURE2D_ARRAY_GRAD(_LPW_NormalArray, sampler_LPW_NormalArray, p.xz, slice, dx.xz, dy.xz), strength);
+    float3 tz = LPW_UnpackArrayNormal(SAMPLE_TEXTURE2D_ARRAY_GRAD(_LPW_NormalArray, sampler_LPW_NormalArray, p.xy, slice, dx.xy, dy.xy), strength);
+
+    // Whiteout blend per projection, then swizzle back to world space (axis signs restore the facing).
+    float3 absN = abs(n);
+    float3 axisSign = step(0.0, n) * 2.0 - 1.0;
+    tx = float3(tx.xy + n.zy, absN.x * tx.z);
+    ty = float3(ty.xy + n.xz, absN.y * ty.z);
+    tz = float3(tz.xy + n.xy, absN.z * tz.z);
+    tx.z *= axisSign.x;
+    ty.z *= axisSign.y;
+    tz.z *= axisSign.z;
+    return normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
+}
+
+// One surface (side: row 0, top: row 2) of a palette entry.
+LPWSurface LPW_SampleSurfaceRows(float index, int row, LPWTriplanarInput t, float defaultSmoothness, float normalStrength)
+{
+    float4 p0 = LPW_PaletteParam(index, row);
+    float4 p1 = LPW_PaletteParam(index, row + 1);
+    float3 w = LPW_TriplanarWeights(t.normalWS, p1.y);
+
+    LPWSurface s;
+    s.albedo = p0.rgb;
+    s.normalWS = t.normalWS;
+    s.metallic = 0.0;
+    s.occlusion = 1.0;
+    s.smoothness = defaultSmoothness;
+
+    if (p0.a >= 0.0)
+    {
+        s.albedo *= LPW_SampleArray(TEXTURE2D_ARRAY_ARGS(_LPW_AlbedoArray, sampler_LPW_AlbedoArray), p0.a, t, p1.x, w).rgb;
+    }
+
+    if (p1.z >= 0.0)
+    {
+        s.normalWS = LPW_SampleNormalTriplanar(p1.z, t, p1.x, w, normalStrength);
+    }
+
+    if (p1.w >= 0.0)
+    {
+        float4 mask = LPW_SampleArray(TEXTURE2D_ARRAY_ARGS(_LPW_MaskArray, sampler_LPW_MaskArray), p1.w, t, p1.x, w);
+        s.metallic = mask.r;
+        s.occlusion = mask.g;
+        s.smoothness = mask.a;
+    }
+
+    return s;
+}
+
+LPWSurface LPW_LerpSurface(LPWSurface a, LPWSurface b, float t)
+{
+    LPWSurface s;
+    s.albedo = lerp(a.albedo, b.albedo, t);
+    s.normalWS = normalize(lerp(a.normalWS, b.normalWS, t));
+    s.metallic = lerp(a.metallic, b.metallic, t);
+    s.occlusion = lerp(a.occlusion, b.occlusion, t);
+    s.smoothness = lerp(a.smoothness, b.smoothness, t);
+    return s;
+}
+
+// A palette entry with its top/side variants (MP-02).
+LPWSurface LPW_SampleEntry(float index, LPWTriplanarInput t, float defaultSmoothness)
+{
+    float4 p4 = LPW_PaletteParam(index, 4);
+    LPWSurface side = LPW_SampleSurfaceRows(index, 0, t, defaultSmoothness, p4.w);
+    if (p4.z < 0.5)
+    {
+        return side;
+    }
+
+    float topWeight = smoothstep(p4.x, p4.y, t.normalWS.y);
+    if (topWeight <= 0.0)
+    {
+        return side;
+    }
+
+    LPWSurface top = LPW_SampleSurfaceRows(index, 2, t, defaultSmoothness, p4.w);
+    return LPW_LerpSurface(side, top, topWeight);
+}
+
+// The surface of a fragment: two materials blended (Blended) or the triangle's dominant one (Hard-Edged), then tinted.
+LPWSurface LPW_TerrainSurface(LPWVertexMaterials m, LPWTriplanarInput t, float defaultSmoothness)
+{
+    float matA = m.ids.x;
+    float matB = m.ids.y;
+    float blend = m.blend;
+    if (_LPW_BlendMode > 0.5)
+    {
+        // Flagged triangles carry their dominant material in A; others have one blend value at all corners.
+        matA = (m.ids.z > 0.5 || blend < 0.5) ? matA : matB;
+        blend = 0.0;
+    }
+
+    LPWSurface s = LPW_SampleEntry(matA, t, defaultSmoothness);
+    if (blend > 0.002 && matB != matA)
+    {
+        s = LPW_LerpSurface(s, LPW_SampleEntry(matB, t, defaultSmoothness), blend);
+    }
+
+    s.albedo *= m.tint;
+    return s;
 }
 
 #endif

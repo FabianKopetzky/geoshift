@@ -59,6 +59,29 @@ namespace LowPolyWorldbuilder.Tests
             return h;
         }
 
+        /// <summary>
+        /// Maps every vertex to the first vertex at exactly the same position: material seams give triangles their own
+        /// copies of shared vertices (DECISIONS.md T13-1), which topology checks must treat as one.
+        /// </summary>
+        public static int[] Weld(in MeshBuildResult mesh)
+        {
+            var first = new Dictionary<float3, int>(mesh.Vertices.Length);
+            var map = new int[mesh.Vertices.Length];
+            for (int i = 0; i < map.Length; i++)
+            {
+                float3 p = mesh.Vertices[i].Position;
+                if (!first.TryGetValue(p, out int id))
+                {
+                    id = i;
+                    first.Add(p, i);
+                }
+
+                map[i] = id;
+            }
+
+            return map;
+        }
+
         /// <summary>Meshes the whole field in one region and checks that every edge is shared by exactly two triangles.</summary>
         public static void AssertWatertight(TerrainField field)
         {
@@ -70,12 +93,13 @@ namespace LowPolyWorldbuilder.Tests
                 Assert.That(mesh.TriangleCount, Is.GreaterThan(0));
                 var directed = new HashSet<long>();
                 NativeArray<uint> indices = mesh.Indices.AsArray();
+                int[] weld = Weld(mesh);
                 for (int t = 0; t < indices.Length; t += 3)
                 {
                     for (int e = 0; e < 3; e++)
                     {
-                        long a = indices[t + e];
-                        long b = indices[t + (e + 1) % 3];
+                        long a = weld[indices[t + e]];
+                        long b = weld[indices[t + (e + 1) % 3]];
                         if (!directed.Add((a << 32) | b))
                         {
                             Assert.Fail($"Directed edge {a}->{b} used twice");

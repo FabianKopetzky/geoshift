@@ -44,7 +44,7 @@ namespace LowPolyWorldbuilder
                 _extent.Tiles.Add(new int2(t.x, t.y));
             }
 
-            _palette = new PaletteBinder();
+            _palette = new PaletteBinder(asset.Palette, asset.MaterialBlendMode);
             _material = new Material(terrainShader) { name = "LPW Terrain (" + asset.name + ")", hideFlags = HideFlags.HideAndDontSave };
             ApplyShading();
             MeshView = new FieldMeshView(Field, parent, new FieldMeshViewSettings
@@ -86,15 +86,40 @@ namespace LowPolyWorldbuilder
             }
         }
 
-        /// <summary>Remeshes changed sections nearest to <paramref name="viewer"/> first. Call once per editor or player frame.</summary>
-        public void Update(float3 viewer) => MeshView.Update(viewer);
+        /// <summary>Binds the world's material palette and blend mode (T-13).</summary>
+        public PaletteBinder Palette => _palette;
 
-        /// <summary>Copies shading settings from the asset to the terrain material.</summary>
+        /// <summary>The terrain material of the editor view.</summary>
+        public Material TerrainMaterial => _material;
+
+        /// <summary>
+        /// Applies changed palette, blend mode and shading settings, then remeshes changed sections nearest to
+        /// <paramref name="viewer"/> first. Call once per editor or player frame.
+        /// </summary>
+        public void Update(float3 viewer)
+        {
+            _palette.Sync(Asset.Palette, Asset.MaterialBlendMode);
+            ApplyShading();
+            MeshView.Update(viewer);
+        }
+
+        /// <summary>Copies shading settings from the asset to the terrain material (no-op when unchanged).</summary>
         public void ApplyShading()
         {
-            _material.SetFloat("_ShadingStyle", (float)Asset.ShadingStyle);
-            _material.SetFloat("_HybridAngle", Asset.HybridAngle);
+            float style = (float)Asset.ShadingStyle;
+            if (_material.GetFloat(ShadingStyleId) != style)
+            {
+                _material.SetFloat(ShadingStyleId, style);
+            }
+
+            if (_material.GetFloat(HybridAngleId) != Asset.HybridAngle)
+            {
+                _material.SetFloat(HybridAngleId, Asset.HybridAngle);
+            }
         }
+
+        private static readonly int ShadingStyleId = Shader.PropertyToID("_ShadingStyle");
+        private static readonly int HybridAngleId = Shader.PropertyToID("_HybridAngle");
 
         /// <summary>
         /// Adds a tile to the extent: it starts flat at the asset's base height and blends into neighbouring tiles
