@@ -50,6 +50,14 @@ namespace LowPolyWorldbuilder.Editor.Core
                 world.ReleaseContext();
             }
 
+            // In Play Mode a World Bootstrap for the same world streams the baked data; the authoring view steps aside
+            // so the terrain is not drawn twice (DECISIONS.md T17-5).
+            if (Application.isPlaying && RuntimeStreams(world.Asset))
+            {
+                world.ReleaseContext();
+                return null;
+            }
+
             if (world.Context == null)
             {
                 string folder = world.Asset != null ? world.Asset.GetDataFolderPath() : null;
@@ -96,6 +104,19 @@ namespace LowPolyWorldbuilder.Editor.Core
 
                 world.ReleaseContext();
             }
+        }
+
+        private static bool RuntimeStreams(WorldAsset asset)
+        {
+            foreach (WorldBootstrap bootstrap in Object.FindObjectsByType<WorldBootstrap>(FindObjectsInactive.Exclude))
+            {
+                if (bootstrap.isActiveAndEnabled && bootstrap.World == asset)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static float3 ViewerPosition()

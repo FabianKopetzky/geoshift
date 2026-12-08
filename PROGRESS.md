@@ -21,33 +21,36 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-14 | Material paint tools | Done | EditMode 202/202, PlayMode 30/30, 0 warnings. Overhang: camera-facing paints front face and open ground only, All Surfaces reaches underside and hidden ground; fill thresholds and undo tested. 100 m dab 13.7 ms median on 4 × 4 km; whole-world fill 6.1 s (gate 10 s, `Docs/Benchmarks/T-14_Paint.md`). Manual: paint, fill and eyedropper in a world scene |
 | T-15 | Cave painting workflow | Done | EditMode 212/212, PlayMode 31/31, 0 warnings. 30 m cave: floor, walls and ceiling dressed by one Surface Classes command (all samples correct). Cutaway box, flipped box, plane and x-ray render as expected and restore the image exactly, nothing remeshed (captures `Logs/LPW/Screens/T-15_*.png`). Clip variants stripped from builds by `ClipVariantStripper`. Manual: LPW View overlay and Surface Classes in a cave world; a player build to confirm no `LPW_EDITOR_CLIP` variants (build report) |
 | T-16 | Chunk grid and terrain bake pipeline | Done | EditMode 220/220, PlayMode 35/35 (with T-17), 0 warnings. 4 × 4 km reference world: full bake 29.5 s (BK-09 gate 10 min), one brick → 1 chunk rebaked in 2.85 s, no change 0.47 s; 64 → 128 → 64 m leaves source files byte-identical and the archive byte-identical to the first bake; two bakes byte-identical (`Docs/Benchmarks/T-16_Bake.md`). Chunks are watertight across borders. Manual: Bake window (bake, cancel, clean, chunk size) on a world |
+| T-17 | Runtime load, unload and terrain streaming | Done | EditMode 220/220, PlayMode 35/35, 0 warnings. LoadAsync completes only when the ready area is active, with progress. 50 load/unload cycles: managed and native memory within 1%, no meshes or objects left. 5 km flight, 2 ms budget: worst tick 2.4 ms in warm-up, 1.8 ms after (gate 4 ms); GC in the measured pass equals the control pass without streaming. Product owner's TestWorld streams all 64 chunks (929k triangles) through a WorldBootstrap. Manual: fly the TestWorld in Play Mode with the Free Fly Camera |
 
 ## Next session
-**Phase 1 is implemented (T-00 to T-15).** T-13, T-14 and T-15 are Done and wait for product owner review; T-00 to
-T-12 are approved. Next: **T-16 (Chunk grid and terrain bake pipeline; CH-01 to CH-05, BK-01 to BK-04, BK-09, DS-05,
-WA-07)**, the first Phase 2 ticket.
+**T-16 and T-17 are Done** and wait for product owner review, together with T-13 to T-15; T-00 to T-12 are approved.
+Next: **T-18 (Terrain collision and readiness API; TC-30 to TC-32, RT-11 collision radius, RT-12)**.
 
-1. **Review first (product owner):** T-13 to T-15 manual checks in their PROGRESS rows and CHANGELOG "How to use"
-   paragraphs. Fix review findings before starting T-16.
-2. **Read first for T-16:** the T-16 ticket, CH-01 to CH-05, BK-01 to BK-04, BK-09, DS-05, WA-07, DECISIONS T02-x
-   (brick format, implicit ground), T06-x (data store, tile files), P-4 to P-7 (world size, tiles, resolution), open
-   issue **O-1** (terrain visual and collision layers, T-17/T-18), and `Runtime/Terrain/Meshing/SurfaceNetsMesher.cs`,
-   `FieldMeshView.cs` (sections of 4³ bricks), `Runtime/Data/*` (tile store, hashing).
-3. **Ask the product owner before coding**, at least: chunk size default (ticket: 64 m, switchable to 128 m) versus
-   the section size (4 bricks = 32 m) and tile size; whether the archive lives in `StreamingAssets` or an addressable/
-   asset bundle; Deflate via `System.IO.Compression` (available in Unity 6 players) or a custom codec; whether baked
-   meshes keep the editor jitter and seed (`MeshSettings`).
-4. **Constraints:** never write source tile files during a bake (byte-identical gate); deterministic blob order; bake
-   in the background with cancel (reuse the `Progress` pattern of `Editor.Painting.FillTask`); cache under
-   `Library/LowPolyWorldbuilder/<worldGuid>/`; new runtime folders must follow the namespace and dependency rules
-   (`Streaming`, `Baking` are new namespaces: add them to the dependency table in DECISIONS T00-2 and the
-   architecture test).
-5. **Benchmark:** full bake of the synthetic 4 × 4 km world (generation alone takes about 3 minutes in batch mode;
-   `Editor/Benchmarks/PaintBenchmark.cs` shows the setup), report to `Docs/Benchmarks/T-16_Bake.md` against BK-09.
-6. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, now in BACKLOG, no ticket yet), the T-09 sample `.bak` files (never commit their
-   untracked `.meta` files; stage with `git add -A -- . ':!Samples/Tickets/T-09'`).
+1. **Review first (product owner):** fly the TestWorld (`Assets/_WorldData/TestWorld.unity`, Free Fly Camera on the
+   Main Camera, World Bootstrap object) in Play Mode; bake again after edits (*Tools > Low Poly Worldbuilder > Bake*).
+   Check the T-13 to T-17 "How to use" paragraphs. Fix review findings before starting T-18.
+2. **Read first for T-18:** the T-18 ticket, TC-30 to TC-32, RT-11, RT-12, DECISIONS T16-x (blob format, quantisation)
+   and T17-x (polled `IChunkSource`, `IChunkLayer` with `BeginFrame`/`EndFrame`, pools, JIT warm-up), and
+   `Runtime/Streaming/Layers/TerrainVisualLayer.cs` (the pattern for `TerrainCollisionLayer`: load slots, budgeted
+   main-thread work), `Runtime/Streaming/ChunkStreamer.cs`, `Runtime/Baking/TerrainBlob.cs`.
+3. **Ask the product owner before coding**, at least: whether collision uses LOD0 or a coarser collision mesh by
+   default; the collision layer and tag defaults; what a "surface tag" is (palette entry field?) for `SurfaceLookup`.
+4. **Constraints:** blob v2 adds the per-triangle material table; old v1 blobs must still load or force a rebake
+   (bump `TerrainBakeSettings.Revision`, so every chunk's hash changes); `Physics.BakeMesh` in a job (verify the Unity 6
+   signature); collider assignment within the frame budget; no GC after warm-up (extend the flight test with collision).
+5. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), the T-09 sample `.bak` files (never
+   commit their untracked `.meta` files; stage with `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
+- T-17: `WorldManager.LoadAsync` opens the archive on a worker thread, builds `WorldInstance` (own `NativeScope`,
+  disposing logs leaks), prewarms pools, then waits for `IsAreaReady`. `WorldRunner` (on the world root) ticks the
+  streamer in `LateUpdate`. Layers implement `IChunkLayer`; `Activate` may return false to continue next frame. Tests
+  tick `world.Tick()` manually with `world.Runner.enabled = false`. `StreamingTestWorld` (PlayMode tests) bakes a
+  synthetic world with the runtime baker into a temp archive. Measure GC with the "GC Allocated In Frame" recorder
+  against a control pass (`System.GC` per-thread counters return 0 in Unity's Mono).
+- T-16: `WorldBaker` drives `IBakeStep`s by slots; dirty detection is the summed brick hash over a ±1 brick footprint.
+  Benchmark: `BakeBenchmark.RunFromCommandLine` (about 3 minutes in batch mode).
 - T-15: editor view state lives in `ScriptableSingleton`s (`SectionViewController`, `EditorLayerRegistry`), bootstrapped
   after each domain reload; they re-apply every editor update and switch off in Play mode. Future layers (foliage,
   objects, zones) implement `IEditorLayerToggle` (parameterless constructor = found automatically) and their shaders

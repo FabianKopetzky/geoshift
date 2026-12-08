@@ -53,6 +53,18 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             }
         }
 
+        /// <summary>Hides the renderer but keeps its mesh (free it later with <see cref="ClearMesh"/>).</summary>
+        internal void Deactivate()
+        {
+            GameObject.SetActive(false);
+        }
+
+        /// <summary>Frees the mesh's data.</summary>
+        internal void ClearMesh()
+        {
+            Mesh.Clear();
+        }
+
         /// <summary>Hides the renderer and clears its mesh (back to the pool).</summary>
         internal void Hide()
         {

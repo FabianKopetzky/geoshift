@@ -74,3 +74,11 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-16) Bake on demand before Play Mode (or a warning when the archive is older than the source tiles); today Play
   Mode streams the last bake.
 - (T-16) Bake window: per-step statistics once more steps exist (foliage, objects).
+- (T-17) Android: `AsyncReadManager` cannot read StreamingAssets inside the APK; copy the archive to persistent storage
+  on first start or read through `UnityWebRequest` (T-22, platform support).
+- (T-17) Pools grow beyond the prewarm when a source moves into denser terrain (more sections per chunk than
+  `PrewarmSectionsPerChunk`); a later top-up in budgeted steps would avoid the rare `new GameObject` after warm-up.
+- (T-17) Far terrain: 1.5 km at 64 m chunks keeps about 1,700 chunks active; T-19 LODs should cut renderers and
+  triangles at distance.
+- (T-17) `EditorWorldHost.RuntimeStreams` searches the scene for bootstraps every editor update in Play Mode (editor
+  only, small); cache it per Play Mode session if it shows up in profiles.

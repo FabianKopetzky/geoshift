@@ -4,6 +4,34 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-17 · Runtime load, unload and terrain streaming
+- `WorldManager.LoadAsync(asset, WorldLoadOptions, CancellationToken)` returns a `WorldInstance` once every terrain
+  chunk within `ReadyRadius` (default 128 m) is active, reporting progress (fraction of those chunks active);
+  `WorldManager.Unload` / `UnloadAsync` tear down in reverse order (layers, streamer, source, pools, container scene,
+  registry). `WorldInstance`: `Grid`, `Interests`, `Source`, `Streamer`, `TerrainLayer`, `Root`, `PauseStreaming`,
+  `ResumeStreaming`, `ForceRefresh`, `IsAreaReady`, `GetAreaProgress`.
+- `Streaming.ChunkStreamer`: per-layer state machine (Unloaded, Queued, Loading, Ready, Active, Unloading), priority
+  heap by distance and view direction, cancellation of obsolete loads, unload hysteresis, concurrent-load cap and a
+  main-thread `FrameBudget`. `IInterestSource`, `PointInterestSource`, `TransformInterestSource`, `InterestSet`.
+- `Streaming.BakedChunkSource`: async file reads (`AsyncReadManager`) with LZ4 decompression in a Burst job;
+  `Streaming.Layers.TerrainVisualLayer` decodes in a Burst job and uploads sections with `SetVertexBufferData` within
+  the budget, using pooled renderers (`SectionRendererPool`) and pooled load buffers; prewarmed during the load.
+- `Streaming.RuntimeContainer`: each world gets its own additive scene (or a root in the active scene).
+- `WorldBootstrap` component (*Add Component > Low Poly Worldbuilder > World Bootstrap*) for zero-code loading.
+- `Settings.LayerRadii` and `Settings.StreamingSettings` (O-1, O-2 resolved, DECISIONS T17-1, T17-2).
+- In Play Mode the authoring view steps aside for a `WorldBootstrap` of the same world (DECISIONS T17-6).
+- Tests: load completes only when the ready area is active, with progress; moving source with hysteresis, pause and
+  refresh; 50 load/unload cycles keep managed and native memory within 1% and leave no meshes or objects; a 5 km
+  flight at 2 ms budget has no tick above 4 ms and no GC allocation from streaming.
+- How to use: bake the world first (*Tools > Low Poly Worldbuilder > Bake*, see T-16). In the world's scene add an
+  empty GameObject with **World Bootstrap**, set *World* to the world asset and *Interest* to your camera or player
+  (empty uses the main camera). Enter Play Mode: the terrain streams around the interest (1.5 km visual radius by
+  default; *Radii* and *Streaming* on the component tune it). In the product owner's test scene
+  (`Assets/_WorldData/TestWorld.unity`) the Main Camera has a **Free Fly Camera**: hold the right mouse button to look,
+  WASD to fly, Q/E (or Ctrl/Space) for down/up, Shift to fly faster, the mouse wheel changes the speed. Play Mode shows
+  the last bake: after editing, bake again. From code: `var world = await WorldManager.LoadAsync(asset,
+  new WorldLoadOptions { InterestTransform = player })` and `await WorldManager.UnloadAsync(world)`.
+
 ### T-16 · Chunk grid and terrain bake pipeline
 - `Core.ChunkGrid` (chunk size in whole bricks, 16–512 m, default 64 m; position, brick and section conversions,
   bounds, radius queries, chunks affected by a brick). `WorldAsset.CreateChunkGrid()`, `WorldAsset.MeshSeed`.

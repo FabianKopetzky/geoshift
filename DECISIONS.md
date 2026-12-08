@@ -751,6 +751,51 @@ time budget, shows the Progress API bar with cancel, and cancels before an assem
 `StartBake`, not `Start`, because Unity treats `Start` on a ScriptableObject as a message. `BakeSource` uses the open
 authoring field (marked busy) or loads the tiles into a temporary field.
 
+## T-17
+
+### T17-1 · Layers live in `Streaming.Layers` (resolves O-1)
+`TerrainVisualLayer` (and later `TerrainCollisionLayer`) implement `IChunkLayer` in `Streaming.Layers`; meshing and
+section renderers stay in Terrain.
+
+### T17-2 · `LayerRadii` lives in Settings (resolves O-2)
+`Settings.LayerRadii` (terrain visual 1,500 m, terrain collision 150 m) and `Settings.StreamingSettings` (frame
+budget 2 ms, 8 concurrent loads, unload margin 32 m, view-direction weight 0.5). Streaming consumes both.
+
+### T17-3 · Polled requests instead of `Awaitable<ChunkPayload>`
+Contract 3.4 asks for `Awaitable<ChunkPayload> LoadAsync(...)`. An awaitable per chunk allocates (state machine,
+continuation), which breaks RT-17 (no GC after warm-up). `IChunkSource` instead starts a read into a pooled
+`ChunkReadRequest` and returns a `JobHandle` (`BeginRead`, `EndRead`, `Cancel`): `AsyncReadManager` reads the blob,
+a Burst job decompresses it, the layer chains its own decode job. The streamer polls `IsCompleted` each frame.
+`IChunkLayer` accordingly is `Load(entry)`, `PollLoaded(entry, out failed)`, `Activate(entry, FrameBudget)` (returns
+false to continue next frame, so a large chunk uploads over several frames), `Deactivate`, `Release`, and
+`BeginFrame` / `EndFrame(budget)` for per-frame housekeeping. A `LiveChunkSource` for the editor can implement the
+same interface later. `IWorldModule` (3.5) is not needed yet; it arrives with the first module.
+
+### T17-4 · Pools
+Each `TerrainSectionRenderer` owns its mesh, so `SectionRendererPool` is also the mesh pool (the ticket's separate
+`MeshPool`). Native load buffers (`LoadSlot`: read request, decoded mesh) are pooled separately and go back as soon as
+a chunk is uploaded, so there are about as many as concurrent loads (24 in the 5 km flight), not one per active chunk.
+Released meshes are cleared in `EndFrame` while the budget lasts. `WorldManager.LoadAsync` prewarms renderers and
+records for the chunks within reach of the start position, 256 per frame (`WorldLoadOptions.Prewarm`).
+
+### T17-5 · JIT warm-up in the editor
+In the editor (Mono JIT) the first unload of a chunk cost 2–3 ms of compile time in a later frame, enough to break the
+4 ms spike gate. `Core.JitWarmup.Prepare` compiles the streaming types when a world is created. In IL2CPP players it
+does nothing measurable.
+
+### T17-6 · Streaming owns the view in Play Mode
+`EditorWorldHost` releases the authoring view in Play Mode when an active `WorldBootstrap` loads the same world, so
+the baked runtime path is what you see (product principle 4); a scene without a bootstrap keeps the authoring view.
+The runtime world lives in its own additive scene (`RuntimeContainer`, or `WorldContainerMode.ActiveScene`).
+
+### T17-7 · Review gate evidence (product owner 2026-12-08)
+No sample scene (P-8): the free-fly camera (`Assets/_WorldData/FreeFlyCamera.cs`, outside the repo) and a
+`WorldBootstrap` are in the product owner's TestWorld scene. The profiler capture is replaced by an automated
+PlayMode test: 5.6 km strip, default radii, 2 ms budget, the streamer ticked once per frame at 8 m per frame; a
+warm-up round trip (out and back) and a measured pass check the worst tick; GC is read from the "GC Allocated In
+Frame" counter and compared with a control pass of the same loop without streaming (the test runner itself allocates
+about 290 KB per pass).
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)
@@ -790,11 +835,9 @@ Changes WA-03, WA-04 and ST-22 (the Requirements Specification is annotated):
 
 ## Open issues found in the documents (to resolve in the named ticket)
 
-- **O-1 (T-17/T-18):** `Terrain.TerrainVisualLayer` and `Terrain.Collision.TerrainCollisionLayer` implement
-  `Streaming.IChunkLayer`, but Terrain may not reference Streaming. Proposal: place the layer classes in
-  `Streaming` (e.g. `Streaming.Layers`), keeping meshing and collision building in Terrain.
-- **O-2 (T-21):** `WorldRuntimeSettings` holds `LayerRadii`, but Settings may only use Core and Data. Proposal:
-  define `LayerRadii` in Settings; Streaming consumes it.
+- **O-1 (resolved in T-17, T17-1):** the layer classes live in `Streaming.Layers`; meshing and collision building stay
+  in Terrain.
+- **O-2 (resolved in T-17, T17-2):** `LayerRadii` is defined in Settings; Streaming consumes it.
 - **O-3 (resolved in T-13, T13-1):** MP-03 asks for up to four blended materials per surface point, the voxel format
   stores two (MatA, MatB, Blend). Decision: two per voxel and two per triangle; slots 3 and 4 stay reserved.
 - **O-4 (T-35/T-37):** the map's zone overlay needs Maps to read Zones, which 2.3 forbids. Proposal: allow

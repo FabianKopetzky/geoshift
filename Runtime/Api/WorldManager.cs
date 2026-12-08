@@ -1,5 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Streaming;
 using UnityEngine;
 
 namespace LowPolyWorldbuilder
@@ -11,7 +16,6 @@ namespace LowPolyWorldbuilder
     /// This registry is the only static mutable state in the tool (PK-04). It is cleared on domain reload,
     /// when Play Mode starts with domain reload disabled, and when Play Mode exits; any world still registered
     /// at that point was not unloaded by its owner and is disposed with a warning.
-    /// Loading (<c>LoadAsync</c>) arrives in T-17.
     /// </remarks>
     public static class WorldManager
     {
@@ -19,6 +23,107 @@ namespace LowPolyWorldbuilder
 
         /// <summary>All currently registered worlds, in registration order.</summary>
         public static IReadOnlyList<WorldInstance> Instances => s_Instances;
+
+        /// <summary>
+        /// Loads a baked world (RT-01, RT-02): opens its chunk archive off the main thread, creates the runtime container
+        /// and streaming, and completes once every terrain chunk within <see cref="WorldLoadOptions.ReadyRadius"/> of the
+        /// initial interest position is active. Streaming continues in the background afterwards.
+        /// </summary>
+        /// <param name="asset">The world.</param>
+        /// <param name="options">Interest source, ready radius, progress, container and streaming settings; null for defaults.</param>
+        /// <param name="cancellationToken">Cancels the load; the partly loaded world is unloaded.</param>
+        /// <exception cref="FileNotFoundException">The world has not been baked (or the build lacks its archive).</exception>
+        /// <remarks>Play Mode and players only. Await it, or use <c>.GetAwaiter().OnCompleted</c> from callbacks.</remarks>
+        public static async Awaitable<WorldInstance> LoadAsync(WorldAsset asset, WorldLoadOptions options = null, CancellationToken cancellationToken = default)
+        {
+            if (asset == null)
+            {
+                throw new ArgumentNullException(nameof(asset));
+            }
+
+            options = options ?? new WorldLoadOptions();
+            string path = string.IsNullOrEmpty(options.ArchivePath) ? ArchivePaths.Resolve(asset.Guid) : options.ArchivePath;
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException($"World '{asset.name}' has no baked data at {path}. Bake it first (Tools > Low Poly Worldbuilder > Bake).", path);
+            }
+
+            await Awaitable.BackgroundThreadAsync();
+            ChunkArchive archive = ChunkArchive.Open(path);
+            await Awaitable.MainThreadAsync();
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var world = new WorldInstance(asset, archive, options);
+            try
+            {
+                IInterestSource source = options.InterestTransform != null
+                    ? new TransformInterestSource(options.InterestTransform, options.Radii)
+                    : (IInterestSource)new PointInterestSource(options.InitialPosition, options.Radii);
+                world.Interests.Add(source);
+                Unity.Mathematics.float3 center = source.Position;
+                options.Progress?.Report(0f);
+                if (options.Prewarm)
+                {
+                    // Pools for the chunks within reach of the start (plus the unload margin), a few hundred per frame.
+                    int chunks = world.CountTerrainChunks(center, options.Radii.TerrainVisual + options.Streaming.UnloadMargin);
+                    int renderers = (int)Math.Ceiling(chunks * options.PrewarmSectionsPerChunk);
+                    int slots = 2 * Math.Max(1, options.Streaming.MaxConcurrentLoads);
+                    for (int done = 0; done < renderers; )
+                    {
+                        done = Math.Min(renderers, done + 256);
+                        world.TerrainLayer.Prewarm(done, chunks, slots);
+                        await Awaitable.NextFrameAsync(cancellationToken);
+                    }
+
+                    world.TerrainLayer.Prewarm(0, chunks, slots);
+                }
+
+                while (true)
+                {
+                    float progress = options.ReadyRadius > 0f ? world.GetAreaProgress(center, options.ReadyRadius) : 1f;
+                    options.Progress?.Report(progress);
+                    if (progress >= 1f)
+                    {
+                        break;
+                    }
+
+                    await Awaitable.NextFrameAsync(cancellationToken);
+                    if (world.IsDisposed)
+                    {
+                        throw new OperationCanceledException("The world was unloaded while loading.");
+                    }
+                }
+
+                return world;
+            }
+            catch
+            {
+                world.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Unloads a world (RT-03): chunks, pooled objects, GPU buffers, native memory and the runtime container. Safe to
+        /// call more than once and with null. The container scene finishes unloading asynchronously.
+        /// </summary>
+        public static void Unload(WorldInstance world) => world?.Dispose();
+
+        /// <summary>Unloads a world and waits until its container scene is gone (RT-03).</summary>
+        public static async Awaitable UnloadAsync(WorldInstance world)
+        {
+            if (world == null)
+            {
+                return;
+            }
+
+            world.Dispose();
+            AsyncOperation unload = world.ContainerUnload;
+            if (unload != null)
+            {
+                await unload;
+            }
+        }
 
         /// <summary>Adds a world to the registry. Called by <see cref="WorldInstance"/> itself.</summary>
         /// <param name="world">The world to add. Ignored if null or already registered.</param>
