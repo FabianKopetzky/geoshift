@@ -30,6 +30,12 @@ namespace LowPolyWorldbuilder.Samples.Tickets
             Build("T-08", "FieldPicking", ConfigureT08, typeof(T08PickingDemo));
             Build("T-09", "ScriptedSculpt", typeof(T09SculptDemo));
             Build("T-09", "SculptSandbox", ConfigureT09Sandbox);
+            Build("T-10", "CliffWall", ConfigureT10CliffWall);
+            foreach (T10View view in new[] { T10View.Overview, T10View.Extrude, T10View.Undercut, T10View.Flatten, T10View.Level })
+            {
+                Build("T-10", "Scripted" + view, demo => demo.GetComponent<T10TerraformDemo>().View = view, typeof(T10TerraformDemo));
+            }
+
             AssetDatabase.SaveAssets();
         }
 
@@ -91,6 +97,20 @@ namespace LowPolyWorldbuilder.Samples.Tickets
             camera.farClipPlane = 2000f;
             camera.transform.position = new Vector3(-55f, 45f, -75f);
             camera.transform.LookAt(new Vector3(0f, 4f, 0f));
+        }
+
+        private static void ConfigureT10CliffWall(GameObject demo)
+        {
+            WorldAsset asset = T10CliffWallBuilder.Build(PackagePaths.GetToolPath("Samples/Tickets/T-10"));
+            var world = new GameObject("World").AddComponent<WorldAuthoring>();
+            world.Asset = asset;
+            world.ShowBounds = true;
+            UnityEngine.Object.DestroyImmediate(demo);
+
+            Camera camera = UnityEngine.Object.FindAnyObjectByType<Camera>();
+            camera.farClipPlane = 2000f;
+            camera.transform.position = new Vector3(-6f, 40f, -70f);
+            camera.transform.LookAt(new Vector3(0f, 12f, 10f));
         }
 
         private static void ConfigureT08(GameObject demo)

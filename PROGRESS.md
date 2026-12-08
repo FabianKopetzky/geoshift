@@ -14,17 +14,27 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-07 | World scene, editor world view and setup wizard | Approved | EditMode 109/109, PlayMode 11/11, 0 warnings. Manual: run the wizard, toggle grid/bounds overlay, enter Play Mode |
 | T-08 | Brush engine and field picking | Approved | EditMode 133/133, PlayMode 12/12, 0 warnings. Raycast 0.013 ms mean on 4 × 4 km. Manual: LPW Test Brush cursor in the T-08 scene (cave, overhang), overlay, shortcuts |
 | T-09 | Field operations, undo and first sculpt tools | Approved | EditMode 148/148, PlayMode 14/14, 0 warnings. 16-voxel dab visible in 11.5 ms; 200 strokes undo/redo bit-exact; 1,000 fuzzed ops watertight. Manual: Raise / Lower, Smooth, Ctrl, Shift and Ctrl+Z in T-09_SculptSandbox |
-| T-10 | Flatten, Level, Extrude and Undercut | Not started | |
+| T-10 | Flatten, Level, Extrude and Undercut | Done | EditMode 163/163, PlayMode 20/20, 0 warnings. Ledge, overhang (with lip), Flatten within one voxel, Level to target; one undo step per stroke. Topology guard keeps meshes manifold. Screenshots in `Samples/Tickets/T-10/Screenshots~/`. Manual: tools in T-10_CliffWall |
+| T-11 | Path editor and Cave tool | Not started | |
 
 ## Next session
-1. Start T-10 (Flatten, Level, Extrude, Undercut). New tools derive from `Editor.Tools.SculptTool` (or `WorldTool`)
-   and implement ops as `IFieldOp` structs run through `FieldOpRunner`; register each generic op job with
-   `RegisterGenericJobType` like `BrushOp`.
-2. O-7 is decided: Shift-drag smooths, Shift-click without a drag draws a straight line from the last dab (build
-   with stroke modes, BACKLOG BR-03).
-3. The scene view tile expansion UI (BACKLOG, T07-3) can now use field picking.
+1. Product owner review of T-10: open `Samples/Tickets/T-10/T-10_CliffWall.unity`, pick *Flatten*, *Level*, *Extrude*
+   and *Undercut* (scene view tool bar or Tools > Low Poly Worldbuilder). Flatten: first click sets the plane, drag the
+   arrow or rings, PageUp/PageDown, Esc. Level: type a height or *Pick*, *Limit range*. Extrude: drag from the wall
+   (Ctrl pushes in). Undercut: click the wall, drag into it, *Lip*. Ctrl+Z undoes a whole stroke.
+2. Then T-11 (Path editor and Cave tool). `SweptOp` (round-cone segments) can carry path segments; BACKLOG lists curved
+   sweeps.
+3. Still open from before: stroke modes (BACKLOG BR-03, O-7 decided), scene view tile expansion UI (T07-3).
 
 ## Handoff notes for the next agent
+- T-10: drag tools derive from `Editor.Tools.SweepTool` (`WorldTool.UsesDabs = false`, `StrokeDrag` with the mouse
+  ray, `FieldUndoStack.RevertRecording` to re-apply while dragging). `WorldTool.ToolGUI` draws handles and reads keys
+  before the tool handles the mouse. `SculptTool.ApplyOp(context, op, materialSource)` runs any `IFieldOp` with undo
+  and timing; pass a surface point so new terrain far from solid voxels gets that surface's material.
+- Every op now passes `TopologyGuard` (DECISIONS T10-4): sharp ops no longer give non-manifold meshes. New op types
+  need a `RegisterGenericJobType` line for `PrepareJob<T>` and `FieldOpJob<T>` in `FieldOpRunner.cs`.
+- `Samples/Tickets/T-09/*.lpwt.bak` were committed with T-09 (data store backups); Unity creates untracked `.meta` files
+  for them. Left as is; decide whether sample data should drop its backups.
 - The product owner approved T-00 to T-09 (2026-12-08). Next ticket: T-10. Default German keyboard note: `[`/`]`
   are AltGr keys there; the user can rebind in Edit > Shortcuts (they accepted the defaults).
 - Undo: `SculptTool.UndoStackOf(context)` returns the world's `FieldUndoStack`; pass it as the recorder to

@@ -30,6 +30,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         private AuthoringContext _strokeContext;
         private uint _strokeSeed;
         private int _strokeCount;
+        private bool _dragActive;
 
         /// <summary>Largest picking distance in metres.</summary>
         public float MaxPickDistance { get; set; } = 10000f;
@@ -44,7 +45,16 @@ namespace LowPolyWorldbuilder.Editor.Tools
         public float3 ViewDirection { get; private set; } = new float3(0f, 0f, 1f);
 
         /// <summary>True while a stroke is in progress.</summary>
-        public bool InStroke => _sampler.Active;
+        public bool InStroke => _sampler.Active || _dragActive;
+
+        /// <summary>
+        /// True (default) for brush tools that apply dabs along the stroke. Drag tools (T-10: Extrude, Undercut) return
+        /// false and get <see cref="StrokeDrag"/> with the mouse ray instead.
+        /// </summary>
+        protected virtual bool UsesDabs => true;
+
+        /// <summary>Mouse position (GUI points) where the current stroke started.</summary>
+        protected Vector2 StrokeStartMouse { get; private set; }
 
         /// <summary>Strokes completed since the tool was activated.</summary>
         public int StrokeCount => _strokeCount;
@@ -96,6 +106,25 @@ namespace LowPolyWorldbuilder.Editor.Tools
         /// <param name="strength">Signed strength, -1 to 1.</param>
         protected abstract void Dab(AuthoringContext context, in BrushShape shape, in BrushDab dab, float strength);
 
+        /// <summary>
+        /// Drag tools only (<see cref="UsesDabs"/> false): called for every mouse drag of a stroke with the mouse ray,
+        /// whether or not it hits the terrain. <see cref="AfterDabs"/> follows.
+        /// </summary>
+        /// <param name="context">The world being edited.</param>
+        /// <param name="ray">World ray under the mouse.</param>
+        /// <param name="mousePosition">Mouse position in GUI points.</param>
+        protected virtual void StrokeDrag(AuthoringContext context, Ray ray, Vector2 mousePosition)
+        {
+        }
+
+        /// <summary>
+        /// Called at the start of every scene view event, before the tool handles the mouse: draw handles and gizmos,
+        /// react to keys. Using the event (<c>Event.Use</c>) keeps the tool from starting a stroke with it.
+        /// </summary>
+        protected virtual void ToolGUI(AuthoringContext context, SceneView view, Event e)
+        {
+        }
+
         /// <summary>Called after the dabs of one mouse event were applied (at least one), for example to remesh once.</summary>
         protected virtual void AfterDabs(AuthoringContext context)
         {
@@ -145,6 +174,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
             brush.InvertHeld = EditorGUI.actionKey;
             brush.SmoothHeld = e.shift;
             AuthoringContext context = FindContext();
+            ToolGUI(context, view, e);
 
             switch (e.GetTypeForControl(id))
             {
@@ -170,7 +200,16 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 case EventType.MouseDrag:
                     if (GUIUtility.hotControl == id)
                     {
-                        if (UpdateCursor(context, view, e.mousePosition) && context == _strokeContext)
+                        if (_dragActive)
+                        {
+                            UpdateCursor(context, view, e.mousePosition);
+                            if (context == _strokeContext)
+                            {
+                                StrokeDrag(_strokeContext, HandleUtility.GUIPointToWorldRay(e.mousePosition), e.mousePosition);
+                                AfterDabs(_strokeContext);
+                            }
+                        }
+                        else if (UpdateCursor(context, view, e.mousePosition) && context == _strokeContext)
                         {
                             _dabs.Clear();
                             _sampler.MoveTo(CursorHit.Position, CursorHit.Normal, _dabs);
@@ -203,7 +242,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
                         UpdateCursor(context, view, e.mousePosition);
                     }
 
-                    if (HasCursorHit && context != null)
+                    if (HasCursorHit && context != null && !_dragActive)
                     {
                         DrawCursor(brush);
                     }
@@ -225,6 +264,14 @@ namespace LowPolyWorldbuilder.Editor.Tools
         {
             _strokeContext = context;
             _strokeSeed = Hash.Hash32((int)(EditorApplication.timeSinceStartup * 1000.0), 0x9E3779B9u);
+            StrokeStartMouse = Event.current != null ? Event.current.mousePosition : Vector2.zero;
+            if (!UsesDabs)
+            {
+                _dragActive = true;
+                StrokeBegin(context);
+                return;
+            }
+
             StrokeBegin(context);
             _dabs.Clear();
             _sampler.Begin(CursorHit.Position, CursorHit.Normal, Brush.SpacingMetres, _dabs);
@@ -252,12 +299,17 @@ namespace LowPolyWorldbuilder.Editor.Tools
 
         private void FinishStroke()
         {
-            if (!_sampler.Active)
+            if (!InStroke)
             {
                 return;
             }
 
-            _sampler.End();
+            if (_sampler.Active)
+            {
+                _sampler.End();
+            }
+
+            _dragActive = false;
             _strokeCount++;
             if (_strokeContext != null)
             {

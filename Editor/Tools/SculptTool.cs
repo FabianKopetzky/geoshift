@@ -11,10 +11,11 @@ using UnityEditor.SceneManagement;
 namespace LowPolyWorldbuilder.Editor.Tools
 {
     /// <summary>
-    /// Base of the brush sculpt tools (T-09): every dab becomes a <see cref="BrushOp"/> applied through
-    /// <see cref="FieldOpRunner"/>; a stroke is one undo step in the world's <see cref="FieldUndoStack"/>. Holding Shift
-    /// smooths with any sculpt tool (BR-08). The tool remeshes right after its dabs and measures the time from a dab to
-    /// its visible result for the overlay.
+    /// Base of the sculpt tools (T-09, T-10): by default every dab becomes a <see cref="BrushOp"/>; derived tools
+    /// override <see cref="Dab"/> or the drag hooks and run their own <see cref="IFieldOp"/> through <see cref="ApplyOp{TOp}"/>.
+    /// A stroke is one undo step in the world's <see cref="FieldUndoStack"/>. Holding Shift smooths with any brush sculpt
+    /// tool (BR-08). The tool remeshes right after its dabs and measures the time from a dab to its visible result for the
+    /// overlay.
     /// </summary>
     public abstract class SculptTool : WorldTool
     {
@@ -25,11 +26,14 @@ namespace LowPolyWorldbuilder.Editor.Tools
         private bool _waiting;
         private AuthoringContext _waitingContext;
 
-        /// <summary>What a dab does without modifiers.</summary>
-        protected abstract BrushOpMode Mode { get; }
+        /// <summary>What a default dab does without modifiers.</summary>
+        protected virtual BrushOpMode Mode => BrushOpMode.Raise;
 
         /// <summary>Name of the undo step of a stroke.</summary>
         protected abstract string UndoName { get; }
+
+        /// <summary>The undo stack recording the current stroke, or null outside a stroke.</summary>
+        protected FieldUndoStack StrokeUndo => _undo;
 
         /// <summary>The undo stack of a world, created on first use.</summary>
         public static FieldUndoStack UndoStackOf(AuthoringContext context) => context.GetOrCreateService(c => new FieldUndoStack(c.Field));
@@ -59,7 +63,24 @@ namespace LowPolyWorldbuilder.Editor.Tools
             }
 
             BrushOp op = BrushOp.Create(shape, mode, math.abs(strength), context.Field.VoxelSize, settings.Blend, settings.Direction, settings.PreserveVolume);
-            FieldOpResult result = _runner.Apply(context.Field, op, context.Extent, FieldOpSettings.Default, _undo);
+            ApplyOp(context, op);
+        }
+
+        /// <summary>
+        /// Applies an op to the world inside its extent, records it in the stroke's undo step and updates the overlay
+        /// timings.
+        /// </summary>
+        /// <param name="context">The world being edited.</param>
+        /// <param name="op">The op.</param>
+        /// <param name="materialSource">
+        /// Surface point whose material new terrain far from other solid voxels takes (<see cref="FieldOpSettings.AtSurface"/>),
+        /// or null for the default material.
+        /// </param>
+        protected FieldOpResult ApplyOp<TOp>(AuthoringContext context, TOp op, float3? materialSource = null) where TOp : unmanaged, IFieldOp
+        {
+            _runner ??= new FieldOpRunner(Scope);
+            FieldOpSettings settings = materialSource.HasValue ? FieldOpSettings.AtSurface(context.Field, materialSource.Value) : FieldOpSettings.Default;
+            FieldOpResult result = _runner.Apply(context.Field, op, context.Extent, settings, _undo);
 
             ref SculptTimings timings = ref BrushSession.instance.Timings;
             timings.LastOpMs = result.Milliseconds;
@@ -71,6 +92,8 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 _waitingSince = Stopwatch.GetTimestamp() - (long)(result.Milliseconds * Stopwatch.Frequency / 1000.0);
                 _meshedAtDab = context.MeshView.TotalSectionsMeshed;
             }
+
+            return result;
         }
 
         /// <inheritdoc/>

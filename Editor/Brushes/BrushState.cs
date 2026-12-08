@@ -130,6 +130,9 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         /// <summary>Timing of the last sculpt dabs (not saved).</summary>
         [NonSerialized] public SculptTimings Timings;
 
+        /// <summary>True while Level's eyedropper waits for a click to pick the target height (T-10, not saved).</summary>
+        [NonSerialized] public bool EyedropperArmed;
+
         /// <summary>Raised after a setting changed through <see cref="NotifyChanged"/>.</summary>
         public event Action Changed;
 

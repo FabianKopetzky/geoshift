@@ -4,6 +4,26 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-10 · Flatten, Level, Extrude and Undercut
+- `Terrain.Fields.Ops`: `PlaneOp` (Flatten), `HeightOp` (Level with optional max cut and max fill), `SweptOp` (sphere
+  swept along a path with a falloff-shaped radius profile and an optional lip; `Extrude` and `Undercut` factories),
+  `PlaneMode` (both, cut only, fill only), `SweptOpMode`.
+- `TopologyGuard`: a new `FieldOpRunner` step that removes checkerboard voxel faces so meshes stay manifold
+  (`FieldOpResult.TopologyFlips`).
+- `FieldUndoStack.RevertRecording`; `EndRecording` skips bricks that ended unchanged.
+- `FieldOpSettings.FallbackMaterial` and `FieldOpSettings.AtSurface`: new terrain far from other solid voxels takes the
+  material of the surface it was pulled from (tools pass the click or dab point).
+- `Editor.Tools`: *Flatten* (persistent plane with handles, PageUp/PageDown, Esc), *Level* (target height, eyedropper,
+  range limits), *Extrude* (normal, view or axis; drag sets the length; Ctrl pushes in) and *Undercut* (drag sets the
+  depth, back size, lip). `SweepTool` base for drag tools; `WorldTool.UsesDabs`, `StrokeDrag` and `ToolGUI` hooks;
+  `SculptTool.ApplyOp`. Overlay sections per tool; new settings in `SculptSettings`.
+- Tests: ledge, overhang with and without lip, Flatten within one voxel (flat and tilted), cut-only Flatten, Level fill
+  and cut, Level limits, one undo step per stroke, reverted drags equal one application, drag back to zero, drag
+  length, 300 fuzzed ops (finite, watertight).
+- Demo scenes `Samples/Tickets/T-10/T-10_CliffWall.unity` (cliff-wall world for the editor tools) and
+  `T-10_Scripted<View>.unity` (overview, ledge, overhang, flattened mound, levelled platform), with screenshots in
+  `Samples/Tickets/T-10/Screenshots~/` (a folder Unity does not import).
+
 ### T-09 · Field operations, undo and first sculpt tools
 - `Terrain.Fields.Ops`: `IFieldOp` (prepare plus per-voxel apply on a read-only `FieldRegion`), `FieldOpRunner`
   (Burst pipeline: region copy, op, material inheritance, re-normalisation, changed bricks only, extent clipping),

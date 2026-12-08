@@ -419,6 +419,60 @@ default material. `FieldOpSettings.MaterialOverride` forces a palette material; 
   at most 11.5 ms (gate 50 ms). A 48-voxel dab is visible after 49 ms, with no single call above 38 ms (gate 100 ms).
   Larger results arrive progressively through the mesh view's per-update section limit.
 
+## T-10
+
+### T10-1 · Flatten plane (product owner, 2026-12-08)
+ST-03 asks for a plane that "stays editable with a gizmo while the stroke is active", which cannot happen during a mouse
+drag. Decided with the product owner: the first click sets the plane (through the hit point, along the surface normal or
+horizontal); it **persists across strokes** and is shown as a disc with a height arrow and two rotation rings.
+PageUp/PageDown move it by one voxel, also while dragging. Escape or *New plane* in the overlay releases it. Each dab
+centres the brush on the plane, so a plane moved away from the surface is still reached.
+
+### T10-2 · Level range clamp (product owner, 2026-12-08)
+The "optional range clamp" of ST-04 limits **how far the surface moves**: at most *Max cut* metres down and *Max fill*
+metres up towards the target height, so terrain far from the target moves only part of the way and no slabs are left
+floating. Per voxel this is exact without knowing the column's surface: a voxel above the target is removed only if
+the old field shifted down by *Max cut* is air there (`max(d, min(plane, d(p + up·cut)))`, fill mirrored). Limits are
+clamped to 32 voxels because they widen the read region. Level treats the brush as a vertical column (weight from the
+horizontal slice through the brush centre), reaching from the brush to the target height.
+
+### T10-3 · Op details
+- `PlaneOp` and `HeightOp` blend each distance towards the target by brush weight × strength
+  (`d + w·(target − d)`), with the target `plane`, `max(d, plane)` (cut only) or `min(d, plane)` (fill only). A full-weight
+  voxel lands exactly on the plane; measured: within one voxel (gate), also for a tilted plane.
+- `SweptOp` is the union of 8 exact round cones between 9 radius samples, so the profile can follow the brush falloff
+  (`radius × lerp(tip, 1, falloff(t))`): a constant falloff gives a cylinder (ledge), a soft one a tapering ridge. Smooth
+  union or difference with the *Blend* setting. Extrude starts half a radius inside the surface; Undercut starts a
+  quarter radius outside the wall and runs along the reversed horizontal normal (the view direction when the normal is
+  nearly vertical). The lip is a horizontal capsule along the wall at the top of the opening that the carve leaves out.
+- Extrude and Undercut are drag tools: `WorldTool.UsesDabs` is false and `StrokeDrag` gets the mouse ray. The length is
+  the closest point of the mouse ray on the sweep line (vertical mouse distance when the line points at the camera).
+  While dragging the tool calls `FieldUndoStack.RevertRecording` and applies a new op for the current length, so the
+  terrain follows the mouse and the stroke stays one undo step; `EndRecording` now drops bricks that ended unchanged
+  (a drag back to zero records nothing). Ctrl with Extrude pushes the shape into the terrain.
+- Level's eyedropper: *Pick* in the overlay, then click the terrain (Esc cancels).
+- Material of new terrain far from solid voxels (ST-17 extension): T-09's inheritance looks two voxels around a new solid
+  voxel, so a long extrusion got the default material away from the wall. `FieldOpSettings.FallbackMaterial` replaces
+  the default in that case; the tools set it with `FieldOpSettings.AtSurface` from the click (Extrude, Undercut) or the
+  dab (Flatten, Level), so a ledge pulled from rock stays rock.
+- Screenshots for the review are copied from the PlayMode captures into `Samples/Tickets/T-10/Screenshots~/`; the `~`
+  keeps Unity from importing them as textures.
+
+### T10-4 · Topology guard (new step in the op pipeline)
+The T-10 fuzz test found non-manifold meshes after sharp ops (for example after the first random Undercut): Surface
+Nets joins two cells with four quads when their shared 2 × 2 voxel face has a checkerboard sign pattern (a feature
+thinner than a voxel). `FieldOpRunner` now runs `TopologyGuard` after the op and before the re-normaliser: every
+checkerboard face that touches a changed voxel gets its air corner nearest the surface made solid (inside the write
+region and the extent); only when no air corner may change does a changed solid corner become air. The guard repeats
+until no face is left (at most 32 passes; filling makes it converge). It changes the field by sub-voxel amounts and
+also applies to the T-09 brush ops. `FieldOpResult.TopologyFlips` counts the changes. Faces that touch no changed voxel
+(data from older versions or imports) are not repaired.
+- Measured: before the guard, a random fuzz produced non-manifold meshes after 3 to 31 ops (all four new ops); with it,
+  1,200 fuzzed ops (Flatten, Level, Extrude, Undercut; realistic and extreme sizes) stayed manifold.
+- Cost: a parallel job marks changed voxels next to a sign change; the single-threaded repair visits only those and
+  then only the voxels it flipped. The T-09 latency test measured a 16-voxel dab visible after at most 13.8 ms (gate
+  50 ms) and a 48-voxel dab after 58.9 ms with no call above 48 ms (T-09: 49 and 38 ms; limit 100 ms).
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

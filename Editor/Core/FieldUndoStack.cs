@@ -124,8 +124,29 @@ namespace LowPolyWorldbuilder.Editor.Core
         }
 
         /// <summary>
-        /// Ends the stroke and registers it as one Unity undo step named <paramref name="name"/>. A stroke that changed
-        /// nothing registers nothing.
+        /// Restores every brick recorded since <see cref="BeginRecording"/> to its content before the stroke and keeps
+        /// recording (T-10): drag tools such as Extrude revert and re-apply their op while the mouse moves, and the stroke
+        /// still ends as one undo step.
+        /// </summary>
+        public void RevertRecording()
+        {
+            if (!_recordingActive || _recording.Count == 0)
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<int3, byte[]> pair in _recording)
+            {
+                Decompress(pair.Value);
+                _field.WriteBrick(pair.Key, _buffer);
+            }
+
+            _field.CommitEdits();
+        }
+
+        /// <summary>
+        /// Ends the stroke and registers it as one Unity undo step named <paramref name="name"/>. Bricks that ended
+        /// unchanged are dropped; a stroke that changed nothing registers nothing.
         /// </summary>
         /// <returns>True if an undo step was registered.</returns>
         public bool EndRecording(string name)
@@ -140,11 +161,20 @@ namespace LowPolyWorldbuilder.Editor.Core
             foreach (KeyValuePair<int3, byte[]> pair in _recording)
             {
                 byte[] after = Capture(pair.Key);
+                if (SameBytes(pair.Value, after))
+                {
+                    continue;
+                }
+
                 entry.Bricks.Add(new BrickDelta { Brick = pair.Key, Before = pair.Value, After = after });
                 entry.Bytes += pair.Value.Length + after.Length + 32;
             }
 
             _recording.Clear();
+            if (entry.Bricks.Count == 0)
+            {
+                return false;
+            }
 
             // A new stroke after undo discards the redo branch, as Unity does.
             _entries.RemoveAll(e => e.Revision > _applied);
@@ -233,6 +263,24 @@ namespace LowPolyWorldbuilder.Editor.Core
                 bytes -= _entries[0].Bytes;
                 _entries.RemoveAt(0);
             }
+        }
+
+        private static bool SameBytes(byte[] a, byte[] b)
+        {
+            if (a.Length != b.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (a[i] != b[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private byte[] Capture(int3 brick)

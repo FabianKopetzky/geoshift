@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using LowPolyWorldbuilder.Editor.Brushes;
 using LowPolyWorldbuilder.Terrain.Fields.Ops;
@@ -10,7 +11,8 @@ namespace LowPolyWorldbuilder.Editor.Tools
 {
     /// <summary>
     /// Scene view overlay (UI Toolkit) with the shared brush settings, shown while a <see cref="WorldTool"/> is active:
-    /// brush preset, size, strength, invert, and a hint line for the shortcuts.
+    /// brush preset, size, strength, invert, a hint line for the shortcuts, the sculpt settings and one section per
+    /// terraform tool (T-10: Flatten, Level, Extrude, Undercut).
     /// </summary>
     [Overlay(typeof(SceneView), OverlayId, "Brush", true)]
     public sealed class BrushSettingsOverlay : Overlay, ITransientOverlay
@@ -27,6 +29,9 @@ namespace LowPolyWorldbuilder.Editor.Tools
         private Toggle _invert;
         private VisualElement _sculpt;
         private Label _timing;
+        private readonly List<(Type Tool, VisualElement Section)> _toolSections = new List<(Type, VisualElement)>();
+        private FloatField _levelHeight;
+        private Button _eyedropper;
 
         /// <inheritdoc/>
         public bool visible => ToolManager.activeToolType != null && typeof(WorldTool).IsAssignableFrom(ToolManager.activeToolType);
@@ -72,6 +77,11 @@ namespace LowPolyWorldbuilder.Editor.Tools
             });
 
             root.Add(CreateSculptSection());
+            _toolSections.Clear();
+            root.Add(AddToolSection(typeof(FlattenTool), CreateFlattenSection()));
+            root.Add(AddToolSection(typeof(LevelTool), CreateLevelSection()));
+            root.Add(AddToolSection(typeof(ExtrudeTool), CreateExtrudeSection()));
+            root.Add(AddToolSection(typeof(UndercutTool), CreateUndercutSection()));
             ToolManager.activeToolChanged -= UpdateSections;
             ToolManager.activeToolChanged += UpdateSections;
             UpdateSections();
@@ -111,12 +121,121 @@ namespace LowPolyWorldbuilder.Editor.Tools
             return _sculpt;
         }
 
+        private VisualElement AddToolSection(Type tool, VisualElement section)
+        {
+            _toolSections.Add((tool, section));
+            return section;
+        }
+
+        private static VisualElement Section(string title)
+        {
+            var section = new VisualElement { style = { marginTop = 6 } };
+            section.Add(new Label(title) { style = { unityFontStyleAndWeight = UnityEngine.FontStyle.Bold } });
+            return section;
+        }
+
+        private static Label Hint(string text) => new Label(text) { style = { opacity = 0.7f, whiteSpace = WhiteSpace.Normal } };
+
+        private static SculptSettings Settings => BrushSession.instance.Sculpt;
+
+        private VisualElement CreateFlattenSection()
+        {
+            VisualElement section = Section("Flatten");
+            var mode = new EnumField("Mode", Settings.FlattenMode) { tooltip = "Cut terrain above the plane, fill below it, or both." };
+            mode.RegisterValueChangedCallback(e => Apply(_ => Settings.FlattenMode = (PlaneMode)e.newValue));
+            section.Add(mode);
+            var horizontal = new Toggle("Horizontal plane") { value = Settings.FlattenHorizontal, tooltip = "The first click sets a horizontal plane instead of one along the surface normal." };
+            horizontal.RegisterValueChangedCallback(e => Apply(_ => Settings.FlattenHorizontal = e.newValue));
+            section.Add(horizontal);
+            section.Add(new Button(() =>
+            {
+                foreach (FlattenTool tool in UnityEngine.Resources.FindObjectsOfTypeAll<FlattenTool>())
+                {
+                    tool.ClearPlane();
+                }
+            }) { text = "New plane (Esc)" });
+            section.Add(Hint("The first click sets the plane; it stays for later strokes. Drag the arrow or the rings to adjust it, PageUp/PageDown move it by one voxel."));
+            return section;
+        }
+
+        private VisualElement CreateLevelSection()
+        {
+            VisualElement section = Section("Level");
+            var row = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            _levelHeight = new FloatField("Height (m)") { value = Settings.LevelHeight, style = { flexGrow = 1 } };
+            _levelHeight.RegisterValueChangedCallback(e => Apply(_ => Settings.LevelHeight = e.newValue));
+            row.Add(_levelHeight);
+            _eyedropper = new Button(() =>
+            {
+                BrushSession.instance.EyedropperArmed = !BrushSession.instance.EyedropperArmed;
+                SceneView.RepaintAll();
+            }) { text = "Pick", tooltip = "Click the terrain to take its height as the target (Esc cancels)." };
+            row.Add(_eyedropper);
+            section.Add(row);
+            var mode = new EnumField("Mode", Settings.LevelMode);
+            mode.RegisterValueChangedCallback(e => Apply(_ => Settings.LevelMode = (PlaneMode)e.newValue));
+            section.Add(mode);
+            var limit = new Toggle("Limit range") { value = Settings.LevelLimit, tooltip = "Move the surface at most this far down or up towards the target." };
+            section.Add(limit);
+            var maxCut = new FloatField("Max cut (m)") { value = Settings.LevelMaxCut };
+            maxCut.RegisterValueChangedCallback(e => Apply(_ => Settings.LevelMaxCut = e.newValue));
+            var maxFill = new FloatField("Max fill (m)") { value = Settings.LevelMaxFill };
+            maxFill.RegisterValueChangedCallback(e => Apply(_ => Settings.LevelMaxFill = e.newValue));
+            section.Add(maxCut);
+            section.Add(maxFill);
+            void ShowLimits(bool on)
+            {
+                maxCut.SetEnabled(on);
+                maxFill.SetEnabled(on);
+            }
+
+            limit.RegisterValueChangedCallback(e =>
+            {
+                Apply(_ => Settings.LevelLimit = e.newValue);
+                ShowLimits(e.newValue);
+            });
+            ShowLimits(Settings.LevelLimit);
+            return section;
+        }
+
+        private VisualElement CreateExtrudeSection()
+        {
+            VisualElement section = Section("Extrude");
+            var direction = new EnumField("Direction", Settings.ExtrudeDirection);
+            direction.RegisterValueChangedCallback(e => Apply(_ => Settings.ExtrudeDirection = (ExtrudeDirection)e.newValue));
+            section.Add(direction);
+            var tip = new Slider("Tip size", 0f, 1f) { showInputField = true, value = Settings.ExtrudeTip, tooltip = "Radius at the tip relative to the brush size; the brush falloff shapes the profile in between." };
+            tip.RegisterValueChangedCallback(e => Apply(_ => Settings.ExtrudeTip = e.newValue));
+            section.Add(tip);
+            section.Add(Hint("Drag from the surface; the distance sets the length. Hold Ctrl to push in."));
+            return section;
+        }
+
+        private VisualElement CreateUndercutSection()
+        {
+            VisualElement section = Section("Undercut");
+            var tip = new Slider("Back size", 0f, 1f) { showInputField = true, value = Settings.UndercutTip, tooltip = "Radius at the back of the carve relative to the opening." };
+            tip.RegisterValueChangedCallback(e => Apply(_ => Settings.UndercutTip = e.newValue));
+            section.Add(tip);
+            var lip = new Slider("Lip", 0f, 0.5f) { showInputField = true, value = Settings.UndercutLip, tooltip = "Rim of rock kept at the top of the opening, relative to the brush size. 0 for none." };
+            lip.RegisterValueChangedCallback(e => Apply(_ => Settings.UndercutLip = e.newValue));
+            section.Add(lip);
+            section.Add(Hint("Click a wall and drag into it; the distance sets the depth."));
+            return section;
+        }
+
         private void UpdateSections()
         {
+            Type active = ToolManager.activeToolType;
             if (_sculpt != null)
             {
-                bool sculpting = ToolManager.activeToolType != null && typeof(SculptTool).IsAssignableFrom(ToolManager.activeToolType);
+                bool sculpting = active != null && typeof(SculptTool).IsAssignableFrom(active);
                 _sculpt.style.display = sculpting ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
+            foreach ((Type tool, VisualElement section) in _toolSections)
+            {
+                section.style.display = active == tool ? DisplayStyle.Flex : DisplayStyle.None;
             }
         }
 
@@ -128,6 +247,12 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 _timing.text = t.StrokeDabs == 0 && t.LastOpMs == 0.0
                     ? "Dab timing appears after the first stroke."
                     : $"Last dab: op {t.LastOpMs:F1} ms, visible after {t.LastVisibleMs:F1} ms (stroke max {t.StrokeMaxVisibleMs:F1} ms), {t.LastBricksWritten} bricks";
+            }
+
+            _levelHeight?.SetValueWithoutNotify(Settings.LevelHeight);
+            if (_eyedropper != null)
+            {
+                _eyedropper.text = BrushSession.instance.EyedropperArmed ? "Click…" : "Pick";
             }
 
             BrushState state = BrushSession.instance.State;

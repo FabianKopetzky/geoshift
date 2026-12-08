@@ -9,6 +9,12 @@ using Unity.Mathematics;
 
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.PrepareJob<LowPolyWorldbuilder.Terrain.Fields.Ops.BrushOp>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.FieldOpJob<LowPolyWorldbuilder.Terrain.Fields.Ops.BrushOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.PrepareJob<LowPolyWorldbuilder.Terrain.Fields.Ops.PlaneOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.FieldOpJob<LowPolyWorldbuilder.Terrain.Fields.Ops.PlaneOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.PrepareJob<LowPolyWorldbuilder.Terrain.Fields.Ops.HeightOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.FieldOpJob<LowPolyWorldbuilder.Terrain.Fields.Ops.HeightOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.PrepareJob<LowPolyWorldbuilder.Terrain.Fields.Ops.SweptOp>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(LowPolyWorldbuilder.Terrain.Fields.Ops.FieldOpRunner.FieldOpJob<LowPolyWorldbuilder.Terrain.Fields.Ops.SweptOp>))]
 
 namespace LowPolyWorldbuilder.Terrain.Fields.Ops
 {
@@ -21,11 +27,52 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
         /// </summary>
         public int MaterialOverride;
 
+        /// <summary>
+        /// Material for newly solid voxels that have no solid voxel within two voxels to inherit from (T-10: long
+        /// extrusions, high fills). 0 to 255; the default 0 is <see cref="FieldConstants.DefaultMaterial"/>.
+        /// </summary>
+        public int FallbackMaterial;
+
         /// <summary>Skip the re-normalisation pass (tests only; the field may drift out of shape without it).</summary>
         public bool SkipRenormalize;
 
         /// <summary>Defaults: inherit materials, re-normalise.</summary>
         public static FieldOpSettings Default => new FieldOpSettings { MaterialOverride = -1 };
+
+        /// <summary>
+        /// Defaults with <see cref="FallbackMaterial"/> set to the material of the solid voxel nearest to
+        /// <paramref name="position"/> (within two voxels), so terrain added far from other solid voxels continues the
+        /// surface it was pulled from.
+        /// </summary>
+        public static FieldOpSettings AtSurface(TerrainField field, float3 position)
+        {
+            FieldOpSettings settings = Default;
+            var centre = (int3)math.round(position / field.VoxelSize);
+            int best = int.MaxValue;
+            for (int z = -2; z <= 2; z++)
+            {
+                for (int y = -2; y <= 2; y++)
+                {
+                    for (int x = -2; x <= 2; x++)
+                    {
+                        int lengthSq = x * x + y * y + z * z;
+                        if (lengthSq >= best)
+                        {
+                            continue;
+                        }
+
+                        Voxel v = field.GetVoxel(centre + new int3(x, y, z));
+                        if (v.IsSolid)
+                        {
+                            best = lengthSq;
+                            settings.FallbackMaterial = v.MatA;
+                        }
+                    }
+                }
+            }
+
+            return settings;
+        }
     }
 
     /// <summary>What one op application did.</summary>
@@ -43,6 +90,9 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
         /// <summary>Voxels for which the op returned NaN or infinity (kept unchanged). Always 0 for a correct op.</summary>
         public int NonFiniteCount;
 
+        /// <summary>Voxel signs flipped by <see cref="TopologyGuard"/> to keep the mesh manifold.</summary>
+        public int TopologyFlips;
+
         /// <summary>Wall time of the whole application in milliseconds.</summary>
         public double Milliseconds;
     }
@@ -50,8 +100,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
     /// <summary>
     /// Applies <see cref="IFieldOp"/>s to a <see cref="TerrainField"/> (T-09) with Burst jobs: copies the affected region
     /// plus a margin, prepares the op, evaluates it for every voxel of the affected bricks, gives newly solid voxels the
-    /// material of the nearest solid voxel (ST-17), re-normalises the changed band (<see cref="FieldRenormalizer"/>,
-    /// ST-16), and writes back only bricks that changed. Bricks are allocated on demand and collapsed afterwards; the
+    /// material of the nearest solid voxel (ST-17), removes sub-voxel checkerboard faces (<see cref="TopologyGuard"/>),
+    /// re-normalises the changed band (<see cref="FieldRenormalizer"/>, ST-16), and writes back only bricks that changed. Bricks are allocated on demand and collapsed afterwards; the
     /// dirty tracker then drives remeshing and saving. Columns outside the tile extent are never changed (P-6).
     /// </summary>
     public sealed class FieldOpRunner : IDisposable
@@ -150,6 +200,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
             var rowStats = _scope.AllocateArray<int2>(rows, Allocator.TempJob, "FieldOp.RowStats");
             var packed = _scope.AllocateArray<Voxel>(bricks * brickVolume, Allocator.TempJob, "FieldOp.Packed", NativeArrayOptions.UninitializedMemory);
             var brickChanged = _scope.AllocateArray<byte>(bricks, Allocator.TempJob, "FieldOp.BrickChanged");
+            var flips = _scope.AllocateArray<int>(1, Allocator.TempJob, "FieldOp.Flips");
+            var candidates = _scope.AllocateArray<byte>(writeVolume, Allocator.TempJob, "FieldOp.Candidates", NativeArrayOptions.UninitializedMemory);
             try
             {
                 ops[0] = op;
@@ -169,11 +221,13 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                     BrickMin = brickMin,
                     Columns = columns,
                     MaterialOverride = settings.MaterialOverride,
+                    FallbackMaterial = (byte)math.clamp(settings.FallbackMaterial, 0, 255),
                     Distances = distances,
                     Materials = materials,
                     State = state,
                     RowStats = rowStats,
                 }.Schedule(rows, 4, handle);
+                handle = TopologyGuard.Schedule(region, writeMin, writeSize, shift, brickMin, brickCount.x, columns, distances, materials, state, candidates, flips, handle);
                 if (!settings.SkipRenormalize)
                 {
                     handle = FieldRenormalizer.Schedule(region, writeMin, writeSize, distances, scratch, state, handle);
@@ -194,6 +248,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                 }.Schedule(bricks, 1, handle);
                 handle.Complete();
 
+                result.TopologyFlips = flips[0];
                 for (int i = 0; i < rows; i++)
                 {
                     result.VoxelsChanged += rowStats[i].x;
@@ -236,6 +291,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                 _scope.Free(ref rowStats);
                 _scope.Free(ref packed);
                 _scope.Free(ref brickChanged);
+                _scope.Free(ref flips);
+                _scope.Free(ref candidates);
             }
 
             result.Milliseconds = sw.Elapsed.TotalMilliseconds;
@@ -330,6 +387,9 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
             /// <summary>See <see cref="FieldOpSettings.MaterialOverride"/>.</summary>
             public int MaterialOverride;
 
+            /// <summary>See <see cref="FieldOpSettings.FallbackMaterial"/>.</summary>
+            public byte FallbackMaterial;
+
             /// <summary>New distances (voxels), write-region layout.</summary>
             [NativeDisableParallelForRestriction] public NativeArray<float> Distances;
 
@@ -391,7 +451,10 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                 RowStats[row] = new int2(changed, nonFinite);
             }
 
-            /// <summary>Material of the nearest solid voxel within two voxels (ties: the deeper one), else the voxel's own.</summary>
+            /// <summary>
+            /// Material of the nearest solid voxel within two voxels (ties: the deeper one), else the voxel's own (near a
+            /// surface), else the fallback material.
+            /// </summary>
             private uint InheritMaterial(int3 voxel, in Voxel current)
             {
                 int best = int.MaxValue;
@@ -425,7 +488,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                 }
 
                 // Materials of an air voxel near a surface are those of that surface, so they are a fair fallback.
-                return found || material != FieldConstants.Air.MaterialBits ? material : FieldConstants.Solid(FieldConstants.DefaultMaterial).MaterialBits;
+                return found || material != FieldConstants.Air.MaterialBits ? material : FieldConstants.Solid(FallbackMaterial).MaterialBits;
             }
         }
 

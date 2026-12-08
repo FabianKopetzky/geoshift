@@ -31,3 +31,9 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-09) Asynchronous, cancellable region operations above `FieldOpRunner.MaxBricks` (ST-19 long operations; T-39).
 - (T-09) Material override UI (ST-17, "force the active palette material"): `FieldOpSettings.MaterialOverride` exists,
   the palette selection comes with T-14.
+- (T-10) The topology guard repairs only checkerboard faces that an edit touches. A validator pass (T-41) could find
+  and repair them in imported or older data.
+- (T-10) Body-diagonal sign patterns (two voxels touching at one corner) still give a non-manifold vertex, though no
+  open or doubled edge. Harmless for rendering; revisit with collision (T-18) or meshing extras (T-49) if needed.
+- (T-10) Curved Extrude and Undercut paths (drag along a curve) would reuse `SweptOp` segments; the path editor comes
+  with T-11.
