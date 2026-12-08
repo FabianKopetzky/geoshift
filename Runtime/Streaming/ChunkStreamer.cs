@@ -148,6 +148,9 @@ namespace LowPolyWorldbuilder.Streaming
         /// </summary>
         public double4 LastTickPhases { get; private set; }
 
+        /// <summary>Increases whenever a chunk becomes active or leaves the active state (readiness checks).</summary>
+        public int StateVersion { get; private set; }
+
         /// <summary>Number of layers.</summary>
         public int LayerCount => _tracks.Count;
 
@@ -483,20 +486,29 @@ namespace LowPolyWorldbuilder.Streaming
 
         private void Activate(Track t)
         {
-            // At least one activation step per frame so streaming always progresses.
+            // At least one activation step per frame so streaming always progresses. A layer that waits for worker
+            // threads (collision cooking) returns false with budget left: try the next ready chunk meanwhile.
             bool first = true;
-            while (t.Ready.Count > 0 && (first || _budget.HasTimeLeft))
+            int i = 0;
+            while (i < t.Ready.Count && (first || _budget.HasTimeLeft))
             {
                 first = false;
-                ChunkEntry e = t.Ready[0];
+                ChunkEntry e = t.Ready[i];
                 if (!t.Layer.Activate(e, _budget))
                 {
-                    return; // budget spent mid-chunk; continue next frame
+                    if (_budget.IsExhausted)
+                    {
+                        return; // budget spent mid-chunk; continue next frame
+                    }
+
+                    i++;
+                    continue;
                 }
 
-                t.Ready.RemoveAt(0);
+                t.Ready.RemoveAt(i);
                 e.State = ChunkState.Active;
                 t.ActiveCount++;
+                StateVersion++;
             }
         }
 
@@ -523,6 +535,7 @@ namespace LowPolyWorldbuilder.Streaming
                     break;
                 case ChunkState.Active:
                     t.ActiveCount--;
+                    StateVersion++;
                     t.Layer.Deactivate(e);
                     break;
             }

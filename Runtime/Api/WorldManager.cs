@@ -76,11 +76,22 @@ namespace LowPolyWorldbuilder
                     }
 
                     world.TerrainLayer.Prewarm(0, chunks, slots);
+                    int collisionChunks = world.CountTerrainChunks(center, options.Radii.TerrainCollision + options.Streaming.UnloadMargin);
+                    world.CollisionLayer.Prewarm((int)Math.Ceiling(collisionChunks * options.PrewarmSectionsPerChunk), collisionChunks, slots);
                 }
+
+                // Collision exists only within the collision radius: require it there (RT-12).
+                ReadyFlags flags = options.ReadyFlags;
+                float collisionRadius = Math.Min(options.ReadyRadius, options.Radii.TerrainCollision);
 
                 while (true)
                 {
-                    float progress = options.ReadyRadius > 0f ? world.GetAreaProgress(center, options.ReadyRadius) : 1f;
+                    float progress = options.ReadyRadius > 0f ? world.GetAreaProgress(center, options.ReadyRadius, flags & ReadyFlags.Visual) : 1f;
+                    if ((flags & ReadyFlags.Collision) != 0 && collisionRadius > 0f)
+                    {
+                        progress = Math.Min(progress, world.GetAreaProgress(center, collisionRadius, ReadyFlags.Collision));
+                    }
+
                     options.Progress?.Report(progress);
                     if (progress >= 1f)
                     {

@@ -4,6 +4,28 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-18 · Terrain collision and readiness API
+- `Streaming.Layers.TerrainCollisionLayer`: streams MeshColliders per section within the collision radius
+  (`LayerRadii.TerrainCollision`, default 150 m) from the same baked blobs; cooks with `Physics.BakeMesh` in jobs and
+  assigns colliders within the frame budget. Pooled `Terrain.Collision.TerrainSectionCollider`s.
+- Readiness API (RT-12): `ReadyFlags`, `world.IsAreaReady(position, radius, flags)`, `GetAreaProgress`,
+  `WaitUntilReadyAsync`, and `world.WatchArea(...)` with the `AreaWatch.OnAreaReady` event. `LoadAsync` waits for
+  visuals and collision by default (`WorldLoadOptions.ReadyFlags`).
+- Surface lookup (TC-32): `SurfaceLookup.GetMaterial(RaycastHit)` / `TryGetSurface` return the palette index, entry
+  and surface tag of the hit triangle. Terrain blob v2 stores the dominant material per triangle; v1 archives still load.
+- Collision layer and tag per world: `WorldLoadOptions.CollisionLayer` / `CollisionTag`, and dropdowns on the World
+  Bootstrap (`Core.LayerFieldAttribute`, `Core.TagFieldAttribute`).
+- Tests: 6,828 downward rays over the collision radius all hit terrain (worst 0.01 m from the analytic height), cave
+  floor and ceiling rays hit in a carved tunnel; a ball held until `IsAreaReady(..., Collision)` (false before, true
+  after, one `OnAreaReady`) lands on the terrain; a painted sand patch returns Sand and its tag; collision activation
+  stays under 0.5 ms per frame; the 5 km flight and 50 load/unload cycles include collision.
+- How to use: bake the world again (the format changed; *Tools > Low Poly Worldbuilder > Bake*). With a World Bootstrap,
+  terrain collision streams within 150 m of the interest (*Radii > Terrain Collision*); set *Collision Layer* and
+  *Collision Tag* on the component. In code, wait before spawning: `await world.WaitUntilReadyAsync(spawn, 5f,
+  ReadyFlags.Collision)`, or `var watch = world.WatchArea(spawn, 5f, ReadyFlags.Collision); watch.OnAreaReady += w => ...`.
+  For footsteps: `if (Physics.Raycast(foot, Vector3.down, out var hit, 2f) && SurfaceLookup.TryGetSurface(hit, out var s))
+  PlayStep(s.Tag);` (tags come from the palette entries' *Surface Tag*).
+
 ### T-17 · Runtime load, unload and terrain streaming
 - `WorldManager.LoadAsync(asset, WorldLoadOptions, CancellationToken)` returns a `WorldInstance` once every terrain
   chunk within `ReadyRadius` (default 128 m) is active, reporting progress (fraction of those chunks active);

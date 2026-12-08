@@ -82,3 +82,8 @@ Things noticed outside the current ticket's scope. Each item names where it came
   triangles at distance.
 - (T-17) `EditorWorldHost.RuntimeStreams` searches the scene for bootstraps every editor update in Play Mode (editor
   only, small); cache it per Play Mode session if it shows up in profiles.
+- (T-18) Split colliders per material for per-material PhysicsMaterials (TC-32 Could).
+- (T-18) Collision readiness beyond the collision radius (for example a teleport target) needs an interest source
+  there; a `world.Interests.Add(new PointInterestSource(...))` helper for spawn points would make it one call.
+- (T-18) The interest scan costs up to 1.8 ms at a 1.5 km visual radius (about 2,000 chunk tests); an incremental ring
+  update when a source moves less than a chunk would cut it.

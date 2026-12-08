@@ -22,7 +22,7 @@ namespace LowPolyWorldbuilder.Baking
     public struct TerrainBakeSettings
     {
         /// <summary>Format revision of the terrain bake; bump it when the mesher or the blob changes output.</summary>
-        public const int Revision = 1;
+        public const int Revision = 2; // 2: blob v2 with triangle materials (T-18)
 
         /// <summary>The chunk grid.</summary>
         public ChunkGrid Grid;

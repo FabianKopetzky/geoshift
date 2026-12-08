@@ -32,6 +32,9 @@ namespace LowPolyWorldbuilder.Baking
 
         /// <summary>Maximum vertex position relative to the section origin.</summary>
         public float3 BoundsMax;
+
+        /// <summary>First entry of this section in <see cref="TerrainChunkMesh.TriangleMaterials"/>.</summary>
+        public int TriangleStart;
     }
 
     /// <summary>
@@ -52,6 +55,9 @@ namespace LowPolyWorldbuilder.Baking
         /// <summary>Sections in ascending Y order.</summary>
         public NativeList<TerrainSectionInfo> Sections;
 
+        /// <summary>Dominant palette material per triangle, per section from <see cref="TerrainSectionInfo.TriangleStart"/> (TC-32).</summary>
+        public NativeList<byte> TriangleMaterials;
+
         /// <summary>Allocates empty lists.</summary>
         public static TerrainChunkMesh Create(Allocator allocator, int vertexCapacity = 4096)
         {
@@ -61,6 +67,7 @@ namespace LowPolyWorldbuilder.Baking
                 Indices16 = new NativeList<ushort>(vertexCapacity * 6, allocator),
                 Indices32 = new NativeList<uint>(16, allocator),
                 Sections = new NativeList<TerrainSectionInfo>(8, allocator),
+                TriangleMaterials = new NativeList<byte>(vertexCapacity * 2, allocator),
             };
         }
 
@@ -74,6 +81,7 @@ namespace LowPolyWorldbuilder.Baking
             Indices16.Clear();
             Indices32.Clear();
             Sections.Clear();
+            TriangleMaterials.Clear();
         }
 
         /// <summary>Frees the lists.</summary>
@@ -85,19 +93,22 @@ namespace LowPolyWorldbuilder.Baking
                 Indices16.Dispose();
                 Indices32.Dispose();
                 Sections.Dispose();
+                TriangleMaterials.Dispose();
             }
         }
     }
 
     /// <summary>
-    /// Terrain blob v1 (T-16, DS-05): the sections of one chunk with quantised positions, packed normals, material
-    /// colours and 16- or 32-bit indices. The archive stores it LZ4-compressed (DECISIONS.md T16-4).
+    /// Terrain blob v2 (T-16, T-18, DS-05): the sections of one chunk with quantised positions, packed normals, material
+    /// colours, 16- or 32-bit indices and the dominant material per triangle (surface lookup, TC-32). The archive stores
+    /// it LZ4-compressed (DECISIONS.md T16-4). Version 1 blobs still decode; their table is derived on load.
     /// </summary>
     /// <remarks>
     /// <para>Layout (little endian): header { uint magic, ushort version, ushort sectionCount, int quantizeSteps,
     /// float voxelSize }, then per section { int sectionY, int vertexCount, int indexCount, int indexBytes,
     /// float3 boundsMin, float3 boundsMax } followed by its arrays, each padded to 4 bytes: positions (ushort × 3),
-    /// normals (byte × 3, snorm), materials (uint), indices (ushort or uint).</para>
+    /// normals (byte × 3, snorm), materials (uint), indices (ushort or uint), and from v2 the triangle materials
+    /// (byte per triangle).</para>
     /// <para>A position is stored as <c>q = round(p / voxelSize × steps) + steps</c> per axis, where p is relative to
     /// the section origin; the mesher snapped it to that grid (<see cref="MeshSettings.QuantizeSteps"/>), so decoding is
     /// exact up to float rounding and neighbouring sections agree on shared vertices.</para>
@@ -108,7 +119,7 @@ namespace LowPolyWorldbuilder.Baking
         public const uint Magic = 0x4254504C;
 
         /// <summary>Current format version.</summary>
-        public const ushort Version = 1;
+        public const ushort Version = 2;
 
         /// <summary>Header size in bytes.</summary>
         public const int HeaderBytes = 16;
@@ -120,6 +131,16 @@ namespace LowPolyWorldbuilder.Baking
         /// Largest power of two such that a section of <paramref name="sectionVoxels"/> voxels plus one voxel of
         /// padding fits into 16 bits at that many steps per voxel.
         /// </summary>
+        /// <summary>
+        /// The material that dominates a triangle: the triangle's corners share material A and B (the mesher splits
+        /// triangles whose corners differ), so B dominates when the mean blend is above one half.
+        /// </summary>
+        public static byte DominantMaterial(uint a, uint b, uint c)
+        {
+            uint blend = ((a >> 16) & 0xFF) + ((b >> 16) & 0xFF) + ((c >> 16) & 0xFF);
+            return blend * 2 > 3 * 255 ? (byte)(a >> 8) : (byte)a;
+        }
+
         public static int QuantizeStepsFor(int sectionVoxels)
         {
             int limit = 65535 / (sectionVoxels + 1);
@@ -160,7 +181,8 @@ namespace LowPolyWorldbuilder.Baking
             int indexCount = mesh.Indices.Length;
             int indexBytes = vertexCount > ushort.MaxValue ? 4 : 2;
             int start = blob.Length;
-            int size = SectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * 4 + Align4(indexCount * indexBytes);
+            int size = SectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * 4 + Align4(indexCount * indexBytes) +
+                       Align4(indexCount / 3);
             blob.ResizeUninitialized(start + size);
             byte* basePtr = blob.GetUnsafePtr();
             UnsafeUtility.MemClear(basePtr + start, size); // padding bytes must be zero: equal input, equal bytes (BK-04)
@@ -218,6 +240,13 @@ namespace LowPolyWorldbuilder.Baking
                 UnsafeUtility.MemCpy(p, indices, indexCount * 4L);
             }
 
+            // v2: dominant material per triangle (TC-32 surface lookup).
+            p += Align4(indexCount * indexBytes);
+            for (int t = 0; t < indexCount / 3; t++)
+            {
+                p[t] = DominantMaterial(vertices[indices[t * 3]].Materials, vertices[indices[t * 3 + 1]].Materials, vertices[indices[t * 3 + 2]].Materials);
+            }
+
             ushort* count = (ushort*)(basePtr + 6);
             *count = (ushort)(*count + 1);
         }
@@ -229,7 +258,8 @@ namespace LowPolyWorldbuilder.Baking
         public static bool Decode(byte* blob, int length, ref TerrainChunkMesh mesh)
         {
             mesh.Clear();
-            if (length < HeaderBytes || *(uint*)blob != Magic || *(ushort*)(blob + 4) != Version)
+            int version = length >= HeaderBytes ? *(ushort*)(blob + 4) : 0;
+            if (length < HeaderBytes || *(uint*)blob != Magic || version < 1 || version > Version)
             {
                 return false;
             }
@@ -250,7 +280,8 @@ namespace LowPolyWorldbuilder.Baking
                 int vertexCount = *(int*)(p + 4);
                 int indexCount = *(int*)(p + 8);
                 int indexBytes = *(int*)(p + 12);
-                int size = SectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * 4 + Align4(indexCount * indexBytes);
+                int size = SectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * 4 + Align4(indexCount * indexBytes) +
+                           (version >= 2 ? Align4(indexCount / 3) : 0);
                 if (vertexCount < 0 || indexCount < 0 || (indexBytes != 2 && indexBytes != 4) || offset + size > length)
                 {
                     return false;
@@ -265,6 +296,7 @@ namespace LowPolyWorldbuilder.Baking
                     Wide = indexBytes == 4,
                     BoundsMin = *(float3*)(p + 16),
                     BoundsMax = *(float3*)(p + 28),
+                    TriangleStart = mesh.TriangleMaterials.Length,
                 };
                 p += SectionHeaderBytes;
 
@@ -303,6 +335,25 @@ namespace LowPolyWorldbuilder.Baking
                     info.IndexStart = mesh.Indices32.Length;
                     mesh.Indices32.ResizeUninitialized(info.IndexStart + indexCount);
                     UnsafeUtility.MemCpy(mesh.Indices32.GetUnsafePtr() + info.IndexStart, p, indexCount * 4L);
+                }
+
+                int triangles = indexCount / 3;
+                mesh.TriangleMaterials.ResizeUninitialized(info.TriangleStart + triangles);
+                byte* table = mesh.TriangleMaterials.GetUnsafePtr() + info.TriangleStart;
+                if (version >= 2)
+                {
+                    UnsafeUtility.MemCpy(table, p + Align4(indexCount * indexBytes), triangles);
+                }
+                else
+                {
+                    // v1 blobs (T-16) have no table: derive it from the vertex materials (same rule as the bake).
+                    for (int t = 0; t < triangles; t++)
+                    {
+                        int3 corner = info.Wide
+                            ? new int3((int)mesh.Indices32[info.IndexStart + t * 3], (int)mesh.Indices32[info.IndexStart + t * 3 + 1], (int)mesh.Indices32[info.IndexStart + t * 3 + 2])
+                            : new int3(mesh.Indices16[info.IndexStart + t * 3], mesh.Indices16[info.IndexStart + t * 3 + 1], mesh.Indices16[info.IndexStart + t * 3 + 2]);
+                        table[t] = DominantMaterial(vertices[corner.x].Materials, vertices[corner.y].Materials, vertices[corner.z].Materials);
+                    }
                 }
 
                 mesh.Sections.Add(info);

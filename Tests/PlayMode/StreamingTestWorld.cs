@@ -38,8 +38,12 @@ namespace LowPolyWorldbuilder.Tests
 
         public float2 HalfSize { get; }
 
-        /// <summary>Generates hills (up to <paramref name="hills"/> m) over the rectangle and bakes them.</summary>
-        public static StreamingTestWorld Create(float2 halfSize, float chunkSize = 64f, float hills = 40f, int caves = 0)
+        /// <summary>
+        /// Generates hills (up to <paramref name="hills"/> m) over the rectangle, applies <paramref name="edit"/> (carving,
+        /// painting) and bakes them.
+        /// </summary>
+        public static StreamingTestWorld Create(float2 halfSize, float chunkSize = 64f, float hills = 40f, int caves = 0,
+            Action<TerrainField, NativeScope> edit = null)
         {
             string folder = Path.Combine(Path.GetTempPath(), "LPW_T17_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
@@ -66,6 +70,11 @@ namespace LowPolyWorldbuilder.Tests
                     int2 brickHalf = (int2)math.ceil(halfSize / 8f);
                     var bounds = new IntAabb(new int3(-brickHalf.x - 1, all.Min.y, -brickHalf.y - 1), new int3(brickHalf.x, all.Max.y, brickHalf.y));
                     FieldGenerator.Generate(field, source, bounds);
+                    if (edit != null)
+                    {
+                        edit(field, scope);
+                        field.CommitEdits();
+                    }
                     for (int z = -tileMax.y; z < tileMax.y; z++)
                     {
                         for (int x = -tileMax.x; x < tileMax.x; x++)

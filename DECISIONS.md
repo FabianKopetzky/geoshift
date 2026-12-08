@@ -796,6 +796,43 @@ warm-up round trip (out and back) and a measured pass check the worst tick; GC i
 Frame" counter and compared with a control pass of the same loop without streaming (the test runner itself allocates
 about 290 KB per pass).
 
+## T-18
+
+### T18-1 · Cooking at load, in a job (contract change named by the ticket)
+TC-30 and BK-03 describe colliders cooked at bake time. Unity cannot store cooked collision data outside Mesh assets,
+so the bake stores only the mesh and the triangle material table, and `TerrainCollisionLayer` cooks when a chunk loads:
+`Physics.BakeMesh(EntityId, bool convex, MeshColliderCookingOptions)` (verified in Unity 6000.6) runs in an `IJob`
+per section, and the main thread only assigns the cooked mesh within the frame budget (worst 0.42 ms per frame in the
+tests). Cooking options are `CookForFasterSimulation | UseFastMidphase`, the same on the collider so the cooked data
+is reused. **No mesh cleaning:** it can remove triangles, which would break `RaycastHit.triangleIndex` → material.
+
+### T18-2 · Collision mesh and layer
+Collision uses LOD0 (product owner 2026-12-08); the optional coarser collision LOD needs LOD blobs and comes with T-19.
+Each section gets a positions-only mesh (12 bytes per vertex) from the same terrain blob, so no second blob layer is
+stored. `TerrainCollisionLayer` lives in `Streaming.Layers` (O-1); `Terrain.Collision.TerrainSectionCollider` holds the
+GameObject, `MeshCollider`, mesh and triangle material table. Defaults: layer 0 (Default), "Untagged" (product owner
+2026-12-08), set per load in `WorldLoadOptions.CollisionLayer` / `CollisionTag` or on the World Bootstrap (dropdowns).
+Finding: assigning `MeshCollider.sharedMesh` while the GameObject is inactive did not stick for a pooled collider whose
+mesh had been set to null before (the collider stayed empty). The collider is activated first, then assigned.
+
+### T18-3 · Readiness API
+`ReadyFlags` (Visual, Collision, All); `WorldInstance.IsAreaReady(position, radius, flags)` and
+`GetAreaProgress(...)` count the layers' chunk states (no collider polling); `WaitUntilReadyAsync(...)` awaits it.
+The `OnAreaReady` event lives on an `AreaWatch` (`world.WatchArea(position, radius, flags)`): a world-wide event could
+not say which area became ready. Watches are re-evaluated only when a chunk changes state (`ChunkStreamer.StateVersion`)
+or the watch moves. `LoadAsync` now waits for `WorldLoadOptions.ReadyFlags` (default All); collision is required only
+within min(ready radius, collision radius), because it never loads beyond the collision radius.
+The streamer now tries the next ready chunk when a layer's activation waits for worker threads (cooking) with budget
+left, so one chunk's cooking does not hold up the others.
+
+### T18-4 · Blob v2 and surface lookup
+Terrain blob v2 adds one byte per triangle: the dominant palette material (corners share material A and B; B wins when
+the mean blend is above one half). `TerrainBakeSettings.Revision` is 2, so the next bake rebuilds every chunk. Old v1
+archives still load: the decoder derives the table from the vertex materials (the "migration"). `SurfaceLookup`
+(`GetMaterial(RaycastHit)`, `TryGetSurface`) is a stateless static that finds the collider among the loaded worlds'
+collision layers (dictionary lookup, no allocation) and returns the palette index, entry and surface tag
+(`PaletteEntry.SurfaceTag`, MP-01).
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

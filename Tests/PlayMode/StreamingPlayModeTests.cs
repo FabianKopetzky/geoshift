@@ -195,8 +195,9 @@ namespace LowPolyWorldbuilder.Tests
                 for (int cycle = 0; cycle <= 50; cycle++)
                 {
                     WorldInstance world = null;
-                    yield return Load(test, new WorldLoadOptions { ReadyRadius = 400f, Radii = new LayerRadii { TerrainVisual = 400f } }, w => world = w);
+                    yield return Load(test, new WorldLoadOptions { ReadyRadius = 400f, Radii = new LayerRadii { TerrainVisual = 400f, TerrainCollision = 150f } }, w => world = w);
                     Assert.That(world.TerrainLayer.Renderers.CountActive, Is.GreaterThan(0));
+                    Assert.That(world.CollisionLayer.ActiveColliderCount, Is.GreaterThan(0));
                     yield return UnloadAndWait(world);
                     if (cycle == 0 || cycle == 50)
                     {
@@ -258,12 +259,14 @@ namespace LowPolyWorldbuilder.Tests
             meshes = 0;
             foreach (Mesh m in Resources.FindObjectsOfTypeAll<Mesh>())
             {
-                meshes += m.name.StartsWith("LPW Section", StringComparison.Ordinal) && !foreign.Contains(m) ? 1 : 0;
+                meshes += (m.name.StartsWith("LPW Section", StringComparison.Ordinal) && !foreign.Contains(m)) ||
+                          m.name.StartsWith("LPW Collision", StringComparison.Ordinal) ? 1 : 0;
             }
 
             foreach (GameObject g in Resources.FindObjectsOfTypeAll<GameObject>())
             {
-                objects += g.transform.parent == null && g.name.StartsWith("LPW World ", StringComparison.Ordinal) ? 1 : 0;
+                objects += (g.transform.parent == null && g.name.StartsWith("LPW World ", StringComparison.Ordinal)) ||
+                           g.name.StartsWith("LPW Collision", StringComparison.Ordinal) ? 1 : 0;
             }
         }
 

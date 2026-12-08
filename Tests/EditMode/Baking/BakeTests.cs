@@ -159,7 +159,26 @@ namespace LowPolyWorldbuilder.Tests
                         Assert.That(decoded.Indices16[i], Is.EqualTo(mesh.Indices[i]));
                     }
 
+                    int triangles = mesh.Indices.Length / 3;
+                    Assert.That(decoded.TriangleMaterials.Length, Is.EqualTo(triangles), "one material per triangle (v2)");
+                    var table = new byte[triangles];
+                    for (int t = 0; t < triangles; t++)
+                    {
+                        table[t] = TerrainBlob.DominantMaterial(mesh.Vertices[(int)mesh.Indices[t * 3]].Materials,
+                            mesh.Vertices[(int)mesh.Indices[t * 3 + 1]].Materials, mesh.Vertices[(int)mesh.Indices[t * 3 + 2]].Materials);
+                        Assert.That(decoded.TriangleMaterials[t], Is.EqualTo(table[t]));
+                    }
+
                     Assert.That(TerrainBlob.Decode(blob.GetUnsafePtr(), blob.Length - 1, ref decoded), Is.False, "truncated");
+
+                    // A v1 blob (T-16: no table) still decodes and derives the same table.
+                    int tableBytes = (triangles + 3) & ~3;
+                    *(ushort*)(blob.GetUnsafePtr() + 4) = 1;
+                    Assert.That(TerrainBlob.Decode(blob.GetUnsafePtr(), blob.Length - tableBytes, ref decoded), Is.True, "v1 decodes");
+                    for (int t = 0; t < triangles; t++)
+                    {
+                        Assert.That(decoded.TriangleMaterials[t], Is.EqualTo(table[t]), "v1 table derived");
+                    }
                 }
                 finally
                 {

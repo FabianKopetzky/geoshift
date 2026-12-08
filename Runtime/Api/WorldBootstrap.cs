@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming;
 using UnityEngine;
@@ -20,6 +21,10 @@ namespace LowPolyWorldbuilder
         [SerializeField] private WorldContainerMode _container = WorldContainerMode.AdditiveScene;
         [SerializeField] private LayerRadii _radii = LayerRadii.Default;
         [SerializeField] private StreamingSettings _streaming = StreamingSettings.Default;
+        [SerializeField, Tooltip("What must be loaded around the interest before the world counts as loaded.")]
+        private ReadyFlags _readyFlags = ReadyFlags.All;
+        [SerializeField, LayerField, Tooltip("GameObject layer of the terrain colliders.")] private int _collisionLayer;
+        [SerializeField, TagField, Tooltip("Tag of the terrain colliders.")] private string _collisionTag = "Untagged";
 
         private CancellationTokenSource _cancel;
 
@@ -58,6 +63,9 @@ namespace LowPolyWorldbuilder
                 ContainerMode = _container,
                 Radii = _radii,
                 Streaming = _streaming,
+                ReadyFlags = _readyFlags,
+                CollisionLayer = _collisionLayer,
+                CollisionTag = _collisionTag,
                 Progress = new Progress<float>(p => Progress = p),
             };
 

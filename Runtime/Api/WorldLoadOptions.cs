@@ -24,6 +24,13 @@ namespace LowPolyWorldbuilder
         /// </summary>
         public float ReadyRadius = 128f;
 
+        /// <summary>
+        /// What must be loaded within <see cref="ReadyRadius"/> before the load completes (RT-02, RT-12). Default: terrain
+        /// visuals and collision, so the player can be placed safely. Collision is required only within the collision
+        /// radius (<see cref="LayerRadii.TerrainCollision"/>).
+        /// </summary>
+        public ReadyFlags ReadyFlags = ReadyFlags.All;
+
         /// <summary>Receives load progress from 0 to 1 (fraction of required chunks active).</summary>
         public IProgress<float> Progress;
 
@@ -47,6 +54,12 @@ namespace LowPolyWorldbuilder
 
         /// <summary>GameObject layer of the terrain renderers.</summary>
         public int RenderLayer;
+
+        /// <summary>GameObject layer of the terrain colliders (TC-32). Default 0 (Default).</summary>
+        public int CollisionLayer;
+
+        /// <summary>Tag of the terrain colliders (TC-32). Must exist in the project's tags. Default "Untagged".</summary>
+        public string CollisionTag = "Untagged";
 
         /// <summary>
         /// Creates renderers and buffers for the chunks around the initial position during the load (spread over
