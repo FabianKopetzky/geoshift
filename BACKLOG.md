@@ -20,8 +20,8 @@ Things noticed outside the current ticket's scope. Each item names where it came
   now (T-08); `WorldTool.Pick` or `FieldRaycaster` can drive it.
 - (Spec) Could items not ticketed: ST-15 mesh stamps, FO-16 foliage on objects, WI-09 interactive grass, PO-11 data
   instances, DY-10 simulation LOD, MM-08 to MM-10 map extras.
-- (T-08) Stroke modes (BR-03): single stamp, Shift-click straight line, spline stroke. Not in T-08's scope; see O-7
-  for the Shift conflict.
+- (T-08) Stroke modes (BR-03): single stamp, Shift-click straight line, spline stroke. Not in T-08's scope. Shift rule decided in
+  DECISIONS.md O-7 (Shift-drag smooths, Shift-click without drag draws a straight line).
 - (T-08) Air placement (BR-07, Should): place the brush at an adjustable depth along the view ray when nothing is hit.
 - (T-08) Picking that ignores foliage and placed objects (ST-21) once those exist (T-25, T-31).
 - (T-08) Raycast worst case: rays near the horizon over kilometres cost up to about 0.2 ms. A coarse occupancy level

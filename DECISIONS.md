@@ -474,6 +474,6 @@ Changes WA-03, WA-04 and ST-22 (the Requirements Specification is annotated):
   field and mesher).
 - **O-5:** UX-10 asks for feature modules as separate assemblies "where practical"; the tickets (by request) use
   only four assemblies. The tickets win.
-- **O-7 (T-09/T-42):** BR-03 makes Shift-click a straight-line stroke, while BR-08 makes Shift hold "smooth". One
-  modifier cannot do both. Proposal: Shift held while dragging = smooth; Shift-click without a drag after a previous
-  stroke = straight line from the last dab. Decide with the product owner when stroke modes are built.
+- **O-7 (resolved 2026-12-08, product owner):** BR-03 (Shift-click = straight line) and BR-08 (Shift held =
+  smooth) both use Shift. Decision: **Shift held while dragging = smooth; Shift-click without dragging = straight line
+  from the last dab of the previous stroke to the click.** Implement when stroke modes are built (BACKLOG, BR-03).

@@ -13,19 +13,20 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-06 | World asset and data store | Approved | EditMode 104/104, PlayMode 10/10, 0 warnings. Gate: hash identical across a real domain reload, crash keeps the old file, the dummy migrator runs |
 | T-07 | World scene, editor world view and setup wizard | Approved | EditMode 109/109, PlayMode 11/11, 0 warnings. Manual: run the wizard, toggle grid/bounds overlay, enter Play Mode |
 | T-08 | Brush engine and field picking | Approved | EditMode 133/133, PlayMode 12/12, 0 warnings. Raycast 0.013 ms mean on 4 × 4 km. Manual: LPW Test Brush cursor in the T-08 scene (cave, overhang), overlay, shortcuts |
-| T-09 | Field operations, undo and first sculpt tools | Done, awaiting review | EditMode 148/148, PlayMode 14/14, 0 warnings. 16-voxel dab visible in 11.5 ms; 200 strokes undo/redo bit-exact; 1,000 fuzzed ops watertight. Manual: Raise / Lower, Smooth, Ctrl, Shift and Ctrl+Z in T-09_SculptSandbox |
+| T-09 | Field operations, undo and first sculpt tools | Approved | EditMode 148/148, PlayMode 14/14, 0 warnings. 16-voxel dab visible in 11.5 ms; 200 strokes undo/redo bit-exact; 1,000 fuzzed ops watertight. Manual: Raise / Lower, Smooth, Ctrl, Shift and Ctrl+Z in T-09_SculptSandbox |
 | T-10 | Flatten, Level, Extrude and Undercut | Not started | |
 
 ## Next session
 1. Start T-10 (Flatten, Level, Extrude, Undercut). New tools derive from `Editor.Tools.SculptTool` (or `WorldTool`)
    and implement ops as `IFieldOp` structs run through `FieldOpRunner`; register each generic op job with
    `RegisterGenericJobType` like `BrushOp`.
-2. Resolve O-7 (Shift for smooth versus Shift-click straight line) with the product owner when stroke modes come up.
+2. O-7 is decided: Shift-drag smooths, Shift-click without a drag draws a straight line from the last dab (build
+   with stroke modes, BACKLOG BR-03).
 3. The scene view tile expansion UI (BACKLOG, T07-3) can now use field picking.
 
 ## Handoff notes for the next agent
-- The product owner approved T-00 to T-08. T-09 awaits review; its manual check is sculpting with undo in
-  `Samples/Tickets/T-09/T-09_SculptSandbox.unity`.
+- The product owner approved T-00 to T-09 (2026-12-08). Next ticket: T-10. Default German keyboard note: `[`/`]`
+  are AltGr keys there; the user can rebind in Edit > Shortcuts (they accepted the defaults).
 - Undo: `SculptTool.UndoStackOf(context)` returns the world's `FieldUndoStack`; pass it as the recorder to
   `FieldOpRunner.Apply` between `BeginRecording` and `EndRecording`.
 - Brushes: `BrushSession.instance.State` is the shared brush (size = radius in metres). `WorldTool.Pick` raycasts the
