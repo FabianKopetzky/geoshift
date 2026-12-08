@@ -26,6 +26,8 @@ namespace LowPolyWorldbuilder.Samples.Tickets
             Build("T-05", "TerrainShader", typeof(T05ShadingDemo));
             Build("T-06", "WorldDataStore", typeof(T06StorageDemo));
             Build("T-07", "WorldExtent", typeof(T07ExtentDemo));
+            LowPolyWorldbuilder.Editor.Brushes.BrushLibrary.CreateDefaultAssets();
+            Build("T-08", "FieldPicking", ConfigureT08, typeof(T08PickingDemo));
             AssetDatabase.SaveAssets();
         }
 
@@ -34,7 +36,15 @@ namespace LowPolyWorldbuilder.Samples.Tickets
         /// <param name="title">Short title used in the scene and object names.</param>
         /// <param name="components">Demo components to add.</param>
         /// <returns>The created scene's asset path.</returns>
-        public static string Build(string ticket, string title, params Type[] components)
+        public static string Build(string ticket, string title, params Type[] components) => Build(ticket, title, (Action<GameObject>)null, components);
+
+        /// <summary>Like <see cref="Build(string, string, Type[])"/>, with a callback that adjusts the scene before it is saved.</summary>
+        /// <param name="ticket">Ticket id, for example <c>T-00</c>.</param>
+        /// <param name="title">Short title used in the scene and object names.</param>
+        /// <param name="configure">Called with the demo object after the components are added; may be null.</param>
+        /// <param name="components">Demo components to add.</param>
+        /// <returns>The created scene's asset path.</returns>
+        public static string Build(string ticket, string title, Action<GameObject> configure, params Type[] components)
         {
             string folder = PackagePaths.GetToolPath("Samples/Tickets/" + ticket);
             Directory.CreateDirectory(folder);
@@ -60,9 +70,25 @@ namespace LowPolyWorldbuilder.Samples.Tickets
                 demo.AddComponent(component);
             }
 
+            configure?.Invoke(demo);
+
             EditorSceneManager.SaveScene(scene, path);
             Debug.Log("[LPW] Built demo scene " + path);
             return path;
+        }
+
+        private static void ConfigureT08(GameObject demo)
+        {
+            WorldAsset asset = T08DemoWorldBuilder.Build(PackagePaths.GetToolPath("Samples/Tickets/T-08"));
+            var world = new GameObject("World").AddComponent<WorldAuthoring>();
+            world.Asset = asset;
+            world.ShowBounds = true;
+            demo.GetComponent<T08PickingDemo>().World = world;
+
+            Camera camera = UnityEngine.Object.FindAnyObjectByType<Camera>();
+            camera.farClipPlane = 2000f;
+            camera.transform.position = new Vector3(-12f, 3f, -62f);
+            camera.transform.LookAt(new Vector3(18f, 11f, -24f));
         }
     }
 }

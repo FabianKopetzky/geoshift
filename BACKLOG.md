@@ -16,6 +16,13 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-03) The mesher's local copy reads voxels one by one through the sampler; a per-brick bulk copy would roughly
   halve the cost of large regions (T-43).
 - (T-05) GBuffer pass so the terrain also draws in URP's Deferred renderer (TC-21 Should).
-- (T-07) Scene view UI to expand the extent: show neighbour tile outlines, click to add (needs T-08 picking), with undo.
+- (T-07) Scene view UI to expand the extent: show neighbour tile outlines, click to add, with undo. Picking exists
+  now (T-08); `WorldTool.Pick` or `FieldRaycaster` can drive it.
 - (Spec) Could items not ticketed: ST-15 mesh stamps, FO-16 foliage on objects, WI-09 interactive grass, PO-11 data
   instances, DY-10 simulation LOD, MM-08 to MM-10 map extras.
+- (T-08) Stroke modes (BR-03): single stamp, Shift-click straight line, spline stroke. Not in T-08's scope; see O-7
+  for the Shift conflict.
+- (T-08) Air placement (BR-07, Should): place the brush at an adjustable depth along the view ray when nothing is hit.
+- (T-08) Picking that ignores foliage and placed objects (ST-21) once those exist (T-25, T-31).
+- (T-08) Raycast worst case: rays near the horizon over kilometres cost up to about 0.2 ms. A coarse occupancy level
+  (for example per 4³ bricks) would let them skip larger empty regions (T-43).

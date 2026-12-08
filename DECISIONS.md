@@ -305,6 +305,58 @@ works on chunks anyway (T-16 to T-19).
   ticket's Chunky/Low Poly/Medium/Fine. The wizard adds tile size and the initial tile count (centred on the origin).
 - World bounds overlay = outline of the tile extent; chunk grid = gizmo lines at the base height over the extent.
 
+## T-08
+
+### T08-1 · Field raycast
+- `FieldRaycast.Cast` (pure, Burst) works in voxel space. The ray is first clipped to `TerrainField.DenseBrickBounds`
+  plus one brick, since no surface lies outside it. A brick whose distance is constant at the band limit (absent, or
+  uniform at ±2 voxels) is crossed in one step up to the plane where its own voxels stop deciding the trilinear value
+  (its last voxel layer reads the neighbours). Dense bricks are sphere-traced with step `0.75 × |d|`, at least 0.1
+  voxel (sculpted fields are not exact distances). A sign change is refined with 12 bisection steps and a final linear
+  step. The normal is the field gradient.
+- Only entries into solid count as hits. A ray that starts inside solid (camera clipped into a wall) first marches out.
+- With a tile extent, voxel columns outside it read as air, matching the open edge of the mesh (T07-2).
+- Main-thread entry point `FieldRaycaster`: an `IJob` run on the calling thread (Burst, compiled synchronously) with a
+  persistent one-element result buffer, so a pick allocates nothing.
+- Measured (`Docs/Benchmarks/T-08_Raycast.md`, 4 × 4 km at 1 m): mean 0.013 ms for camera rays 5° to 60° down,
+  0.036 ms for rays near the horizon (p99 0.12 ms, slowest 0.21 ms of 2,000), 0.005 ms for misses into the sky,
+  0.007 ms from inside caves. The gate (under 0.2 ms) is read as the mean; the rare slow horizon rays cross several
+  kilometres of brick boundary layers. If that matters later, a coarser occupancy level (T-43) would fix it.
+
+### T08-2 · Brush shape and weight
+- `BrushShape` is the placed stamp (kind, centre, rotation, half extents, noise, image pointer, 256-float falloff
+  table). The brush frame's local Y is the brush axis. `BrushMath.BrushWeight(localPos, in shape)` is pure and Burst
+  compatible, as the ticket asks.
+- Normalised distance per kind: Sphere = ellipsoid distance; Cylinder = max(radial, axial); Box = largest axis ratio;
+  Image = radial distance over a square footprint, cut off beyond the axial reach. Weight = falloff(r) × image mask ×
+  noise term `1 - amount × (1 - noise01)`.
+- The falloff table holds values in [-1, 1], not [0, 1]: the Crater brush needs a centre that pushes the other way.
+  Floats instead of bytes, so curves stay smooth; the table is 1 KB and jobs read it by reference.
+- Brush size is a radius in metres; spacing is a fraction of the radius. Jitter (size, rotation, strength) and the
+  noise seed come from `Hash(dab index, stroke seed)`, so they do not depend on mouse speed.
+- Alignment presets (BR-05): surface normal, world up, view direction. The frame keeps local Z near world Z, so
+  rotation and images do not spin while the cursor moves.
+
+### T08-3 · Shared brush state, shortcuts and overlay
+- One `BrushState` for every tool (BR-01), held by `BrushSession` (a `ScriptableSingleton` saved in the user's
+  preferences folder). The static-state rule (PK-04) covers the runtime assembly only, so this editor singleton is allowed.
+- Shortcuts are registered for `WorldToolShortcutContext`, which is active only while a `WorldTool` is active: `[`/`]`
+  size, Shift+`[`/`]` strength (the "modifier for strength" of BR-08), plus an unbound "Toggle Invert". **Holding Ctrl
+  (invert) and Shift (smooth) are read as mouse modifiers.** The Shortcut Manager cannot bind a bare modifier key, so
+  these two cannot be rebound; the rebindable alternative is the toggle.
+- The brush overlay is a UI Toolkit `Overlay` with `ITransientOverlay`, visible while a world tool is active. It polls the
+  state every 150 ms so shortcut changes appear without a dependency from the state to the UI.
+
+### T08-4 · Brush library and demo assets
+- The eight default brushes are assets in `Editor/Brushes/Library/`, generated from `BrushLibrary.ConfigureDefault`
+  (reviewable as code; *Rebuild Default Brushes* menu, also run by `TicketDemoSceneBuilder.BuildAll`). Every
+  `BrushDefinition` in the project shows in the overlay, defaults first.
+- Image brushes read any texture (non-readable ones through a render texture), downsampled to at most 256² and kept
+  as native memory owned by the brush asset.
+- The T-08 picking world (asset and data, about 200 KB) lives next to its demo scene, as a sample world (P-1). The
+  test brush tool is a sample (`Samples/Tickets/T-08/Editor/TestBrushTool`), showing that tools build on the public
+  `WorldTool` API.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)
@@ -360,3 +412,6 @@ Changes WA-03, WA-04 and ST-22 (the Requirements Specification is annotated):
   field and mesher).
 - **O-5:** UX-10 asks for feature modules as separate assemblies "where practical"; the tickets (by request) use
   only four assemblies. The tickets win.
+- **O-7 (T-09/T-42):** BR-03 makes Shift-click a straight-line stroke, while BR-08 makes Shift hold "smooth". One
+  modifier cannot do both. Proposal: Shift held while dragging = smooth; Shift-click without a drag after a previous
+  stroke = straight line from the last dab. Decide with the product owner when stroke modes are built.

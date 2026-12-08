@@ -4,6 +4,25 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-08 · Brush engine and field picking
+- `Terrain.Fields.FieldRaycast` and `FieldRaycaster`: ray versus field without colliders (skips constant bricks,
+  sphere-traces dense ones, bisection refinement, optional tile extent). `FieldHit` (position, normal, distance).
+- `Terrain.Fields.BrushShape` and `BrushMath.BrushWeight`: blittable, Burst-compatible brush stamp (sphere, cylinder,
+  box, image; 256-entry falloff, noise, rotation).
+- `Editor.Brushes`: `BrushDefinition` (brush preset asset), `BrushState` and `BrushSession` (shared settings, saved in
+  preferences), `BrushStrokeSampler` (fixed-spacing dabs, independent of mouse speed), `BrushLibrary` with the default
+  brushes Soft Round, Hard Round, Rocky, Ridge, Crater, Plateau, Cliff Chisel and Smooth Blob.
+- `Editor.Tools.WorldTool` (stroke lifecycle `StrokeBegin`/`Dab`/`StrokeEnd`, field picking, cursor with footprint,
+  falloff ring and volume wireframe, visible from inside caves), `BrushSettingsOverlay` (UI Toolkit) and
+  `BrushShortcuts` (`[`/`]` size, Shift+`[`/`]` strength, Toggle Invert; Ctrl/Shift held invert/smooth).
+- Benchmark `Editor/Benchmarks/RaycastBenchmark` and report `Docs/Benchmarks/T-08_Raycast.md` (0.013 ms mean on the
+  4 × 4 km world).
+- Tests: analytic sphere at three voxel sizes, cave walls and ceiling, overhang underside, extent clipping, misses,
+  Burst versus managed, raycast cost, brush weights per shape, image masks, noise, Burst brush evaluation, stroke
+  sampling at different speeds, jitter determinism, alignment, default library, shortcuts, tool picking.
+- Demo scene `Samples/Tickets/T-08/T-08_FieldPicking.unity` (mesa with a tunnel cave and an overhang) and the sample
+  editor tool *LPW Test Brush*. `TicketDemoSceneBuilder.Build` takes an optional configure callback.
+
 ### T-07 · World scene, editor world view and setup wizard
 - `WorldAuthoring` (scene root `World`, references the asset only), `AuthoringContext` (field, storage, store,
   tile extent, mesh view, `AddTile`, `Save`).
