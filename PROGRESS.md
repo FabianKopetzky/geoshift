@@ -15,17 +15,24 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-08 | Brush engine and field picking | Approved | EditMode 133/133, PlayMode 12/12, 0 warnings. Raycast 0.013 ms mean on 4 × 4 km. Manual: LPW Test Brush cursor in the T-08 scene (cave, overhang), overlay, shortcuts |
 | T-09 | Field operations, undo and first sculpt tools | Approved | EditMode 148/148, PlayMode 14/14, 0 warnings. 16-voxel dab visible in 11.5 ms; 200 strokes undo/redo bit-exact; 1,000 fuzzed ops watertight. Manual: Raise / Lower, Smooth, Ctrl, Shift and Ctrl+Z in T-09_SculptSandbox |
 | T-10 | Flatten, Level, Extrude and Undercut | Approved | EditMode 163/163, PlayMode 20/20, 0 warnings. Ledge, overhang (with lip), Flatten within one voxel, Level to target; one undo step per stroke. Topology guard keeps meshes manifold. Screenshots in `Samples/Tickets/T-10/Screenshots~/`. Manual: tools in T-10_CliffWall |
-| T-11 | Path editor and Cave tool | Done | EditMode 172/172, PlayMode 24/24, 0 warnings. 60 m tunnel under the test mountain: open, rock above, flat floor below 35°. Preview 16.7 ms per drag. Commit is one undo step. Manual: Cave tool in T-11_CaveMountain |
+| T-11 | Path editor and Cave tool | Approved | EditMode 172/172, PlayMode 24/24, 0 warnings. 60 m tunnel under the test mountain: open, rock above, flat floor below 35°. Preview 16.7 ms per drag. Commit is one undo step. Manual: Cave tool in T-11_CaveMountain |
 | T-12 | Cliff tool | Not started | |
 
 ## Next session
-1. Product owner review of T-11: open `Samples/Tickets/T-11/T-11_CaveMountain.unity`, pick *Cave* (tool bar or Tools >
-   Low Poly Worldbuilder > Cave). Tunnel: click the mountain to add nodes (brush size = radius), click a node to select
-   it, drag its handles, click a '+' dot to insert, Delete removes, Enter commits, Esc cancels, Ctrl+Z undoes. Chamber:
-   click, move and size with the handles, Enter. Entrance: drag from the surface. Freehand: paint (Ctrl adds). Air
-   placement is a toggle in the brush overlay.
-2. Then T-12 (Cliff tool): reuse `PathEditor` for the line or curve and `FieldPreviewLayer` for the live preview.
-3. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3), T-09 sample `.bak` files.
+1. **Start T-12 (Cliff tool, ST-07)** in a fresh session (the previous agent stopped at T-11 approval because its
+   context was full). Before coding, read ST-07 and ask the product owner about open points, as done for T-10/T-11
+   (answers then go into DECISIONS.md). Likely questions: how the line or curve is drawn (click nodes like the tunnel
+   path, or drag), which side the cliff faces, and whether "strata/ledges" means horizontal steps or noise bands.
+2. Reuse from T-11: `Editor.Tools.PathEditor` for the line or curve (nodes, handles, insert, delete, `Version`),
+   `FieldPreviewLayer` for the live preview (it previews any `IFieldOp`; caves use an Intersect mode, a cliff likely
+   wants the carved or added result instead, decide and record it), `SculptTool.ApplyAsUndoStep` for the commit,
+   and the Tunnel mode of `CaveTool` as the template for the click, preview, Enter/Esc flow and the overlay section.
+3. A new op needs `RegisterGenericJobType` lines (`PrepareJob<T>`, `FieldOpJob<T>`) in `FieldOpRunner.cs`; every op
+   passes `TopologyGuard` automatically. Add a fuzz test (finite, watertight) like `TerraformOpTests`/`CaveToolTests`.
+4. Demo: add `Build("T-12", ...)` lines to `TicketDemoSceneBuilder.BuildAll`; after building, restore older ticket
+   folders with `git checkout -- Samples/Tickets/T-00 ... T-11`. Copy captures to `Samples/Tickets/T-12/Screenshots~/`.
+5. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3), the T-09 sample `.bak` files (product owner
+   has not decided; never commit the untracked `.bak.meta` files, stage with `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
 - T-11: `Editor.Tools.PathEditor` (nodes with radius, handles, `Version` counter) and `FieldPreviewLayer` (op on a brick
@@ -39,7 +46,7 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
   need a `RegisterGenericJobType` line for `PrepareJob<T>` and `FieldOpJob<T>` in `FieldOpRunner.cs`.
 - `Samples/Tickets/T-09/*.lpwt.bak` were committed with T-09 (data store backups); Unity creates untracked `.meta` files
   for them. Left as is; decide whether sample data should drop its backups.
-- The product owner approved T-00 to T-10 (2026-12-08). Next ticket: T-10. Default German keyboard note: `[`/`]`
+- The product owner approved T-00 to T-11 (2026-12-08). Next ticket: T-10. Default German keyboard note: `[`/`]`
   are AltGr keys there; the user can rebind in Edit > Shortcuts (they accepted the defaults).
 - Undo: `SculptTool.UndoStackOf(context)` returns the world's `FieldUndoStack`; pass it as the recorder to
   `FieldOpRunner.Apply` between `BeginRecording` and `EndRecording`.
