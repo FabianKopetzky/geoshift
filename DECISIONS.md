@@ -24,6 +24,17 @@ Every such deviation is recorded here.
   2.5 GB for 4 × 4 km. Storage layout, editor streaming of authoring data and the default world size must be
   revisited. **Questions Q-1 to Q-5 below must be answered at the start of the next session.**
 
+### P-8 · No per-ticket demo scenes; no sample game (2026-12-08, product owner)
+- **From T-13 on, tickets need no demo scene** under `Samples/Tickets/T-XX/`. A short **"How to use"** description in
+  the ticket's CHANGELOG entry replaces it (menu path, steps, shortcuts, what to look for). Review-gate evidence comes
+  from tests (and their logged measurements). The existing scenes T-00 to T-12 stay, with their builder and smoke test.
+- **The sample game of T-44 is dropped** (playable sample, loading screen, options menu, minimap, HUD, choppable tree,
+  enemies, save and restore, teleport) together with the rule that sample scripts use only the facade. T-44 keeps the
+  documentation (Quick Start, manual, API reference, custom tool example, upgrade notes, tooltip audit) and the
+  XML-documentation coverage test. Its gate becomes: a new user follows the Quick Start and paints their own terrain;
+  the XML documentation test passes.
+- Affects the Definition of Done (Implementation Tickets 1, Appendix A and B) and T-44; both are annotated there.
+
 ## T-00
 
 ### T00-1 · Unity 6000.6 package layout

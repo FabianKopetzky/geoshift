@@ -18,7 +18,7 @@ This document breaks the Requirements Specification into **independent, reviewab
 
 1. Work on one ticket at a time, in order. Do not start a ticket whose dependencies are not approved.
 2. Stay inside the ticket scope. If something outside the scope is missing, add a note to `BACKLOG.md` instead of building it.
-3. **Definition of done** for every ticket: code compiles without warnings; the ticket’s EditMode/PlayMode tests pass; earlier tests still pass; a demo scene exists at `Assets/LowPolyWorldbuilder/Samples/Tickets/T-XX/`; public types have XML documentation; a `CHANGELOG.md` entry is added; no per-frame GC allocations in runtime code; no new assembly definitions.
+3. **Definition of done** for every ticket: code compiles without warnings; the ticket’s EditMode/PlayMode tests pass; earlier tests still pass; a demo scene exists at `Assets/LowPolyWorldbuilder/Samples/Tickets/T-XX/` *(from T-13 on: a "How to use" description in the CHANGELOG entry instead, DECISIONS P-8)*; public types have XML documentation; a `CHANGELOG.md` entry is added; no per-frame GC allocations in runtime code; no new assembly definitions.
 4. **Contract changes:** the shared contracts in section 3 are the spine of the project. If a ticket needs to change one, the agent writes a short *Contract Change Note* in `DECISIONS.md` (what, why, which earlier tickets are affected) and updates the affected code and tests in the same ticket. The reviewer must approve the note.
 5. Prefer the simplest implementation that meets the review gate. Performance work beyond the gate belongs to T-43.
 
@@ -1049,6 +1049,8 @@ These contracts are the spine. Tickets extend them; they do not silently change 
 
 ### T-44 · Sample game and documentation
 
+> **Changed by the product owner (DECISIONS P-8, 2026-12-08):** the sample game and the facade-only rule for sample scripts are dropped. T-44 keeps the documentation and the XML-documentation coverage test; its gate is the Quick Start (a new user paints their own terrain) and the XML documentation test.
+
 **Depends on:** T-43 · **Covers:** UX-07, UX-10 (sample), API-04, API-05
 
 **Scope**
@@ -1167,7 +1169,7 @@ Rules:
 - Implement only what the Scope lists. Put anything else in BACKLOG.md.
 - Follow the Architecture notes. If you deviate, write the reason in DECISIONS.md.
 - Respect namespaces and dependency direction. Add no assembly definitions.
-- Add tests, a demo scene under Samples/Tickets/T-XX, XML docs and a CHANGELOG entry.
+- Add tests, a demo scene under Samples/Tickets/T-XX (from T-13 on: a "How to use" description instead, DECISIONS P-8), XML docs and a CHANGELOG entry.
 - Do not break earlier tests. No per-frame GC allocations in runtime code.
 
 When finished, reply with:
@@ -1181,7 +1183,7 @@ When finished, reply with:
 The reviewer runs this for every ticket before approving the next.
 
 - All automated tests (EditMode and PlayMode) pass from the command line, including `ArchitectureTests`.
-- Every item of the ticket’s review gate is demonstrated in the demo scene, with the evidence the agent provided.
+- Every item of the ticket’s review gate is demonstrated in the demo scene (from T-13 on: by tests and the "How to use" steps, DECISIONS P-8), with the evidence the agent provided.
 - Scope check: nothing was built outside the ticket, and no new assemblies were added.
 - Performance numbers from the gate are recorded and within budget.
 - `DECISIONS.md` entries are justified, and any contract change note is approved.

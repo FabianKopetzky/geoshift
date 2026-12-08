@@ -26,7 +26,9 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 2. Then **T-13 (Material palette and triplanar terrain shader)**. Read its scope and O-3 (four blended materials vs
    two stored per voxel) first and ask the product owner before coding. The cliff's `FaceMaterial` should use the
    palette selection once it exists (T-14).
-3. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3), the T-09 sample `.bak` files.
+3. **No demo scene for T-13 onward** (DECISIONS P-8): write a "How to use" paragraph in the CHANGELOG entry instead;
+   gate evidence comes from tests. The T-44 sample game is dropped (docs and the XML doc test remain).
+4. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3), the T-09 sample `.bak` files.
 
 ## Handoff notes for the next agent
 - T-12: `CliffOp` (runtime, public) + `CliffTool` (derives from `SculptTool`, consumes clicks in `ToolGUI`). Call

@@ -20,6 +20,11 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
   smoothing and node validation, tool defaults equal op defaults, 40 fuzzed cliffs (finite, watertight).
 - Demo scenes `Samples/Tickets/T-12/T-12_GentleHills.unity` (world for the editor tool) and `T-12_Scripted<View>.unity`
   (overview, face, plateau), with screenshots in `Samples/Tickets/T-12/Screenshots~/`.
+- How to use: open a world scene, pick *Tools > Low Poly Worldbuilder > Cliff* (or the scene view tool bar). Click the
+  terrain along the foot of the cliff to add nodes; the arrows point to the high side (F flips it). Select a node to
+  move it or drag its post to change its height; a "+" between nodes inserts one, Delete removes. Shape settings are in
+  the brush overlay's Cliff section; the orange preview shows the rock that will be added. Enter commits (one undo
+  step), Esc cancels.
 
 ### T-11 · Path editor and Cave tool
 - `Terrain.Fields.Ops`: `CapsuleSweepOp` (tunnel along up to 32 nodes: round cones, wobble, radius noise, flat walkable
