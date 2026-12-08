@@ -14,7 +14,7 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-07 | World scene, editor world view and setup wizard | Approved | EditMode 109/109, PlayMode 11/11, 0 warnings. Manual: run the wizard, toggle grid/bounds overlay, enter Play Mode |
 | T-08 | Brush engine and field picking | Approved | EditMode 133/133, PlayMode 12/12, 0 warnings. Raycast 0.013 ms mean on 4 × 4 km. Manual: LPW Test Brush cursor in the T-08 scene (cave, overhang), overlay, shortcuts |
 | T-09 | Field operations, undo and first sculpt tools | Approved | EditMode 148/148, PlayMode 14/14, 0 warnings. 16-voxel dab visible in 11.5 ms; 200 strokes undo/redo bit-exact; 1,000 fuzzed ops watertight. Manual: Raise / Lower, Smooth, Ctrl, Shift and Ctrl+Z in T-09_SculptSandbox |
-| T-10 | Flatten, Level, Extrude and Undercut | Done | EditMode 163/163, PlayMode 20/20, 0 warnings. Ledge, overhang (with lip), Flatten within one voxel, Level to target; one undo step per stroke. Topology guard keeps meshes manifold. Screenshots in `Samples/Tickets/T-10/Screenshots~/`. Manual: tools in T-10_CliffWall |
+| T-10 | Flatten, Level, Extrude and Undercut | Approved | EditMode 163/163, PlayMode 20/20, 0 warnings. Ledge, overhang (with lip), Flatten within one voxel, Level to target; one undo step per stroke. Topology guard keeps meshes manifold. Screenshots in `Samples/Tickets/T-10/Screenshots~/`. Manual: tools in T-10_CliffWall |
 | T-11 | Path editor and Cave tool | Not started | |
 
 ## Next session
@@ -35,7 +35,7 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
   need a `RegisterGenericJobType` line for `PrepareJob<T>` and `FieldOpJob<T>` in `FieldOpRunner.cs`.
 - `Samples/Tickets/T-09/*.lpwt.bak` were committed with T-09 (data store backups); Unity creates untracked `.meta` files
   for them. Left as is; decide whether sample data should drop its backups.
-- The product owner approved T-00 to T-09 (2026-12-08). Next ticket: T-10. Default German keyboard note: `[`/`]`
+- The product owner approved T-00 to T-10 (2026-12-08). Next ticket: T-10. Default German keyboard note: `[`/`]`
   are AltGr keys there; the user can rebind in Edit > Shortcuts (they accepted the defaults).
 - Undo: `SculptTool.UndoStackOf(context)` returns the world's `FieldUndoStack`; pass it as the recorder to
   `FieldOpRunner.Apply` between `BeginRecording` and `EndRecording`.
