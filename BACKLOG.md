@@ -7,6 +7,11 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-00) CI pipeline definition that calls `run_tests.sh` on a build agent with a Unity license.
 - (T-02) Column-aware ground default: uniform solid bricks between the ground level and the surface (mountain
   interiors, about 150 MB of table in the 4 × 4 km benchmark) could be implicit too (T-43). See DECISIONS T02-4.
+- (T-07) **World expansion UI (not covered by any ticket).** `AuthoringContext.AddTile` exists (DECISIONS T07-3) but
+  only tests and the T-07 demo call it. Proposal: an *Expand World* scene-view tool that draws "+" outlines on free
+  tiles bordering the extent (picking through T-08) and adds one per click as an undo step (asset + field), with the
+  blend width as a setting; a simpler fallback is an "Add Tile" X/Z field and button in the World asset inspector.
+  Removing tiles needs a decision on deleting their data files. Product owner asked for it (2026-12-08).
 - (T-02) Editor streaming of authoring tiles by view distance for worlds above about 4 × 4 km or below 1 m voxels
   (T-43). See DECISIONS P-4.
 - (T-02) Trilinear sampling costs about 90 ns per sample: the brick cache thrashes when the 8 corners straddle

@@ -43,7 +43,7 @@ WA-07)**, the first Phase 2 ticket.
    architecture test).
 5. **Benchmark:** full bake of the synthetic 4 × 4 km world (generation alone takes about 3 minutes in batch mode;
    `Editor/Benchmarks/PaintBenchmark.cs` shows the setup), report to `Docs/Benchmarks/T-16_Bake.md` against BK-09.
-6. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3), the T-09 sample `.bak` files (never commit their
+6. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, now in BACKLOG, no ticket yet), the T-09 sample `.bak` files (never commit their
    untracked `.meta` files; stage with `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
