@@ -557,6 +557,13 @@ also applies to the T-09 brush ops. `FieldOpResult.TopologyFlips` counts the cha
 - **Defaults** (gate: default parameters only): height 20 m, face 80°, plateau 12 m, layers 5 m, ledges 2.5 m (2 m
   ledges barely show at 1 m voxels), talus 0.3 of the height, roughness 0.8 m, erosion 2 m, noise scale 6 m.
 
+### T12-3 · Review outcome (product owner, 2026-12-08)
+- T-12 approved. Rock as the default face material is fine.
+- **Back of the plateau** (left to the agent): kept as is, a 12 m plateau and a smoothstep fall over 1.5 cliff heights.
+  A wider fall (2 to 3 heights) reads more like an escarpment from behind, but grows the op box by 30 to 60 % and would
+  push the gate preview (75 ms) over 100 ms. Users who want a long table land raise *Plateau*. Revisit together with
+  the per-column cache in BACKLOG (T-12), which would make a wider default affordable.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

@@ -16,19 +16,47 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-09 | Field operations, undo and first sculpt tools | Approved | EditMode 148/148, PlayMode 14/14, 0 warnings. 16-voxel dab visible in 11.5 ms; 200 strokes undo/redo bit-exact; 1,000 fuzzed ops watertight. Manual: Raise / Lower, Smooth, Ctrl, Shift and Ctrl+Z in T-09_SculptSandbox |
 | T-10 | Flatten, Level, Extrude and Undercut | Approved | EditMode 163/163, PlayMode 20/20, 0 warnings. Ledge, overhang (with lip), Flatten within one voxel, Level to target; one undo step per stroke. Topology guard keeps meshes manifold. Screenshots in `Samples/Tickets/T-10/Screenshots~/`. Manual: tools in T-10_CliffWall |
 | T-11 | Path editor and Cave tool | Approved | EditMode 172/172, PlayMode 24/24, 0 warnings. 60 m tunnel under the test mountain: open, rock above, flat floor below 35°. Preview 16.7 ms per drag. Commit is one undo step. Manual: Cave tool in T-11_CaveMountain |
-| T-12 | Cliff tool | Done | EditMode 180/180, PlayMode 28/28, 0 warnings. 104 m cliff on 3° terrain with defaults: steep face 35/35 columns, ledges 31/35, talus 35/35, plateau +20 m; preview 75 ms worst per drag (gate 100); commit one undo step. Screenshots in `Samples/Tickets/T-12/Screenshots~/`. Manual: Cliff tool in T-12_GentleHills |
+| T-12 | Cliff tool | Approved | EditMode 180/180, PlayMode 28/28, 0 warnings. 104 m cliff on 3° terrain with defaults: steep face 35/35 columns, ledges 31/35, talus 35/35, plateau +20 m; preview 75 ms worst per drag (gate 100); commit one undo step. Screenshots in `Samples/Tickets/T-12/Screenshots~/`. Manual: Cliff tool in T-12_GentleHills |
 
 ## Next session
-1. **Product owner review of T-12** in `Samples/Tickets/T-12/T-12_GentleHills.unity`: pick *Cliff* (Tools > Low Poly
-   Worldbuilder > Cliff), click 3 to 5 nodes along the foot, check the arrows (F flips), drag a node's post to change
-   its height, Enter commits, Ctrl+Z undoes. Open points to confirm: the face material default (rock, palette 2) and
-   how the plateau's back reads (12 m plateau, fall over 1.5 × height: from behind it looks like a mesa).
-2. Then **T-13 (Material palette and triplanar terrain shader)**. Read its scope and O-3 (four blended materials vs
-   two stored per voxel) first and ask the product owner before coding. The cliff's `FaceMaterial` should use the
-   palette selection once it exists (T-14).
-3. **No demo scene for T-13 onward** (DECISIONS P-8): write a "How to use" paragraph in the CHANGELOG entry instead;
-   gate evidence comes from tests. The T-44 sample game is dropped (docs and the XML doc test remain).
-4. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3), the T-09 sample `.bak` files.
+**Start T-13 (Material palette and triplanar terrain shader; MP-01, MP-02, MP-03, TC-20, MP-31).** T-00 to T-12 are
+approved (2026-12-08). Process change P-8: no demo scene; write a "How to use" paragraph in the CHANGELOG entry and get
+gate evidence from tests (SRP Batcher and visual checks: describe the manual steps for the product owner).
+
+1. **Read first:** the T-13 ticket, MP-01 to MP-04 and MP-31 in the Requirements Specification, DECISIONS T05-1
+   (shader structure, provisional tint), T02-3 (material channels: MatA, MatB, Blend, Tint = 4 bytes, MP-31 holds),
+   open issue **O-3**, and `Runtime/Terrain/Materials/PaletteBinder.cs`, `Shaders/Terrain/LPWTerrain.shader`,
+   `Shaders/Include/LPWCommon.hlsl`, `Runtime/Terrain/Meshing/TerrainVertex.cs` (Position, packed Normal, packed
+   `Materials` uint per vertex).
+2. **Ask the product owner before coding** (AskUserQuestion), at least:
+   - **O-3:** MP-03 says four blended materials per surface point; the voxel stores two (MatA, MatB, Blend). Proposal:
+     keep two per voxel (the ticket reserves slots 3 and 4); across a triangle the three vertices can still show up to
+     six materials in Blended mode, which covers the visual need. Confirm or ask for a different storage.
+   - **Tint encoding** (ticket suggests 4-bit brightness + 4-bit hue shift; today 0 = neutral, 1 to 255 brightness).
+     Note that `FieldConstants.NeutralTint` and existing sample data use the current meaning: a migration or keeping
+     0 as neutral matters.
+   - **Textured entries:** texture size for the `Texture2DArray` (all slices must share size and format: one fixed size
+     such as 512 or 1024, resampled on import?), and whether normal/mask maps are needed now.
+   - **Default palette:** which entries ship (today `PaletteBinder.FillTestPalette`: 0 default, 1 grass, 2 rock, ...).
+     The cliff tool's `FaceMaterial` defaults to 2 (rock) and the T-11/T-12 samples rely on 1 = grass, 2 = rock: keep
+     those indices.
+   - **Blend mode scope:** `_LPW_BlendMode` world-level (on `WorldAsset`, set as a global) vs per renderer.
+3. **Constraints to keep:** palette data only in **global** shader properties (SRP Batcher, T05-1); no keywords for
+   runtime switches (style and blend mode are floats); `PaletteBinder` works in edit mode and at runtime (it is used by
+   the T-04 to T-12 demos, so keep its current constructor working or update those samples); `WorldAsset` gets the
+   palette reference (check the T-06 data migrator for a version bump if serialized data changes).
+4. **Hard-Edged mode:** needs a flat-interpolated dominant material per triangle (`nointerpolation`); check what the
+   vertex `Materials` packing offers and how Surface Nets vertices are shared between triangles (provoking vertex rules
+   differ per API: the dominant pick may need to be per-vertex data that is consistent within a quad).
+5. **Triplanar on cliffs and cave ceilings** must not stretch: weight by abs(normal)^sharpness, top/side variant
+   chosen by the normal's Y with the blend angle (MP-02). Use the faceted normal for weights in Faceted style, or the
+   triangle will show seams.
+6. **Tests:** palette asset validation (32 entries max, array building with mixed solid/textured entries, format
+   conversion), binder globals set (read back with `Shader.GetGlobalTexture`), tint encode/decode round trip, blend
+   mode switch without material rebuild, existing PlayMode demo scenes still render (`DemoSceneSmokeTests`). The SRP
+   Batcher check is manual (Frame Debugger), as in T-05.
+7. Still open from before: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3), the T-09 sample `.bak` files
+   (never commit their untracked `.meta` files; stage with `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
 - T-12: `CliffOp` (runtime, public) + `CliffTool` (derives from `SculptTool`, consumes clicks in `ToolGUI`). Call
@@ -50,7 +78,7 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
   need a `RegisterGenericJobType` line for `PrepareJob<T>` and `FieldOpJob<T>` in `FieldOpRunner.cs`.
 - `Samples/Tickets/T-09/*.lpwt.bak` were committed with T-09 (data store backups); Unity creates untracked `.meta` files
   for them. Left as is; decide whether sample data should drop its backups.
-- The product owner approved T-00 to T-11 (2026-12-08). Next ticket: T-13 after the T-12 review. Default German keyboard note: `[`/`]`
+- The product owner approved T-00 to T-12 (2026-12-08). Next ticket: T-13. Default German keyboard note: `[`/`]`
   are AltGr keys there; the user can rebind in Edit > Shortcuts (they accepted the defaults).
 - Undo: `SculptTool.UndoStackOf(context)` returns the world's `FieldUndoStack`; pass it as the recorder to
   `FieldOpRunner.Apply` between `BeginRecording` and `EndRecording`.
