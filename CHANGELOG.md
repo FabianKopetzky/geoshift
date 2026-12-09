@@ -4,6 +4,67 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-22 · Play Mode flow, build pipeline and streaming preview
+- Play Mode (BK-05, RT-18): `WorldPlayModeBridge` bakes the changed chunks of every world in the open scenes before
+  Play Mode starts. A progress bar is shown; *Cancel* stays in Edit Mode. An unchanged world is recognised from its
+  source files, settings and archive in about 0.1 s (`SourceFingerprint`). An open world without a fingerprint checks
+  its 16,448 chunks in 1.7 s. In Play Mode, a World Scene without a World Bootstrap gets one ("LPW Play Mode
+  Streaming"), so the baked world streams around the main camera exactly as in a player. The authoring view steps
+  aside.
+- Builds (BK-06, RT-05): `WorldBuildProcessor` bakes the worlds the build's scenes use, checks each archive and adds it
+  to the build's `StreamingAssets/LowPolyWorldbuilder/<guid>.lpwa`. Nothing is copied into the project. While scenes are
+  built, World Authoring components are removed and a World Scene gets a World Bootstrap. If a world was never baked and
+  *Bake on build* is off, the build fails with a clear message.
+- Command-line bake for CI: `-executeMethod LowPolyWorldbuilder.Editor.Baking.BakeCommand.Run`.
+  - Options: `-lpwWorld <asset path, GUID or name>` (repeatable; all worlds without it), `-lpwClean`,
+    `-lpwOut <folder>` (copies the archives as `<guid>.lpwa`).
+  - Every archive is validated: the index, and every blob decompresses to its size.
+  - Exit codes: 0 ok, 1 failed or invalid, 2 no world found.
+- Bake processors (BK-08): implement `IWorldBakeProcessor` in any editor assembly.
+  - `IsActive`, `OnBakeStarted`, `OnChunkBaked` (chunk, step, statistics and the blob), `OnBakeFinished`.
+  - Processors are found automatically; an exception in one is logged and does not stop the bake.
+  - Sample: `Samples/BakeProcessors/Editor/ChunkStatisticsBakeProcessor.cs` logs per-chunk statistics and the heaviest
+    chunks.
+- Streaming Preview (UX-05): in Edit Mode, streams a world's bake through the runtime path (same streamer, LODs,
+  collision and distant terrain as a player) around the Scene camera or a transform.
+  - Nothing it creates is saved, and the authoring view of that world is hidden meanwhile.
+  - It stops before Play Mode, script reloads and closing the scene.
+- Debug view (RT-53, CH-06):
+  - `Debugging.WorldDebugStats` gathers loaded, ready, loading, queued and leaving chunks per layer, triangles per LOD,
+    renderers, far groups, mesh and native memory, colliders and tick time.
+  - `ChunkStateMap` draws the chunks around a point coloured by state (queued yellow, loading orange, ready blue,
+    active green darker per LOD, leaving red).
+  - `WorldDebugOverlay` (*Low Poly Worldbuilder > World Debug Overlay*, F3) shows both in Play Mode and players, with
+    the frame's draw calls.
+  - The Streaming Preview overlay shows them in the editor.
+- `Debugging.StreamingTraceRecorder` writes what streaming settles on at fixed checkpoints, so a player and the editor
+  can be compared (`-lpwTrace <file>`).
+- Project Settings > Low Poly Worldbuilder has a new *Play Mode, builds and preview* section with these options: *Bake
+  before Play Mode*, *Stream World Scenes*, *Bake on build* and *Preview view distance*. They are stored in
+  `ProjectSettings/LowPolyWorldbuilderEditor.asset`.
+- Fixes found by the first player build:
+  - Burst's AOT compiler crashed (stack overflow) on the brick hash job. It now hashes with one-shot xxHash3 per block
+    (T22-9). Brick hashes change, so the **first bake after this update rebakes every chunk**.
+  - Headless players (`-nographics`) failed to load a world because material texture arrays cannot be created without
+    a graphics device. Those arrays are now skipped there.
+- Tests:
+  - Command-line bake and validation (including a corrupted blob).
+  - Fingerprint skip and invalidation, and the unchanged Play Mode check (< 3 s).
+  - Bake processors see every rebaked chunk.
+  - Build scene processing and missing archives.
+  - Streaming Preview in Edit Mode (streams, moves, saves nothing, cleans up).
+  - World Scenes stream in Play Mode (and the authoring view with the option off).
+  - Overlay: 127k map pixels match the streamer while flying.
+  - Player parity: a Windows player and Editor Play Mode settle on byte-identical traces at 7 checkpoints.
+- How to use: press Play in a World Scene. Changed chunks bake first (progress bar), then the baked world streams
+  around the main camera. To look at streaming without Play Mode, open *Window > Low Poly Worldbuilder > Streaming
+  Preview* (a Scene view overlay), pick the world and press *Start Preview*, then fly the Scene camera. The map shows
+  chunk states and the text below shows the counts; *View distance* scales the radii. Build the player as usual
+  (*File > Build Profiles*): the archives are added automatically. For CI, run Unity with
+  `-batchmode -executeMethod LowPolyWorldbuilder.Editor.Baking.BakeCommand.Run -lpwWorld MyWorld`. In Play Mode or a
+  player, add *Low Poly Worldbuilder > World Debug Overlay* to any object and press F3. The options are under *Edit >
+  Project Settings > Low Poly Worldbuilder*.
+
 ### T-21 · Settings, presets and Project Settings page
 - Runtime settings (RT-40): `Settings.WorldSettingsValues` holds what can change while a world is loaded: view distance
   scale, far distance, layer radii, streaming (frame budget, concurrent loads, unload margin, view weight) and the LOD

@@ -128,7 +128,29 @@ namespace LowPolyWorldbuilder.Editor.Windows
         /// <summary>Further page sections (Play Mode and build options, T-22).</summary>
         private static System.Collections.Generic.IEnumerable<System.Action<VisualElement>> ExtraSections()
         {
-            yield break;
+            yield return AddPlayModeAndBuild;
+        }
+
+        private static void AddPlayModeAndBuild(VisualElement page)
+        {
+            Editor.Core.WorldEditorSettings s = Editor.Core.WorldEditorSettings.instance;
+            page.Add(new Label("Play Mode, builds and preview") { style = { unityFontStyleAndWeight = FontStyle.Bold, fontSize = 14, marginTop = 12 } });
+            var bake = new Toggle("Bake before Play Mode") { value = s.BakeBeforePlayMode, tooltip = "Bake changed chunks of the open worlds before Play Mode starts (an unchanged world only checks)." };
+            bake.RegisterValueChangedCallback(e => s.BakeBeforePlayMode = e.newValue);
+            var stream = new Toggle("Stream World Scenes") { value = s.StreamWorldScenes,
+                tooltip = "World Scenes without a World Bootstrap stream their baked world around the main camera in Play Mode and in builds. Off: the authoring view in Play Mode, nothing in builds." };
+            stream.RegisterValueChangedCallback(e => s.StreamWorldScenes = e.newValue);
+            var build = new Toggle("Bake on build") { value = s.BakeOnBuild, tooltip = "Bake the worlds a player build uses before building. Off: the build fails if a world was never baked." };
+            build.RegisterValueChangedCallback(e => s.BakeOnBuild = e.newValue);
+            var preview = new Slider("Preview view distance", 0.1f, 2f) { value = s.PreviewViewDistanceScale, showInputField = true,
+                tooltip = "Scales the view distances of the Streaming Preview (Window > Low Poly Worldbuilder > Streaming Preview)." };
+            preview.RegisterValueChangedCallback(e => s.PreviewViewDistanceScale = e.newValue);
+            page.Add(bake);
+            page.Add(stream);
+            page.Add(build);
+            page.Add(preview);
+            page.Add(new HelpBox("Command-line bake for CI: -executeMethod LowPolyWorldbuilder.Editor.Baking.BakeCommand.Run [-lpwWorld <name>] [-lpwClean] [-lpwOut <folder>]",
+                HelpBoxMessageType.None));
         }
     }
 }

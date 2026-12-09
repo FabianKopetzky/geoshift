@@ -85,6 +85,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
 
         private readonly BakeContext _context;
         private readonly IReadOnlyList<IBakeStep> _steps;
+        private readonly IReadOnlyList<IWorldBakeProcessor> _processors;
         private readonly Dictionary<(int, ChunkCoord), ManifestEntry> _manifest = new Dictionary<(int, ChunkCoord), ManifestEntry>();
         private readonly List<(int step, ChunkCoord chunk, ulong hash)> _queue = new List<(int, ChunkCoord, ulong)>();
         private readonly Dictionary<(int, ChunkCoord), ulong> _pendingHashes = new Dictionary<(int, ChunkCoord), ulong>();
@@ -124,11 +125,16 @@ namespace LowPolyWorldbuilder.Editor.Baking
             return steps;
         }
 
-        public WorldBaker(BakeContext context, string cacheFolder, IReadOnlyList<IBakeStep> steps = null)
+        /// <param name="context">The bake's inputs.</param>
+        /// <param name="cacheFolder">Cache folder (chunk blobs, manifest, archive).</param>
+        /// <param name="steps">Bake steps; null uses <see cref="DefaultSteps"/>.</param>
+        /// <param name="processors">Custom processors (BK-08); null finds the active ones (<see cref="WorldBakeProcessors"/>).</param>
+        public WorldBaker(BakeContext context, string cacheFolder, IReadOnlyList<IBakeStep> steps = null, IReadOnlyList<IWorldBakeProcessor> processors = null)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             CacheFolder = cacheFolder ?? throw new ArgumentNullException(nameof(cacheFolder));
             _steps = steps ?? DefaultSteps(context);
+            _processors = processors ?? WorldBakeProcessors.CreateActive(context);
             Statistics = new BakeStatistics { World = context.Name, ChunkSize = context.Grid.ChunkWorldSize };
         }
 
@@ -217,6 +223,17 @@ namespace LowPolyWorldbuilder.Editor.Baking
             Statistics.RemovedChunks = removed.Count;
             Statistics.HashSeconds = _clock.Elapsed.TotalSeconds;
             Phase = "Meshing";
+            for (int i = 0; i < _processors.Count; i++)
+            {
+                try
+                {
+                    _processors[i].OnBakeStarted(_context, Statistics);
+                }
+                catch (Exception e)
+                {
+                    UnityEngine.Debug.LogException(e);
+                }
+            }
         }
 
         /// <summary>
@@ -277,10 +294,22 @@ namespace LowPolyWorldbuilder.Editor.Baking
         }
 
         /// <summary>Runs the whole bake on the calling thread, blocking until it is done.</summary>
-        public BakeStatistics RunToCompletion()
+        public BakeStatistics RunToCompletion() => RunToCompletion(null);
+
+        /// <summary>
+        /// Runs the whole bake on the calling thread. <paramref name="progress"/> is called about every 100 ms with the
+        /// progress and phase; returning true cancels the bake.
+        /// </summary>
+        public BakeStatistics RunToCompletion(Func<float, string, bool> progress)
         {
-            while (Step(1000.0))
+            while (Step(progress != null ? 100.0 : 1000.0))
             {
+                if (progress != null && progress(Progress, Phase))
+                {
+                    Cancel();
+                    break;
+                }
+
                 CollectFirstBusy(); // every slot is waiting: help with (and wait for) a running job
             }
 
@@ -417,6 +446,21 @@ namespace LowPolyWorldbuilder.Editor.Baking
             Statistics.RawBytes += stats.RawBytes;
             Statistics.CompressedBytes += stats.CompressedBytes;
             _done++;
+            if (_processors.Count > 0)
+            {
+                var report = new ChunkBakeReport(_context, step.Name, layer, chunk, stats, blob.IsCreated ? blob.AsReadOnly() : default);
+                for (int i = 0; i < _processors.Count; i++)
+                {
+                    try
+                    {
+                        _processors[i].OnChunkBaked(report);
+                    }
+                    catch (Exception e)
+                    {
+                        UnityEngine.Debug.LogException(e);
+                    }
+                }
+            }
         }
 
         private void Assemble()
@@ -517,6 +561,17 @@ namespace LowPolyWorldbuilder.Editor.Baking
             {
                 WriteManifest();
                 File.WriteAllText(ReportPath(CacheFolder), Statistics.ToString());
+                for (int i = 0; i < _processors.Count; i++)
+                {
+                    try
+                    {
+                        _processors[i].OnBakeFinished(_context, Statistics);
+                    }
+                    catch (Exception e)
+                    {
+                        UnityEngine.Debug.LogException(e);
+                    }
+                }
             }
         }
 

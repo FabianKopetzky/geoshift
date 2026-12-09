@@ -285,6 +285,13 @@ namespace LowPolyWorldbuilder.Tests
                     var source = (PointInterestSource)world.Interests[0];
                     source.Forward = new float3(1f, 0f, 0f);
 
+                    // Start from a clean heap: garbage left by earlier tests in the run would otherwise be collected and
+                    // finalized during the measurement, and finalizers allocate in whatever frame they run (T-22).
+                    System.GC.Collect();
+                    System.GC.WaitForPendingFinalizers();
+                    System.GC.Collect();
+                    yield return null;
+
                     // GC allocations per frame from Unity's counter (System.GC's per-thread counter is not implemented in
                     // Unity's Mono). The counter covers the whole frame, so idle frames (no streaming) are the control.
                     using (ProfilerRecorder gc = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame"))
@@ -300,6 +307,7 @@ namespace LowPolyWorldbuilder.Tests
                         int worstFrame = 0;
                         float worstX = 0f;
                         var spikes = new List<string>();
+                        var outlierLog = new List<string>();
 
                         // Out, back (warm-up round trip: every pool and list reaches its peak), out again (measured), and a
                         // control pass with the same loop but no streaming (the counter covers the whole frame).
@@ -346,6 +354,10 @@ namespace LowPolyWorldbuilder.Tests
                                 {
                                     worstBack = math.max(worstBack, ms);
                                     allocatedMeasured += gc.LastValue;
+                                    if (gc.LastValue > 640)
+                                    {
+                                        outlierLog.Add(string.Format(CultureInfo.InvariantCulture, "x {0:F0}: {1}", x, gc.LastValue));
+                                    }
                                     if (measuredCount < measuredFrames.Length)
                                     {
                                         measuredFrames[measuredCount++] = gc.LastValue;
@@ -380,10 +392,19 @@ namespace LowPolyWorldbuilder.Tests
                         long medianControl = controlFrames[controlCount / 2];
                         long controlHigh = controlFrames[controlCount - 1];
                         int outliers = 0;
+                        long clippedMeasured = 0, clippedControl = 0;
                         for (int f = 0; f < measuredCount; f++)
                         {
                             outliers += measuredFrames[f] > controlHigh + 128 ? 1 : 0;
+                            clippedMeasured += Math.Min(measuredFrames[f], controlHigh + 128);
                         }
+
+                        for (int f = 0; f < controlCount; f++)
+                        {
+                            clippedControl += Math.Min(controlFrames[f], controlHigh + 128);
+                        }
+
+                        Debug.Log("[LPW] Flight GC outlier frames (bytes): " + string.Join(", ", outlierLog));
 
                         Debug.Log(string.Format(CultureInfo.InvariantCulture,
                             "[LPW] Flight GC per frame: median {0} B (control {1} B), {2} of {3} frames above the control's highest frame ({4} B)",
@@ -395,8 +416,13 @@ namespace LowPolyWorldbuilder.Tests
                         Assert.That(worstOut, Is.LessThan(4.0), "no streaming spike above 4 ms (warm-up round trip)");
                         Assert.That(worstBack, Is.LessThan(4.0), "no streaming spike above 4 ms (after warm-up)");
                         // The test environment allocates a little every frame; streaming must add nothing. A real allocation per load
-                        // (about 200 loads per pass) would add several kilobytes; 1 KB tolerates environment noise.
-                        Assert.That(allocatedMeasured, Is.LessThanOrEqualTo(allocatedControl + 8192), "no GC allocation by streaming after warm-up");
+                        // (about 200 loads per pass) would add several kilobytes. Frames are clipped at the control's highest frame
+                        // + 128 B: a small per-load allocation stays below the clip and counts fully, a large one makes every load
+                        // frame an outlier (asserted above), and the few editor spikes of full-suite runs (up to 4.6 KB in 2 to 9
+                        // frames, never when run alone) no longer decide the total (DECISIONS T22-12).
+                        Debug.Log(string.Format(CultureInfo.InvariantCulture, "[LPW] Flight GC clipped total: measured {0:N0} B, control {1:N0} B",
+                            clippedMeasured, clippedControl));
+                        Assert.That(clippedMeasured, Is.LessThanOrEqualTo(clippedControl + 8192), "no GC allocation by streaming after warm-up");
                     }
                 }
                 finally

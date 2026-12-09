@@ -15,9 +15,9 @@ namespace LowPolyWorldbuilder.Terrain.Collision
         public const MeshColliderCookingOptions CookingOptions = MeshColliderCookingOptions.CookForFasterSimulation | MeshColliderCookingOptions.UseFastMidphase;
 
         /// <summary>Creates a collider under <paramref name="parent"/> (inactive until shown).</summary>
-        public TerrainSectionCollider(Transform parent, int layer, string tag)
+        public TerrainSectionCollider(Transform parent, int layer, string tag, HideFlags hideFlags = HideFlags.None)
         {
-            GameObject = new GameObject("LPW Collision") { layer = layer };
+            GameObject = new GameObject("LPW Collision") { layer = layer, hideFlags = hideFlags };
             if (!string.IsNullOrEmpty(tag) && tag != "Untagged")
             {
                 GameObject.tag = tag;
@@ -25,7 +25,7 @@ namespace LowPolyWorldbuilder.Terrain.Collision
 
             GameObject.SetActive(false);
             GameObject.transform.SetParent(parent, false);
-            Mesh = new Mesh { name = "LPW Collision" };
+            Mesh = new Mesh { name = "LPW Collision", hideFlags = hideFlags };
             Collider = GameObject.AddComponent<MeshCollider>();
             Collider.cookingOptions = CookingOptions;
             TriangleMaterials = new NativeList<byte>(1024, Allocator.Persistent);

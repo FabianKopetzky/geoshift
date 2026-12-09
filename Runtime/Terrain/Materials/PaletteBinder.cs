@@ -359,6 +359,12 @@ namespace LowPolyWorldbuilder.Terrain.Materials
             public void Build(string name)
             {
                 DestroyObject(Array);
+                Array = null;
+                if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                {
+                    return; // headless player or server (-nographics): nothing is drawn, textures cannot be created (T-22)
+                }
+
                 int slices = Math.Max(1, _textures.Count);
                 int size = _textures.Count == 0 ? 4 : _size;
                 Array = new Texture2DArray(size, size, slices, TextureFormat.RGBA32, true, !_srgb)

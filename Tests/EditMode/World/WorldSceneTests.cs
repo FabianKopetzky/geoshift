@@ -98,18 +98,52 @@ namespace LowPolyWorldbuilder.Tests
         [UnityTest]
         public IEnumerator TerrainStaysVisibleInPlayMode()
         {
-            CreateWorld();
-            yield return new EnterPlayMode();
-            for (int i = 0; i < 30; i++)
+            // T-22: with "Stream World Scenes" on (the default), Play Mode bakes the world and streams the bake; the
+            // authoring view steps aside so the terrain is not drawn twice.
+            WorldEditorSettings settings = WorldEditorSettings.instance;
+            bool stream = settings.StreamWorldScenes, bake = settings.BakeBeforePlayMode;
+            WorldAsset asset = CreateWorld();
+            try
             {
-                yield return null;
-            }
+                settings.StreamWorldScenes = true;
+                settings.BakeBeforePlayMode = true;
+                yield return new EnterPlayMode();
+                WorldInstance streamed = null;
+                for (int i = 0; i < 600 && (streamed == null || streamed.TerrainLayer.TriangleCount <= 1000); i++)
+                {
+                    streamed = WorldManager.Instances.Count > 0 ? WorldManager.Instances[0] : null;
+                    yield return null;
+                }
 
-            WorldAuthoring world = Object.FindAnyObjectByType<WorldAuthoring>();
-            Assert.That(world, Is.Not.Null);
-            Assert.That(world.Context, Is.Not.Null);
-            Assert.That(world.Context.MeshView.TriangleCount, Is.GreaterThan(1000));
-            yield return new ExitPlayMode();
+                Assert.That(streamed, Is.Not.Null, "the bridge added a World Bootstrap");
+                Assert.That(streamed.TerrainLayer.TriangleCount, Is.GreaterThan(1000));
+                Assert.That(Object.FindAnyObjectByType<WorldAuthoring>().Context, Is.Null, "authoring view released");
+                yield return new ExitPlayMode();
+
+                // Off: the authoring view as before (T-17).
+                settings.StreamWorldScenes = false;
+                yield return new EnterPlayMode();
+                for (int i = 0; i < 30; i++)
+                {
+                    yield return null;
+                }
+
+                WorldAuthoring world = Object.FindAnyObjectByType<WorldAuthoring>();
+                Assert.That(world, Is.Not.Null);
+                Assert.That(world.Context, Is.Not.Null);
+                Assert.That(world.Context.MeshView.TriangleCount, Is.GreaterThan(1000));
+                Assert.That(WorldManager.Instances.Count, Is.EqualTo(0));
+                yield return new ExitPlayMode();
+            }
+            finally
+            {
+                settings.StreamWorldScenes = stream;
+                settings.BakeBeforePlayMode = bake;
+                if (asset != null)
+                {
+                    Editor.Baking.BakeService.Clean(asset);
+                }
+            }
         }
 
         private static WorldAsset CreateWorld()

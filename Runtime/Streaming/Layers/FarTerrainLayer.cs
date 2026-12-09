@@ -41,6 +41,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
         private readonly NativeScope _scope;
         private readonly Transform _root;
         private readonly int _layer;
+        private readonly HideFlags _hideFlags;
         private readonly int _archiveLayer;
         private readonly Tile[] _tiles;
         private readonly Group[] _groups;
@@ -110,9 +111,12 @@ namespace LowPolyWorldbuilder.Streaming.Layers
         /// </param>
         /// <param name="layer">Unity layer of the renderers.</param>
         /// <param name="scope">Optional native memory scope.</param>
+        /// <param name="groupTiles">Far tiles per draw group edge.</param>
+        /// <param name="hideFlags">Hide flags of the created objects (the editor's Streaming Preview uses DontSave).</param>
         public FarTerrainLayer(IChunkSource source, IReadOnlyList<int2> tiles, int tileChunks, Transform parent, Material material, float farDistance,
-            float maskReach, int layer = 0, NativeScope scope = null, int groupTiles = 2)
+            float maskReach, int layer = 0, NativeScope scope = null, int groupTiles = 2, HideFlags hideFlags = HideFlags.None)
         {
+            _hideFlags = hideFlags;
             GroupTiles = math.max(1, groupTiles);
             _source = source;
             _scope = scope;
@@ -125,7 +129,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             _farDistance = math.max(0f, farDistance);
             _drop = 4f * grid.VoxelSize;
 
-            var go = new GameObject("Distant Terrain");
+            var go = new GameObject("Distant Terrain") { hideFlags = hideFlags };
             go.layer = layer;
             _root = go.transform;
             _root.SetParent(parent, false);
@@ -172,7 +176,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             _groups = new Group[groups.Count];
             groups.Values.CopyTo(_groups, 0);
 
-            _material = new Material(material) { name = "LPW Distant Terrain" };
+            _material = new Material(material) { name = "LPW Distant Terrain", hideFlags = HideFlags.DontSave };
             _material.EnableKeyword(Keyword);
             _material.SetFloat(DepthOffsetId, 1f);
             _material.SetFloat(FarDropId, _drop);
@@ -595,7 +599,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
                     g.Dirty = false;
                     if (g.Renderer == null)
                     {
-                        g.Renderer = new TerrainSectionRenderer(_root, _material, HideFlags.None, _layer, ShadowCastingMode.Off);
+                        g.Renderer = new TerrainSectionRenderer(_root, _material, _hideFlags, _layer, ShadowCastingMode.Off);
                         g.Renderer.GameObject.name = "Far Terrain Group";
                         g.Renderer.Renderer.receiveShadows = false;
                         g.Renderer.Renderer.enabled = false;

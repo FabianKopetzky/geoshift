@@ -50,9 +50,9 @@ namespace LowPolyWorldbuilder.Editor.Core
                 world.ReleaseContext();
             }
 
-            // In Play Mode a World Bootstrap for the same world streams the baked data; the authoring view steps aside
-            // so the terrain is not drawn twice (DECISIONS.md T17-5).
-            if (Application.isPlaying && RuntimeStreams(world.Asset))
+            // In Play Mode a World Bootstrap for the same world (or the one the Play Mode bridge adds, T-22) streams the
+            // baked data; the authoring view steps aside so the terrain is not drawn twice (DECISIONS.md T17-6).
+            if (Application.isPlaying && (RuntimeStreams(world.Asset) || Baking.WorldPlayModeBridge.StreamsInPlayMode(world.Asset)))
             {
                 world.ReleaseContext();
                 return null;
@@ -70,6 +70,11 @@ namespace LowPolyWorldbuilder.Editor.Core
             }
 
             AuthoringContext context = world.Context;
+            if (StreamingPreview.IsPreviewing(world.Asset))
+            {
+                context.MeshView.Visible = false; // the preview shows the baked world instead (T-22)
+            }
+
             long before = context.MeshView.TotalSectionsMeshed;
             context.Update(ViewerPosition());
             if (!Application.isPlaying && context.MeshView.TotalSectionsMeshed != before)

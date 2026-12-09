@@ -219,7 +219,8 @@ namespace LowPolyWorldbuilder.Editor.Painting
             AuthoringContext context = WorldTool.FindContext();
             if (context != null)
             {
-                context.MeshView.Visible = visible;
+                // While the Streaming Preview shows this world's bake, the authoring view stays hidden (T-22).
+                context.MeshView.Visible = visible && !Core.StreamingPreview.IsPreviewing(context.Asset);
             }
         }
     }

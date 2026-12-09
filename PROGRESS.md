@@ -26,29 +26,51 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-19 | Terrain LOD chain and seam handling | Done | EditMode 226/226, PlayMode 40/40, 0 warnings. Spike: stitching needs 16 variants per chunk and LOD; skirts chosen, flared 1 cell across the border (straight skirts left slots: 7 to 391 of 44,800 rays and 10 of 44 rendered views leaked). All 24 borders of a 4 × 4 chunk block × every neighbouring LOD pair: 2.69 M rays, 0 see-through, worst gap 3.96 m (within the skirt depth); 44 rendered views, 8.55 M terrain pixels, 0 background below the terrain. LOD error at LOD3 1.15 m with ~¼ triangles per level. Rings consistent before and after moving 256 m; up to 33 cross-fading switches at once. Default rings within 1.5 km: ~1.03 M triangles (NF-P02 1.5 M); counts per ring via `GetTriangleCount(lod)` until the T-22 overlay (T19-3). 5 km flight on a 4-level world: worst tick 2.44 ms after warm-up, GC equal to the control pass |
 | T-20 | Distant terrain proxy | Done | EditMode 230/230, PlayMode 42/42, 0 warnings. Proxy per 8 × 8-chunk far tile at 16-voxel cells: ±0.17 m on gentle hills, −2.04/+1.73 m on steep ones, 1/237 of LOD0's triangles. Horizon at 3 km (6.4 km test world): silhouette within 2 px of a reference with every chunk loaded (mean 0.17 px), 0 background pixels below terrain in 8 horizon, 4 overview and 18 border views; at most 18 draw calls (tiles merged 2 × 2, T20-3; 49 unmerged); loaded terrain changed by the proxy in 75 pixels over 18 views (control without mask: 21,925 in 3). 5 km flight with the proxy: far tick < 1 ms, median GC per frame equal to the control (criterion T20-4). Coarse LOD materials now come from the surface (T20-2, Revision 4) |
 | T-21 | Settings, presets and Project Settings page | Done | EditMode 240/240, PlayMode 43/43, 0 warnings. 16 settings found by the reflection table; JSON round trip exact for every value; Low/Medium/High/Ultra as agreed (collision untouched). Live changes reach the streamer within 0.015 s (gate 1 s): radius 300 → 150 m releases 88 → 36 chunks, Low preset grows to 484, view scale 0.4 back to 112. Budgeted chunk releases: 5 km flight worst warm-up tick 2.7 ms (was 3.9, T21-8). Manual: Project Settings > Low Poly Worldbuilder (Create Settings, edit presets), World Settings Panel in Play Mode, Preferences > Low Poly Worldbuilder tool presets |
+| T-22 | Play Mode flow, build pipeline and streaming preview | Done | EditMode 246/246, PlayMode 45/45, 0 warnings. **Windows player and Editor Play Mode stream identically**: byte-identical traces at 7 checkpoints (active chunks with LOD, collision, triangles, far tiles) of a World Scene without bootstrap, built and run headless (`PlayerStreamingCheck`, Docs/Benchmarks/T-22_PlayerCheck.md). Command-line bake headless: exit 0, 784 chunks, every blob validated (corrupted blob detected in tests). Overlay: 127k map pixels and all counts match the streamer while flying (queued, loading, ready, LOD0 to LOD2 seen). Unchanged world before Play Mode: 0.08 s with fingerprint, 1.7 s open without (LargeWorld, 16,448 chunks; gate 3 s). Fixed on the way: Burst AOT crash in the brick hash job (T22-9, one full rebake), headless texture arrays (T22-10). Build uses `BuildPlayerProcessor` (T22-3). Manual: press Play in a World Scene; Window > Low Poly Worldbuilder > Streaming Preview |
 
 ## Next session
-**T-13 to T-20 are Done** and wait for product owner review; T-00 to T-12 are approved. Next: **T-21 (Settings,
-presets and Project Settings page; RT-40 to RT-42, UX-01 partial, UX-06)**.
+**Phase 2 (T-16 to T-22) is complete.** T-13 to T-22 are Done and wait for product owner review; T-00 to T-12 are
+approved. Next: **T-23 (Foliage data model, storage and bake; FO-01 to FO-03, FO-30, WI-03 setting, CH-05 foliage)**,
+the first ticket of phase 3.
 
-1. **Review first (product owner):** open `Assets/_WorldData/TestWorld.unity`, bake (*Tools > Low Poly Worldbuilder >
-   Bake*: LOD levels 4, Distant terrain 8 × 8; already rebaked at Revision 4 on 2026-12-08) and fly in Play Mode. The
-   512 m TestWorld streams in completely, so LOD rings show (lower *Bias* on the World Bootstrap to see them closer) but
-   the distant proxy stays hidden there. Check the T-13 to T-20 "How to use" paragraphs.
-2. **Read first for T-21:** the T-21 ticket and RT-40 to RT-42, `Runtime/Api/WorldLoadOptions.cs` (today's settings:
-   radii, `StreamingSettings`, `LodPolicy`, `FarDistance`, collision LOD/layer/tag), `Runtime/Api/WorldBootstrap.cs`,
-   `Runtime/Terrain/Lod/LodPolicy.cs`, and how the streamer and layers read their settings (`ChunkStreamer`,
-   `TerrainVisualLayer.Policy`, `FarTerrainLayer.FarDistance`). Runtime changes must reach them without reloading.
-3. **Ask the product owner before coding**, at least: which fields the presets set (radii, LOD bias, far distance,
-   budget?) and their Low/Medium/High/Ultra values; whether `WorldSettings` is one project-wide asset (Project
-   Settings) or per world (on `WorldAsset`); where PlayerPrefs keys live. The "demo UI" of the review gate conflicts with
-   P-8 (no demo scenes): propose a test plus a runtime API instead, or a small UI in the TestWorld.
-4. **Constraints:** `[RuntimeAdjustable]` table built once by reflection (no per-frame reflection, no GC on apply);
-   JSON with `JsonUtility` round trip; `SettingsProvider` in the Editor assembly only.
-5. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), the T-09 sample `.bak` files (never
-   commit their untracked `.meta` files; stage with `git add -A -- . ':!Samples/Tickets/T-09'`).
+1. **Review first (product owner):**
+   - Open `Assets/_WorldData/TestWorld.unity` and press Play. It bakes first: every chunk rebakes once because the
+     brick hash changed (T22-9). The baked world then streams around the camera.
+   - Try *Window > Low Poly Worldbuilder > Streaming Preview* in Edit Mode.
+   - Add *Low Poly Worldbuilder > World Debug Overlay* to an object, enter Play Mode and press F3; also try the World
+     Settings Panel (F2, T-21).
+   - Check *Edit > Project Settings > Low Poly Worldbuilder* (settings, presets, Play Mode and build options).
+   - Optionally rerun the player check with
+     `-executeMethod LowPolyWorldbuilder.Editor.Benchmarks.PlayerStreamingCheck.RunFromCommandLine`, then
+     `./run_tests.ps1 -Platform PlayMode -Filter PlayerParity`.
+   - Check the T-13 to T-22 "How to use" paragraphs.
+2. **Read first for T-23:** the T-23 ticket and FO-01 to FO-03, FO-30, CH-05. Also:
+   - `Editor/Baking/WorldBaker.cs` and `IBakeStep` (a `FoliageBakeStep` is a new step; blobs per chunk and layer,
+     `BakeLayers`).
+   - `Runtime/Data/WorldDataStore.cs` (tile files; foliage adds `foliage/tile_x_z.lpwf`).
+   - `IWorldBakeProcessor` (processors see foliage chunks too).
+3. **Ask the product owner before coding**, at least:
+   - Sample grass, bush and tree prefabs: the gate needs them, but P-8 forbids demo content. Generate them in tests?
+   - The 256 m foliage storage tile against the world's terrain tile size (64 to 512 m).
+   - Whether foliage blobs share the terrain chunk grid.
+4. **Constraints:** 24 bytes per instance; no GameObjects for foliage at any stage; a 1,000,000-instance test utility.
+5. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), flight-test GC margin in full-suite
+   runs (BACKLOG T-22), the T-09 sample `.bak` files (never commit their untracked `.meta` files; stage with
+   `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
+- T-22:
+  - `WorldPlayModeBridge` (Editor/Baking) bakes on `ExitingEditMode`, with a fingerprint skip (`SourceFingerprint`), and
+    adds bootstraps on `EnteredPlayMode`.
+  - `WorldBuildProcessor` adds archives through `BuildPlayerProcessor` and strips authoring in `OnProcessScene`.
+  - Options live in `WorldEditorSettings` (ScriptableSingleton in ProjectSettings).
+  - `StreamingPreview` runs a `WorldInstance` in Edit Mode with `WorldLoadOptions.HideFlags = DontSave`. Runtime
+    layers take a `HideFlags` parameter for that.
+  - Debug data: `Debugging.WorldDebugStats` and `ChunkStateMap`. `ChunkStreamer.GetEntries`, `GetQueueLength` and
+    `GetPendingReleaseCount` expose the state.
+  - Player builds go to `Logs/LPW/...` (Unity refuses build paths in `Library`).
+  - Burst AOT runs only in player builds: after adding Burst jobs, build a player once. The editor's JIT did not show
+    the T22-9 crash. Bisect quickly by building an empty scene.
 - T-20: `FarTerrainLayer` is ticked by `WorldInstance.Tick` after the streamer; it reads `TerrainVisualLayer.ActiveVersion`
   and `GetActiveChunk(i)` for its mask. The proxy is the terrain shader's `LPW_FAR_TERRAIN` variant; PlayMode tests
   that capture it must set `UnityEditor.ShaderUtil.allowAsyncCompilation = false` (see `FarTerrainPlayModeTests`).

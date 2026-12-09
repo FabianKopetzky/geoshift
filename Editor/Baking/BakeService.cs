@@ -191,12 +191,18 @@ namespace LowPolyWorldbuilder.Editor.Baking
         }
 
         /// <summary>Bakes a world on the calling thread and returns the statistics (batch mode, tests, benchmarks).</summary>
-        public static BakeStatistics BakeNow(WorldAsset asset, string cacheFolder = null)
+        public static BakeStatistics BakeNow(WorldAsset asset, string cacheFolder = null) => BakeNow(asset, cacheFolder, null);
+
+        /// <summary>
+        /// Bakes a world on the calling thread (Play Mode, builds, command line). <paramref name="progress"/> gets the
+        /// progress and phase about every 100 ms and cancels the bake by returning true.
+        /// </summary>
+        public static BakeStatistics BakeNow(WorldAsset asset, string cacheFolder, Func<float, string, bool> progress)
         {
             using (BakeSource source = BakeSource.Open(asset))
             using (var baker = new WorldBaker(source.CreateContext(), cacheFolder ?? ArchivePaths.EditorCacheFolder(asset.Guid)))
             {
-                BakeStatistics stats = baker.RunToCompletion();
+                BakeStatistics stats = baker.RunToCompletion(progress);
                 WorldLog.Info("Bake", stats.ToString(), asset);
                 return stats;
             }

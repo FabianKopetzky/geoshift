@@ -64,7 +64,7 @@ namespace LowPolyWorldbuilder
             try
             {
                 Grid = archive.Grid;
-                Container = RuntimeContainer.Create(Name, options.ContainerMode, options.Parent);
+                Container = RuntimeContainer.Create(Name, options.ContainerMode, options.Parent, options.HideFlags);
                 _material = CreateMaterial(asset);
                 _palette = new PaletteBinder(asset != null ? asset.Palette : null, asset != null ? asset.MaterialBlendMode : MaterialBlendMode.Blended);
                 _palette.Sync(asset != null ? asset.Palette : null, asset != null ? asset.MaterialBlendMode : MaterialBlendMode.Blended);
@@ -76,10 +76,10 @@ namespace LowPolyWorldbuilder
                 }
 
                 Streamer = new ChunkStreamer(Grid, Interests, Settings.Streaming);
-                TerrainLayer = new TerrainVisualLayer(Source, Container.Root.transform, _material, options.RenderLayer, scope: _scope);
+                TerrainLayer = new TerrainVisualLayer(Source, Container.Root.transform, _material, options.RenderLayer, scope: _scope, hideFlags: options.HideFlags);
                 TerrainLayer.Policy = Settings.EffectiveLod;
                 TerrainLayerIndex = Streamer.AddLayer(TerrainLayer);
-                CollisionLayer = new TerrainCollisionLayer(Source, Container.Root.transform, options.CollisionLayer, options.CollisionTag, _scope);
+                CollisionLayer = new TerrainCollisionLayer(Source, Container.Root.transform, options.CollisionLayer, options.CollisionTag, _scope, options.HideFlags);
                 CollisionLayer.Lod = math.max(0, options.CollisionLod);
                 CollisionLayerIndex = Streamer.AddLayer(CollisionLayer);
                 FarLayer = CreateFarLayer(archive, options);
@@ -146,6 +146,9 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Root object of the world's runtime content.</summary>
         public GameObject Root => Container?.Root;
+
+        /// <summary>Native memory the world holds right now (load buffers, decoded meshes), in bytes.</summary>
+        public long NativeMemoryBytes => _scope != null ? _scope.LiveBytes : 0;
 
         /// <summary>True while streaming is paused.</summary>
         public bool IsStreamingPaused => Streamer != null && Streamer.Paused;
@@ -426,7 +429,8 @@ namespace LowPolyWorldbuilder
             }
 
             float reach = Settings.EffectiveRadii.TerrainVisual + Settings.Streaming.UnloadMargin;
-            return new FarTerrainLayer(Source, tiles, tileChunks, Container.Root.transform, _material, Settings.EffectiveFarDistance, reach, options.RenderLayer, _scope);
+            return new FarTerrainLayer(Source, tiles, tileChunks, Container.Root.transform, _material, Settings.EffectiveFarDistance, reach, options.RenderLayer, _scope,
+                hideFlags: options.HideFlags);
         }
 
         private static Material CreateMaterial(WorldAsset asset)
@@ -437,7 +441,7 @@ namespace LowPolyWorldbuilder
                 throw new InvalidOperationException("The terrain shader is missing (WorldResources).");
             }
 
-            var material = new Material(resources.TerrainShader) { name = "LPW Terrain Runtime" };
+            var material = new Material(resources.TerrainShader) { name = "LPW Terrain Runtime", hideFlags = HideFlags.DontSave };
             if (asset != null)
             {
                 material.SetFloat(ShadingStyleId, (float)asset.ShadingStyle);

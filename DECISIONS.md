@@ -1069,6 +1069,124 @@ stays. Queued, loading and ready chunks are still released at once (cheap). Wors
 after warm-up 2.7 to 2.8 ms (the forced releases share the activation phase). The settings PlayMode test waits for its
 world's scene unload, so it does not add editor GC noise to the flight test that follows.
 
+## T-22
+
+### T22-1 · Play Mode streams World Scenes (product owner 2026-12-09)
+The ticket says the bridge "switches the world to `BakedChunkSource`". World Scenes from the wizard have only a World
+Authoring (the editor view), so the product owner chose to auto-stream the baked world. After Play Mode starts,
+`WorldPlayModeBridge` adds a World Bootstrap ("LPW Play Mode Streaming") for every World Authoring whose world has an
+archive and no bootstrap yet. The authoring view then releases its context, the same as with a hand-placed bootstrap
+(T17-6). This also resolves the T-20 review item "Play Mode keeps the full-resolution authoring view".
+*Project Settings > Low Poly Worldbuilder > Stream World Scenes* switches it off. The option is stored in the
+`WorldEditorSettings` ScriptableSingleton at `ProjectSettings/LowPolyWorldbuilderEditor.asset`, so it is shared by the
+team and not in `Assets`.
+
+### T22-2 · Bake before Play Mode, and the fingerprint
+Gate: "an unchanged world adds under 3 seconds".
+- The incremental bake runs on `ExitingEditMode` through `WorldBaker.RunToCompletion` with a cancellable progress bar.
+  Cancelling sets `isPlaying = false`.
+- An unchanged world still loads its sources when it is not open in a scene. On the 2,152-tile LargeWorld that took
+  13.3 s: 11.7 s to load the tiles, 1.6 s to hash and compare 16,448 chunks.
+- `SourceFingerprint` stores a hash of the world asset's JSON, the archive's size and write time, and the name, size
+  and write time of every source file. If it matches, the bake is skipped: 0.08 s on LargeWorld.
+- No fingerprint is trusted while the world is open with unsaved or uncommitted edits.
+- Any other bake changes the archive's write time and so invalidates the fingerprint.
+- With the world open in the scene (the usual case), the check without a fingerprint uses the loaded field: 1.7 s.
+
+### T22-3 · Builds: `BuildPlayerProcessor` instead of `IPreprocessBuildWithReport`
+`BuildPlayerProcessor.PrepareForBuild` can add files to the player's StreamingAssets
+(`AddAdditionalPathToStreamingAssets`), so the archive goes from `Library` straight into the build. Nothing is copied
+into `Assets/StreamingAssets` or has to be cleaned up afterwards.
+- The worlds are found through `AssetDatabase.GetDependencies` of the build's scenes, so it works for bootstraps and
+  World Scenes alike.
+- The file name is `StreamingAssets/LowPolyWorldbuilder/<guid>.lpwa`, the path `ArchivePaths.PlayerArchive` has read
+  since T-17. The ticket says a `<guid>/` folder; a flat file is one fewer level, and `BakedChunkSource` already takes
+  its path from `ArchivePaths.Resolve`, which meets the ticket's "path provider" requirement.
+- A missing or invalid archive throws `BuildFailedException`. *Bake on build* (default on) bakes first.
+
+### T22-4 · Scene processing
+`IProcessSceneWithReport` removes World Authoring components from built scenes (RT-05; the authoring context is
+released first). If *Stream World Scenes* is on and a scene has no bootstrap for that world, it adds a World Bootstrap
+on the same object. The bridge handles Play Mode, which also calls scene processors with no report.
+
+### T22-5 · Command-line bake
+Arguments are prefixed `-lpw` so they cannot clash with Unity's own: `-lpwWorld`, `-lpwClean`, `-lpwOut`.
+- Validation opens the archive (header and index CRC) and decompresses every blob to its recorded size. That catches a
+  damaged blob, which the index CRC does not.
+- Exit codes: 0 ok, 1 bake failed or archive invalid, 2 no world matched.
+- `RunWithArgs` is the testable core; `Run` exits the editor.
+
+### T22-6 · Bake processors
+`IWorldBakeProcessor` lives in the Editor assembly (bakes run only there).
+- Implementations with a parameterless constructor are found through `TypeCache`. `IsActive(context)` lets each
+  decide per bake; tests pass their own through the `WorldBaker` constructor.
+- `OnChunkBaked` receives the blob as a read-only view, valid only during the call.
+- Each call is wrapped in try/catch, so a broken processor logs and the bake continues.
+- The sample is switched on through an EditorPrefs menu toggle, so it stays silent by default.
+
+### T22-7 · Streaming Preview runs the runtime path in Edit Mode
+The preview builds a real `WorldInstance` with hide flags DontSave in the active scene and ticks it from
+`EditorApplication.update` around the Scene camera or a transform.
+- Container, renderers, colliders and materials all carry DontSave. `RuntimeContainer.Release` uses DestroyImmediate
+  outside Play Mode.
+- Cross-fade is 0, because editor time does not advance like Play Mode time.
+- It stops before Play Mode, script reloads, closing its scene and quitting.
+- The authoring view of the previewed world is hidden through `FieldMeshView.Visible`; the terrain layer toggle
+  respects that.
+- The overlay's *View distance* multiplies the world's view scale.
+
+### T22-8 · Debug view
+- The per-frame cost stays in `WorldDebugStats.Gather`, which does not allocate. Text formatting allocates and runs
+  only while an overlay is shown (in-game overlay every 10 frames, Scene overlay every 250 ms).
+- Draw calls come from the "Draw Calls Count" profiler counter when available, with an estimate next to it
+  (section renderers + far groups).
+- The chunk map is a point-filtered texture, one pixel per chunk, drawn from `ChunkStreamer.GetEntries` (added in this
+  ticket together with `GetQueueLength` and `GetPendingReleaseCount`).
+
+### T22-9 · Burst AOT crash in the brick hash job
+The first player build failed: Burst's AOT compiler (bcl, `OptimizeModule`) died with a stack overflow. The editor's
+JIT compiles the same code without trouble.
+- Bisecting by removing `[BurstCompile]` from groups of files (42 s per build) found `TerrainField.BrickHashJob`. The
+  crash came from `xxHash3.StreamingState` (decoding the palette directly was not enough).
+- The job now hashes the header, the distances and each 64-voxel block of decoded materials with one-shot
+  `xxHash3.Hash64`, chained through SplitMix.
+- Raw and palette bricks with the same content still hash the same.
+- The hash values change, so every chunk rebakes once after the update. The bake detects that itself; no revision bump
+  is needed.
+
+### T22-10 · Headless players
+`-nographics` players have a Null graphics device, and `Texture2DArray` creation throws there. `PaletteBinder` skips
+its texture arrays then, so servers and headless checks can stream (collision included).
+
+### T22-11 · Review gate "Build a Windows player and run the sample scene"
+There is no sample scene (P-8, and the T-44 sample game is dropped). `PlayerStreamingCheck.RunFromCommandLine` builds the
+gate's setup instead:
+1. Creates a hilly 1 × 1 km World Scene (3 LODs, far tiles) in `Assets/_WorldData/LPW Player Check`, with its own
+   settings asset (220 m view, 64 m collision).
+2. Bakes it through `BakeCommand` (the CI path).
+3. Builds a Windows Mono player into `Logs/LPW/PlayerCheck/Player`; Unity refuses build paths inside `Library`.
+4. Runs the player with `-batchmode -nographics`; a `StreamingTraceRecorder` on the camera visits 7 checkpoints.
+
+`PlayerParityPlayModeTests` then runs the same scene in Editor Play Mode and requires the two traces to be identical.
+At every checkpoint they list the active terrain chunks with their LOD, the active collision chunks, the triangle count
+and the far tile counts.
+- The scene has no World Bootstrap, so it also proves the build processor (T22-4) and the Play Mode bridge (T22-1) add
+  the same one.
+- The test is ignored when the check has not been run.
+
+### T22-12 · Flight test GC total: clipped frames
+With the T-22 tests in the run, the 5 km flight's GC total exceeded its cap (control + 8 KB) in about half the
+full-suite runs, by 1 to 2 KB. The median per frame always equalled the control.
+- The excess sits in 2 to 9 frames of up to 4.6 KB each (logged now). Run alone, the test shows none.
+- A clean heap before measuring (collect, wait for finalizers, collect) did not remove them.
+- The total now clips each frame at the control's highest frame + 128 B; the raw total is still logged. No streaming
+  pattern escapes:
+  - Per-load garbage of 41 to 180 B (about 200 loads per pass) stays below the clip and still exceeds the 8 KB total.
+  - Larger per-load garbage turns every load frame into an outlier, and the outlier assertion allows at most 2 % of
+    the frames.
+- Only rare large spikes are left to the outlier count, as T20-4 intended.
+- Finding their source stays in BACKLOG (T-20).
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

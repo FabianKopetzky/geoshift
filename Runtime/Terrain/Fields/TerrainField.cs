@@ -837,43 +837,54 @@ namespace LowPolyWorldbuilder.Terrain.Fields
 
             public void Execute(int index)
             {
+                // One-shot xxHash3 per block, chained through SplitMix. (xxHash3.StreamingState crashed the Burst AOT
+                // compiler of player builds with a stack overflow, DECISIONS T22-9.)
                 BrickRecord r = Records[index];
-                var state = new xxHash3.StreamingState(true, 0x1D);
-                state.Update(r.Coord);
+                const int chunk = 64;
+                uint* buffer = stackalloc uint[chunk + 8];
                 int flags = (r.Distances != IntPtr.Zero ? 1 : 0) | (r.Encoding != MaterialEncoding.Uniform ? 2 : 0);
-                state.Update(flags);
+                buffer[0] = (uint)r.Coord.x;
+                buffer[1] = (uint)r.Coord.y;
+                buffer[2] = (uint)r.Coord.z;
+                buffer[3] = (uint)flags;
+                buffer[4] = r.Distances == IntPtr.Zero ? (uint)(ushort)r.Uniform.Distance : 0u;
+                buffer[5] = r.Encoding == MaterialEncoding.Uniform ? r.Uniform.MaterialBits : 0u;
+                ulong h = Combine(0x1DUL, xxHash3.Hash64(buffer, 6 * sizeof(uint), 0x1D));
                 if (r.Distances != IntPtr.Zero)
                 {
-                    state.Update((void*)r.Distances, Volume * sizeof(short));
-                }
-                else
-                {
-                    state.Update(r.Uniform.Distance);
+                    h = Combine(h, xxHash3.Hash64((void*)r.Distances, Volume * sizeof(short), 0x2D));
                 }
 
-                if (r.Encoding == MaterialEncoding.Uniform)
+                if (r.Encoding == MaterialEncoding.Raw)
                 {
-                    state.Update(r.Uniform.MaterialBits);
-                }
-                else
-                {
-                    // Decoded values, so the palette order (which depends on edit order) does not matter.
-                    const int chunk = 64;
-                    uint* buffer = stackalloc uint[chunk];
+                    var raw = (uint*)r.Materials;
                     for (int start = 0; start < Volume; start += chunk)
                     {
-                        for (int i = 0; i < chunk; i++)
+                        h = Combine(h, xxHash3.Hash64(raw + start, chunk * sizeof(uint), 0x3D));
+                    }
+                }
+                else if (r.Encoding == MaterialEncoding.Palette)
+                {
+                    // Decoded values (the same blocks as the raw case), so the palette order does not matter.
+                    var palette = (uint*)r.Materials;
+                    byte* indices = (byte*)r.Materials + FieldConstants.PaletteHeaderBytes;
+                    for (int start = 0; start < Volume; start += chunk)
+                    {
+                        for (int i = 0; i < chunk; i += 2)
                         {
-                            buffer[i] = FieldSnapshot.ReadIndex(r, start + i).MaterialBits;
+                            byte b = indices[(start + i) >> 1];
+                            buffer[i] = palette[b & 15];
+                            buffer[i + 1] = palette[b >> 4];
                         }
 
-                        state.Update(buffer, chunk * sizeof(uint));
+                        h = Combine(h, xxHash3.Hash64(buffer, chunk * sizeof(uint), 0x3D));
                     }
                 }
 
-                uint2 h = state.DigestHash64();
-                Hashes[index] = SplitMix(((ulong)h.y << 32) | h.x);
+                Hashes[index] = SplitMix(h);
             }
+
+            private static ulong Combine(ulong h, uint2 v) => SplitMix(h ^ (((ulong)v.y << 32) | v.x));
 
             private static ulong SplitMix(ulong z)
             {

@@ -84,5 +84,8 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Renderers prewarmed per terrain chunk (sections per chunk on average). Default 2.</summary>
         public float PrewarmSectionsPerChunk = 2f;
+
+        /// <summary>Hide flags of everything the world creates (the editor's Streaming Preview uses DontSave).</summary>
+        internal HideFlags HideFlags;
     }
 }

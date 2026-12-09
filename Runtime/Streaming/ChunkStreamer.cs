@@ -47,6 +47,9 @@ namespace LowPolyWorldbuilder.Streaming
         /// <summary>The layer's own data for this chunk (set in <see cref="IChunkLayer.Load"/>).</summary>
         public object LayerData;
 
+        /// <summary>True while the chunk is shown but waits to be released within the frame budget.</summary>
+        public bool IsPendingRelease => PendingRelease;
+
         internal bool Failed;
         internal bool PendingRelease;
         internal int ScanStamp;
@@ -187,6 +190,25 @@ namespace LowPolyWorldbuilder.Streaming
                     }
 
                     return n;
+            }
+        }
+
+        /// <summary>Chunks waiting for a load slot in a layer (queue length, debug overlay).</summary>
+        public int GetQueueLength(int layer) => _tracks[layer].Queue.Count;
+
+        /// <summary>Shown chunks waiting to be released within the frame budget (T21-8).</summary>
+        public int GetPendingReleaseCount(int layer) => _tracks[layer].Releasing.Count;
+
+        /// <summary>
+        /// Adds every tracked entry of a layer (any state but unloaded) to <paramref name="results"/> (cleared first). For
+        /// debug views; allocation-free once the list has grown.
+        /// </summary>
+        public void GetEntries(int layer, List<ChunkEntry> results)
+        {
+            results.Clear();
+            foreach (ChunkEntry e in _tracks[layer].Entries.Values)
+            {
+                results.Add(e);
             }
         }
 

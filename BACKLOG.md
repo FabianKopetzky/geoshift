@@ -109,8 +109,6 @@ Things noticed outside the current ticket's scope. Each item names where it came
   full-suite runs only, also on T-19): profile with allocation call stacks in an editor session (DECISIONS T20-4).
 - (T-20 review) While a chunk cross-fades between levels (0.3 s), a faint shade difference (about 4/255) and dithered
   chunk edges can show on large flat areas. Geomorphing instead of dithering would remove it.
-- (T-20 review) New worlds have no World Bootstrap, so Play Mode keeps the editor's full-resolution authoring view
-  (slow start on large worlds). Add a bootstrap in *New World*, or warn on entering Play Mode.
 - (T-20 review) Sculpting lags on a 4 × 4 km world (1024 tiles): the authoring view meshes and holds the whole world at
   LOD0. Profile and limit the editor view distance.
 - (T-21) Tests that load a world without explicit `WorldLoadOptions.Settings` use the project-wide settings asset when
@@ -119,3 +117,13 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-21) The settings panel is IMGUI (allocates while shown). A UI Toolkit runtime options menu belongs to the game;
   RT-43 adaptive quality (scale radii to hold a frame time) is not ticketed.
 - (T-21) `WorldSettings` has no Undo-aware "Reset to defaults" button and no per-field "reset" in the inspector.
+- (T-22) The 5 km flight test now logs its outlier frames (x position and bytes). In full-suite runs, 2 to 9 frames
+  allocate 0.7 to 4.6 KB; run alone, none do. The total criterion clips them (DECISIONS T22-12). Find the source with
+  allocation call stacks (see the T-20 item).
+- (T-22) The Streaming Preview and Play Mode use the archive in `Library`. A world whose `Library` cache was deleted
+  bakes in full on the first Play Mode (about 1 minute for 16k chunks) with a progress bar; a "bake in background
+  first" hint in the World inspector would help.
+- (T-22) `BakeCommand` bakes worlds one after another on the main thread. CI with many worlds could bake them in
+  parallel processes, one world each (`-lpwWorld`).
+- (T-22) The Burst AOT crash (T22-9) is a toolchain bug. Report it to Unity with a reproduction:
+  `xxHash3.StreamingState` in an `IJobParallelFor`, Windows x64 player, Unity 6000.6.6f1.

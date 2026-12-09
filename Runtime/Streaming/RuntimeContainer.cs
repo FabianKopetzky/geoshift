@@ -38,8 +38,12 @@ namespace LowPolyWorldbuilder.Streaming
         /// <summary>True if the container created (and will unload) its scene.</summary>
         public bool OwnsScene { get; }
 
-        /// <summary>Creates a container. Play Mode or player only.</summary>
-        public static RuntimeContainer Create(string worldName, WorldContainerMode mode, Transform parent = null)
+        /// <summary>
+        /// Creates a container. <see cref="WorldContainerMode.AdditiveScene"/> needs Play Mode or a player;
+        /// <see cref="WorldContainerMode.ActiveScene"/> also works in Edit Mode (the editor's Streaming Preview, with
+        /// <paramref name="hideFlags"/> DontSave).
+        /// </summary>
+        public static RuntimeContainer Create(string worldName, WorldContainerMode mode, Transform parent = null, HideFlags hideFlags = HideFlags.None)
         {
             string name = "LPW World " + worldName;
             if (mode == WorldContainerMode.AdditiveScene)
@@ -50,7 +54,7 @@ namespace LowPolyWorldbuilder.Streaming
                 return new RuntimeContainer(root, scene, true);
             }
 
-            var go = new GameObject(name);
+            var go = new GameObject(name) { hideFlags = hideFlags };
             if (parent != null)
             {
                 go.transform.SetParent(parent, false);
@@ -70,7 +74,14 @@ namespace LowPolyWorldbuilder.Streaming
             _disposed = true;
             if (Root != null)
             {
-                UnityEngine.Object.Destroy(Root);
+                if (Application.isPlaying)
+                {
+                    UnityEngine.Object.Destroy(Root);
+                }
+                else
+                {
+                    UnityEngine.Object.DestroyImmediate(Root);
+                }
             }
 
             if (OwnsScene && Scene.IsValid() && Scene.isLoaded)

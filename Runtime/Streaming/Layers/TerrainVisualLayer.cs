@@ -22,10 +22,10 @@ namespace LowPolyWorldbuilder.Streaming.Layers
         private readonly Core.ObjectPool<TerrainSectionRenderer> _pool;
 
         /// <summary>Creates a pool whose renderers are parented under <paramref name="parent"/>.</summary>
-        public SectionRendererPool(Transform parent, Material material, int layer, ShadowCastingMode shadows)
+        public SectionRendererPool(Transform parent, Material material, int layer, ShadowCastingMode shadows, HideFlags hideFlags = HideFlags.None)
         {
             _pool = new Core.ObjectPool<TerrainSectionRenderer>(
-                () => new TerrainSectionRenderer(parent, material, HideFlags.None, layer, shadows),
+                () => new TerrainSectionRenderer(parent, material, hideFlags, layer, shadows),
                 onRelease: r => r.Deactivate(),
                 onDestroy: r => r.Destroy(),
                 initialCapacity: 256);
@@ -78,6 +78,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
         private readonly List<ChunkVisual> _allVisuals = new List<ChunkVisual>(512);
         private readonly VertexAttributeDescriptor[] _layout = new VertexAttributeDescriptor[TerrainVertex.AttributeCount];
         private readonly List<ChunkVisual> _active = new List<ChunkVisual>(512);
+        private readonly int _vertexStride = UnsafeUtility.SizeOf<TerrainVertex>();
         private readonly long[] _lodTriangles = new long[BakeLayers.MaxLod + 1];
         private readonly int[] _lodChunks = new int[BakeLayers.MaxLod + 1];
         private int _uploadsThisFrame;
@@ -123,12 +124,13 @@ namespace LowPolyWorldbuilder.Streaming.Layers
         /// <param name="layer">GameObject layer of the renderers.</param>
         /// <param name="shadows">Shadow casting of the renderers.</param>
         /// <param name="scope">Optional owner that tracks the layer's native buffers (leak checks).</param>
+        /// <param name="hideFlags">Hide flags of the created objects (the editor's Streaming Preview uses DontSave).</param>
         public TerrainVisualLayer(IChunkSource source, Transform parent, Material material, int layer = 0, ShadowCastingMode shadows = ShadowCastingMode.On,
-            NativeScope scope = null)
+            NativeScope scope = null, HideFlags hideFlags = HideFlags.None)
         {
             _source = source;
             _scope = scope;
-            _renderers = new SectionRendererPool(parent, material, layer, shadows);
+            _renderers = new SectionRendererPool(parent, material, layer, shadows, hideFlags);
             TerrainVertex.FillLayout(_layout);
         }
 
@@ -176,6 +178,9 @@ namespace LowPolyWorldbuilder.Streaming.Layers
 
         /// <summary>Triangles currently uploaded.</summary>
         public long TriangleCount { get; private set; }
+
+        /// <summary>Bytes of vertex and index data of the shown meshes (GPU memory estimate, T-22 debug overlay).</summary>
+        public long MeshBytes { get; private set; }
 
         /// <summary>Load slots created so far (each holds reusable native buffers; about the number of concurrent loads).</summary>
         public int ChunkDataCount => _allSlots.Count;
@@ -366,6 +371,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             {
                 TerrainSectionRenderer r = renderers[i];
                 long triangles = r.Mesh.GetIndexCount(0) / 3;
+                MeshBytes -= MeshSize(r.Mesh);
                 TriangleCount -= triangles;
                 _lodTriangles[lod] -= triangles;
                 r.Renderer.forceRenderingOff = false;
@@ -660,7 +666,11 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             r.Show(new int3(chunk.X, s.SectionY, chunk.Z), _source.Grid.SectionOrigin(chunk, s.SectionY));
             TriangleCount += indexCount / 3;
             _lodTriangles[lod] += indexCount / 3;
+            MeshBytes += MeshSize(mesh);
         }
+
+        private long MeshSize(Mesh mesh) =>
+            (long)mesh.vertexCount * _vertexStride + (long)mesh.GetIndexCount(0) * (mesh.indexFormat == IndexFormat.UInt32 ? 4 : 2);
 
         [BurstCompile]
         private unsafe struct DecodeJob : IJob

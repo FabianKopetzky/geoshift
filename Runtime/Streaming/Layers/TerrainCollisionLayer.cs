@@ -76,13 +76,14 @@ namespace LowPolyWorldbuilder.Streaming.Layers
         /// <param name="layer">GameObject layer of the colliders (TC-32).</param>
         /// <param name="tag">Tag of the colliders (TC-32); empty or "Untagged" for none.</param>
         /// <param name="scope">Optional owner that tracks the layer's native buffers (leak checks).</param>
-        public TerrainCollisionLayer(IChunkSource source, Transform parent, int layer = 0, string tag = null, NativeScope scope = null)
+        /// <param name="hideFlags">Hide flags of the created objects (the editor's Streaming Preview uses DontSave).</param>
+        public TerrainCollisionLayer(IChunkSource source, Transform parent, int layer = 0, string tag = null, NativeScope scope = null, HideFlags hideFlags = HideFlags.None)
         {
             _source = source;
             _scope = scope;
             _colliders = new Core.ObjectPool<TerrainSectionCollider>(() =>
                 {
-                    var c = new TerrainSectionCollider(parent, layer, tag);
+                    var c = new TerrainSectionCollider(parent, layer, tag, hideFlags);
                     _byCollider.Add(c.Collider, c);
                     return c;
                 },
