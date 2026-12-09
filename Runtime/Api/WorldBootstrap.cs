@@ -3,7 +3,6 @@ using System.Threading;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming;
-using LowPolyWorldbuilder.Terrain.Lod;
 using UnityEngine;
 
 namespace LowPolyWorldbuilder
@@ -20,21 +19,26 @@ namespace LowPolyWorldbuilder
         [SerializeField, Min(0f), Tooltip("Metres around the interest that must be loaded before the world counts as loaded.")]
         private float _readyRadius = 128f;
         [SerializeField] private WorldContainerMode _container = WorldContainerMode.AdditiveScene;
-        [SerializeField] private LayerRadii _radii = LayerRadii.Default;
-        [SerializeField] private StreamingSettings _streaming = StreamingSettings.Default;
+        [SerializeField, Tooltip("Runtime settings (radii, LOD, far distance, presets); empty uses the world's, else the project's (Project Settings > Low Poly Worldbuilder).")]
+        private WorldSettings _settings;
+        [SerializeField, Tooltip("Restores settings saved with WorldSettingsPrefs under this PlayerPrefs key (empty: none).")]
+        private string _playerPrefsKey = "";
         [SerializeField, Tooltip("What must be loaded around the interest before the world counts as loaded.")]
         private ReadyFlags _readyFlags = ReadyFlags.All;
         [SerializeField, LayerField, Tooltip("GameObject layer of the terrain colliders.")] private int _collisionLayer;
         [SerializeField, TagField, Tooltip("Tag of the terrain colliders.")] private string _collisionTag = "Untagged";
         [SerializeField, Range(0, 2), Tooltip("Terrain LOD the colliders are built from (0 matches the visible surface).")] private int _collisionLod;
-        [SerializeField, Tooltip("Terrain LOD rings, hysteresis and cross-fade time.")] private LodPolicy _lod = LodPolicy.Default;
-        [SerializeField, Min(0f), Tooltip("Distant terrain is shown up to this distance in metres (0 = off). Set the camera's far clip plane at least this far.")]
-        private float _farDistance = 3000f;
 
         private CancellationTokenSource _cancel;
 
         /// <summary>The world to load.</summary>
         public WorldAsset World { get => _world; set => _world = value; }
+
+        /// <summary>Settings asset overriding the world's and the project's (null: none). Read when loading starts.</summary>
+        public WorldSettings Settings { get => _settings; set => _settings = value; }
+
+        /// <summary>PlayerPrefs key to restore saved settings from (empty: none). Read when loading starts.</summary>
+        public string PlayerPrefsKey { get => _playerPrefsKey; set => _playerPrefsKey = value; }
 
         /// <summary>The transform streamed around (null: the main camera at start).</summary>
         public Transform Interest { get => _interest; set => _interest = value; }
@@ -66,14 +70,12 @@ namespace LowPolyWorldbuilder
                 InterestTransform = interest,
                 ReadyRadius = _readyRadius,
                 ContainerMode = _container,
-                Radii = _radii,
-                Streaming = _streaming,
+                SettingsAsset = _settings,
+                PlayerPrefsKey = _playerPrefsKey,
                 ReadyFlags = _readyFlags,
                 CollisionLayer = _collisionLayer,
                 CollisionTag = _collisionTag,
                 CollisionLod = _collisionLod,
-                Lod = _lod,
-                FarDistance = _farDistance,
                 Progress = new Progress<float>(p => Progress = p),
             };
 

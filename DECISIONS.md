@@ -55,8 +55,8 @@ Section 2.3 leaves some modules unplaced. The enforced table (see `Tests/EditMod
 | Settings, Wind, Zones, Maps | Core, Data |
 | Streaming | Core, Data, Terrain, Baking, Settings |
 | Foliage, Objects, Dynamics, Elements | Core, Data, Terrain, Baking, Streaming, Settings, Wind, Zones |
-| Debugging | all runtime modules (not the root API) |
-| Root API (`LowPolyWorldbuilder`) | all runtime modules |
+| Debugging | all runtime modules and the root API (T21-5) |
+| Root API (`LowPolyWorldbuilder`) | all runtime modules except Debugging (T21-5) |
 | Editor | all runtime modules and the root API |
 | Tests | everything |
 | Samples | runtime and root API (files under a `Samples/**/Editor/` folder may also use Editor) |
@@ -1009,6 +1009,65 @@ collision layers (dictionary lookup, no allocation) and returns the palette inde
 - **Rendered check** of the user's scene after the fix: no squares or lines once the levels have switched.
   - While a chunk cross-fades (0.3 s), it can show a shade difference of about 4/255.
   - On fast flights, about 650 chunks switch at once; the backlog drains in about 0.5 s.
+
+## T-21
+
+### T21-1 · Settings scope (product owner 2026-12-09)
+One project-wide `WorldSettings` asset in a Resources folder (`Assets/_WorldData/Resources/LowPolyWorldbuilderSettings`,
+loaded with `Resources.Load` so players have it without static state); `WorldAsset.SettingsOverride`,
+`WorldBootstrap.Settings` and `WorldLoadOptions.SettingsAsset` override it (most specific first). Without any asset the
+world creates built-in defaults in memory and destroys them on unload.
+
+### T21-2 · Values reuse the existing structs; `LodPolicy` moves to Settings
+`WorldSettingsValues` composes `LayerRadii`, `StreamingSettings` and `LodPolicy` instead of flat fields, so the
+streamer and layers keep their types and the table walks one struct level. `LodPolicy` moved from `Terrain.Lod` to
+`Settings` (Settings may only use Core and Data, and Streaming already consumes Settings). `WorldLoadOptions` and the
+bootstrap lost their separate radii, streaming, LOD and far distance fields (breaking, pre-release).
+
+### T21-3 · Preset values (product owner 2026-12-09)
+| | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| Visual radius (m) | 750 | 1,000 | 1,500 | 2,000 |
+| Far distance (m) | 1,500 | 2,000 | 3,000 | 4,500 |
+| LOD bias | 0.6 | 0.8 | 1.0 | 1.4 |
+| LOD hysteresis (m) | 24 | 16 | 16 | 16 |
+| Frame budget (ms) | 1.5 | 2 | 2 | 3 |
+| Concurrent loads | 4 | 6 | 8 | 12 |
+
+Presets never touch the collision radius (gameplay). "Hysteresis" in the table is the LOD hysteresis; the unload
+margin (RT-15) stays a separate setting no preset sets. A preset stores full values plus the list of paths it sets, so
+custom presets can set any subset. `ViewDistanceScale` multiplies visual radius, LOD bias and far distance, is not part
+of any preset, and does not change `ActivePreset`.
+
+### T21-4 · Reflection table: built once, used only off the frame path
+`SettingsTable.Default` is a read-only static built at first use (allowed by the PK-04 check: readonly, not a
+collection). Reading and writing through it boxes values, which is fine for menus, presets and JSON. Applying settings
+to a world copies structs into the streamer and layers directly and allocates nothing. JSON uses `JsonUtility` on the
+values object (not the table), so a round trip is exact and missing keys keep their value.
+
+### T21-5 · Debugging may use the root API (dependency table change)
+The settings panel (and the T-22 debug overlay) must find loaded worlds (`WorldManager`, `WorldBootstrap`), which live
+in the root API. Debugging may now reference the root API; the root API may no longer reference Debugging (no cycle).
+Table T00-2 and `ArchitectureRules` are updated.
+
+### T21-6 · Interest sources that follow settings
+Radii are per interest source (RT-11). Sources the world creates (`WorldManager.LoadAsync`, `world.AddInterest`) follow
+`world.Settings`; sources a game adds itself keep their own radii. A settings change sets their radii and asks the
+streamer for a rescan (`ChunkStreamer.RequestRescan`). The distant terrain's chunk mask is resized when the visual
+radius or far distance grows (`FarTerrainLayer.MaskReach`), and the layer now exists even at far distance 0.
+
+### T21-7 · Review gate "demo UI" (product owner 2026-12-09)
+No demo scene (P-8): a PlayMode test proves the reaction time, and `Debugging.WorldSettingsPanel` is a drop-in runtime
+panel for the TestWorld. Tool presets (UX-06) live in the per-user brush session file, shown on a Preferences page.
+
+### T21-8 · Releases of shown chunks are budgeted
+The 5 km flight's warm-up tick had crept to 3.7 to 4.1 ms (gate 4 ms; also on the T-20 commit): the interest scan
+released every chunk that left the unload radius in the same frame, which costs about 3 ms when a fast move drops a
+large band at once. Shown chunks now go to a release list processed after the scan: at least
+`ChunkStreamer.MinReleasesPerFrame` (4) per frame, more while the frame budget lasts; a chunk wanted again meanwhile
+stays. Queued, loading and ready chunks are still released at once (cheap). Worst warm-up tick now 2.5 to 2.7 ms,
+after warm-up 2.7 to 2.8 ms (the forced releases share the activation phase). The settings PlayMode test waits for its
+world's scene unload, so it does not add editor GC noise to the flight test that follows.
 
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 

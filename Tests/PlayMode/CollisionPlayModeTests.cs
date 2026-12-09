@@ -85,7 +85,7 @@ namespace LowPolyWorldbuilder.Tests
                 {
                     InitialPosition = float3.zero,
                     ReadyRadius = 150f,
-                    Radii = new LayerRadii { TerrainVisual = 300f, TerrainCollision = 150f },
+                    Settings = new WorldSettingsValues { Radii = new LayerRadii { TerrainVisual = 300f, TerrainCollision = 150f } },
                 }, w => world = w);
                 try
                 {
@@ -156,7 +156,7 @@ namespace LowPolyWorldbuilder.Tests
                 {
                     InitialPosition = new float3(-150f, 0f, 0f),
                     ReadyRadius = 50f,
-                    Radii = new LayerRadii { TerrainVisual = 300f, TerrainCollision = 80f },
+                    Settings = new WorldSettingsValues { Radii = new LayerRadii { TerrainVisual = 300f, TerrainCollision = 80f } },
                 }, w => world = w);
                 GameObject ball = null;
                 try
@@ -242,7 +242,7 @@ namespace LowPolyWorldbuilder.Tests
                 {
                     InitialPosition = float3.zero,
                     ReadyRadius = 100f,
-                    Radii = new LayerRadii { TerrainVisual = 200f, TerrainCollision = 120f },
+                    Settings = new WorldSettingsValues { Radii = new LayerRadii { TerrainVisual = 200f, TerrainCollision = 120f } },
                 }, w => world = w);
                 GameObject cube = null;
                 try

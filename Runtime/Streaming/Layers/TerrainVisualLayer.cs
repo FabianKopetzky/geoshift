@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Settings;
-using LowPolyWorldbuilder.Terrain.Lod;
 using LowPolyWorldbuilder.Terrain.Meshing;
 using Unity.Burst;
 using Unity.Collections;

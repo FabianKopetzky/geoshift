@@ -27,7 +27,7 @@ namespace LowPolyWorldbuilder
         /// <summary>
         /// What must be loaded within <see cref="ReadyRadius"/> before the load completes (RT-02, RT-12). Default: terrain
         /// visuals and collision, so the player can be placed safely. Collision is required only within the collision
-        /// radius (<see cref="LayerRadii.TerrainCollision"/>).
+        /// radius (<see cref="LayerRadii.TerrainCollision"/> in the world's settings).
         /// </summary>
         public ReadyFlags ReadyFlags = ReadyFlags.All;
 
@@ -40,11 +40,23 @@ namespace LowPolyWorldbuilder
         /// <summary>Parent of the world root with <see cref="WorldContainerMode.ActiveScene"/>.</summary>
         public Transform Parent;
 
-        /// <summary>Streaming radii of the initial interest source (RT-11).</summary>
-        public LayerRadii Radii = LayerRadii.Default;
+        /// <summary>
+        /// Settings asset of the world (RT-40). Null uses the world asset's override, else the project-wide settings
+        /// (<see cref="WorldSettings.LoadProjectSettings"/>), else built-in defaults.
+        /// </summary>
+        public WorldSettings SettingsAsset;
 
-        /// <summary>Streaming tuning (RT-13 to RT-15).</summary>
-        public StreamingSettings Streaming = StreamingSettings.Default;
+        /// <summary>
+        /// Start values (radii, streaming, LOD, far distance) instead of the asset's: copied into <c>world.Settings</c>,
+        /// whose presets still come from the resolved asset. Null uses the asset's values.
+        /// </summary>
+        public WorldSettingsValues Settings;
+
+        /// <summary>
+        /// PlayerPrefs key to restore saved settings from after the defaults are set (RT-42,
+        /// <see cref="WorldSettingsPrefs"/>); empty restores nothing.
+        /// </summary>
+        public string PlayerPrefsKey;
 
         /// <summary>
         /// Archive to load instead of the world's default (<c>Baking.ArchivePaths.Resolve</c>): the bake cache in the
@@ -63,16 +75,6 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Terrain LOD of the colliders (0 = the visible LOD0 surface, default; 1 = coarser and cheaper).</summary>
         public int CollisionLod;
-
-        /// <summary>Terrain LOD rings, hysteresis and cross-fade (T-19, TC-10 to TC-12).</summary>
-        public Terrain.Lod.LodPolicy Lod = Terrain.Lod.LodPolicy.Default;
-
-        /// <summary>
-        /// Distance in metres up to which the distant terrain proxy is shown (TC-13, T-20; default 3 km). Its tiles within
-        /// this distance load with the world and stay resident. 0 turns the proxy off. Set the camera's far clip plane at
-        /// least this far.
-        /// </summary>
-        public float FarDistance = 3000f;
 
         /// <summary>
         /// Creates renderers and buffers for the chunks around the initial position during the load (spread over

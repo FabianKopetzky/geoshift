@@ -48,6 +48,7 @@ namespace LowPolyWorldbuilder.Streaming
         public object LayerData;
 
         internal bool Failed;
+        internal bool PendingRelease;
         internal int ScanStamp;
     }
 
@@ -118,8 +119,12 @@ namespace LowPolyWorldbuilder.Streaming
             public readonly MinHeap<ChunkEntry> Queue = new MinHeap<ChunkEntry>(512);
             public readonly List<ChunkEntry> Loading = new List<ChunkEntry>(16);
             public readonly List<ChunkEntry> Ready = new List<ChunkEntry>(64);
+            public readonly List<ChunkEntry> Releasing = new List<ChunkEntry>(64);
             public int ActiveCount;
         }
+
+        /// <summary>Active chunks released per frame even when the budget is spent (the rest follow while time is left).</summary>
+        public const int MinReleasesPerFrame = 4;
 
         /// <summary>Creates a streamer for a grid and a set of interest sources.</summary>
         public ChunkStreamer(ChunkGrid grid, InterestSet interests, StreamingSettings settings)
@@ -227,6 +232,12 @@ namespace LowPolyWorldbuilder.Streaming
             return active == required;
         }
 
+        /// <summary>
+        /// Re-evaluates which chunks are wanted on the next tick, after radii or the unload margin changed (settings
+        /// changes, T-21). Nothing is released that is still within reach.
+        /// </summary>
+        public void RequestRescan() => _rescan = true;
+
         /// <summary>Releases every chunk and loads again from scratch (RT-07).</summary>
         public void ForceRefresh()
         {
@@ -277,6 +288,11 @@ namespace LowPolyWorldbuilder.Streaming
                 }
 
                 long c = Stopwatch.GetTimestamp();
+                if (!Paused)
+                {
+                    ProcessReleases(t);
+                }
+
                 Activate(t);
                 t.Layer.EndFrame(_budget);
                 polled += b - a;
@@ -427,8 +443,49 @@ namespace LowPolyWorldbuilder.Streaming
 
             for (int i = 0; i < _scratch.Count; i++)
             {
-                Release(t, _scratch[i]);
+                ChunkEntry e = _scratch[i];
+                if (e.State != ChunkState.Active)
+                {
+                    Release(t, e); // cheap: nothing is shown yet
+                }
+                else if (!e.PendingRelease)
+                {
+                    // Shown chunks go within the frame budget (a fast move can drop a hundred at once).
+                    e.PendingRelease = true;
+                    t.Releasing.Add(e);
+                }
             }
+        }
+
+        /// <summary>
+        /// Releases active chunks that left the unload radius, oldest first: at least <see cref="MinReleasesPerFrame"/>
+        /// per frame, more while the budget lasts. A chunk wanted again meanwhile stays.
+        /// </summary>
+        private void ProcessReleases(Track t)
+        {
+            float margin = Settings.UnloadMargin;
+            int done = 0;
+            int i = 0;
+            while (i < t.Releasing.Count && (done < MinReleasesPerFrame || _budget.HasTimeLeft))
+            {
+                i++;
+                ChunkEntry e = t.Releasing[i - 1];
+                if (!e.PendingRelease)
+                {
+                    continue; // already released (refresh) or kept
+                }
+
+                e.PendingRelease = false;
+                if (e.ScanStamp == _scanStamp || WithinUnloadRadius(t, e.Chunk, margin))
+                {
+                    continue;
+                }
+
+                Release(t, e);
+                done++;
+            }
+
+            t.Releasing.RemoveRange(0, i);
         }
 
         private bool WithinUnloadRadius(Track t, ChunkCoord chunk, float margin)
@@ -551,6 +608,7 @@ namespace LowPolyWorldbuilder.Streaming
 
             e.State = ChunkState.Unloaded;
             e.LayerData = null;
+            e.PendingRelease = false;
             t.Entries.Remove(e.Chunk);
             _entryPool.Push(e);
         }
@@ -569,6 +627,7 @@ namespace LowPolyWorldbuilder.Streaming
             }
 
             t.Queue.Clear();
+            t.Releasing.Clear();
         }
     }
 }

@@ -68,8 +68,10 @@ namespace LowPolyWorldbuilder.Tests
                 ["Objects"] = content,
                 ["Dynamics"] = content,
                 ["Elements"] = content,
-                ["Debugging"] = allRuntime,
-                [Root] = allRuntime,
+                // Debugging tools (overlay, settings panel) read the loaded worlds through the root API; the root API
+                // does not reference Debugging (DECISIONS.md T21-5).
+                ["Debugging"] = allRuntimeAndRoot,
+                [Root] = allRuntime.Where(m => m != "Debugging").ToArray(),
                 [Editor] = allRuntimeAndRoot,
                 [Tests] = allRuntimeAndRoot.Concat(new[] { Editor }).ToArray(),
                 [Samples] = allRuntimeAndRoot,

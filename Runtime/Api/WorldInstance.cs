@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming;
 using LowPolyWorldbuilder.Streaming.Layers;
 using LowPolyWorldbuilder.Terrain.Materials;
@@ -26,19 +27,38 @@ namespace LowPolyWorldbuilder
         private PaletteBinder _palette;
         private AsyncOperation _containerUnload;
         private readonly List<AreaWatch> _watches = new List<AreaWatch>(4);
+        private readonly List<IInterestSource> _ownSources = new List<IInterestSource>(2);
+        private readonly Action<WorldRuntimeSettings> _onSettingsChanged;
+        private WorldSettings _ownedSettings;
         private int _watchedVersion = -1;
 
         /// <summary>Creates a bare world and registers it with <see cref="WorldManager"/> (registry tests).</summary>
         /// <param name="name">Display name used in logs and debug views.</param>
-        internal WorldInstance(string name)
+        internal WorldInstance(string name) : this(name, null, null)
+        {
+        }
+
+        private WorldInstance(string name, WorldSettings settingsAsset, WorldSettingsValues values)
         {
             Name = string.IsNullOrEmpty(name) ? "World" : name;
             Interests = new InterestSet();
+            WorldSettings resolved = WorldSettings.Resolve(settingsAsset);
+            _ownedSettings = resolved != settingsAsset && (resolved.hideFlags & HideFlags.DontSave) != 0 ? resolved : null;
+            Settings = new WorldRuntimeSettings(resolved);
+            if (values != null)
+            {
+                Settings.Values.CopyFrom(values);
+                Settings.CaptureDefaults();
+            }
+
+            _onSettingsChanged = OnSettingsChanged;
+            Settings.OnSettingsChanged += _onSettingsChanged;
             WorldManager.Register(this);
         }
 
         /// <summary>Sets up a world from a baked archive (called by <see cref="WorldManager.LoadAsync"/> on the main thread).</summary>
-        internal WorldInstance(WorldAsset asset, ChunkArchive archive, WorldLoadOptions options) : this(asset != null ? asset.name : "World")
+        internal WorldInstance(WorldAsset asset, ChunkArchive archive, WorldLoadOptions options)
+            : this(asset != null ? asset.name : "World", options.SettingsAsset != null ? options.SettingsAsset : asset != null ? asset.SettingsOverride : null, options.Settings)
         {
             Asset = asset;
             try
@@ -50,9 +70,14 @@ namespace LowPolyWorldbuilder
                 _palette.Sync(asset != null ? asset.Palette : null, asset != null ? asset.MaterialBlendMode : MaterialBlendMode.Blended);
                 _scope = new NativeScope("World " + Name);
                 Source = new BakedChunkSource(archive);
-                Streamer = new ChunkStreamer(Grid, Interests, options.Streaming);
+                if (!string.IsNullOrEmpty(options.PlayerPrefsKey))
+                {
+                    WorldSettingsPrefs.Load(Settings, options.PlayerPrefsKey);
+                }
+
+                Streamer = new ChunkStreamer(Grid, Interests, Settings.Streaming);
                 TerrainLayer = new TerrainVisualLayer(Source, Container.Root.transform, _material, options.RenderLayer, scope: _scope);
-                TerrainLayer.Policy = options.Lod;
+                TerrainLayer.Policy = Settings.EffectiveLod;
                 TerrainLayerIndex = Streamer.AddLayer(TerrainLayer);
                 CollisionLayer = new TerrainCollisionLayer(Source, Container.Root.transform, options.CollisionLayer, options.CollisionTag, _scope);
                 CollisionLayer.Lod = math.max(0, options.CollisionLod);
@@ -76,6 +101,12 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Display name used in logs and debug views.</summary>
         public string Name { get; }
+
+        /// <summary>
+        /// The world's runtime settings (RT-40): radii, streaming budget, LOD, far distance, quality presets. Changes apply
+        /// at once, without reloading; listen to <see cref="WorldRuntimeSettings.OnSettingsChanged"/> for your own.
+        /// </summary>
+        public WorldRuntimeSettings Settings { get; }
 
         /// <summary>The world asset (null for bare worlds).</summary>
         public WorldAsset Asset { get; }
@@ -107,7 +138,7 @@ namespace LowPolyWorldbuilder
         /// <summary>Index of the collision layer in the streamer.</summary>
         public int CollisionLayerIndex { get; } = -1;
 
-        /// <summary>The distant terrain proxy (T-20), or null if the world was baked without one or far distance is 0.</summary>
+        /// <summary>The distant terrain proxy (T-20), or null if the world was baked without one. A far distance of 0 hides it.</summary>
         public FarTerrainLayer FarLayer { get; }
 
         /// <summary>The runtime root (RT-04).</summary>
@@ -120,6 +151,67 @@ namespace LowPolyWorldbuilder
         public bool IsStreamingPaused => Streamer != null && Streamer.Paused;
 
         internal WorldRunner Runner { get; private set; }
+
+        /// <summary>
+        /// Adds an interest source following <paramref name="transform"/> whose radii follow <see cref="Settings"/>
+        /// (radii changes and view distance scale apply to it). Remove it with <see cref="InterestSet.Remove"/>.
+        /// </summary>
+        public TransformInterestSource AddInterest(Transform transform)
+        {
+            var source = new TransformInterestSource(transform, Settings.EffectiveRadii);
+            _ownSources.Add(source);
+            Interests.Add(source);
+            return source;
+        }
+
+        /// <summary>Adds a point interest source whose radii follow <see cref="Settings"/>.</summary>
+        public PointInterestSource AddInterest(float3 position)
+        {
+            var source = new PointInterestSource(position, Settings.EffectiveRadii);
+            _ownSources.Add(source);
+            Interests.Add(source);
+            return source;
+        }
+
+        /// <summary>Applies the settings to streaming, LOD and the distant terrain. Allocation-free.</summary>
+        private void OnSettingsChanged(WorldRuntimeSettings settings)
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            LayerRadii radii = settings.EffectiveRadii;
+            for (int i = _ownSources.Count - 1; i >= 0; i--)
+            {
+                switch (_ownSources[i])
+                {
+                    case TransformInterestSource t:
+                        t.Radii = radii;
+                        break;
+                    case PointInterestSource p:
+                        p.Radii = radii;
+                        break;
+                }
+            }
+
+            if (Streamer != null)
+            {
+                Streamer.Settings = settings.Streaming;
+                Streamer.RequestRescan();
+            }
+
+            if (TerrainLayer != null)
+            {
+                TerrainLayer.Policy = settings.EffectiveLod;
+            }
+
+            if (FarLayer != null)
+            {
+                FarLayer.FarDistance = settings.EffectiveFarDistance;
+                FarLayer.MaskReach = radii.TerrainVisual + settings.Streaming.UnloadMargin;
+            }
+        }
 
         /// <summary>Stops loading and unloading chunks (RT-07). Loads in flight finish.</summary>
         public void PauseStreaming()
@@ -147,7 +239,7 @@ namespace LowPolyWorldbuilder
         /// <paramref name="radius"/> of a position (RT-12). Readiness comes from the layers' chunk states.
         /// </summary>
         /// <remarks>
-        /// Collision loads only within the collision radius of an interest source (<see cref="Settings.LayerRadii"/>), so a
+        /// Collision loads only within the collision radius of an interest source (<see cref="LayerRadii"/>), so a
         /// larger radius with <see cref="ReadyFlags.Collision"/> does not become ready. Object readiness follows with T-23.
         /// </remarks>
         public bool IsAreaReady(float3 position, float radius, ReadyFlags flags = ReadyFlags.Visual)
@@ -285,6 +377,7 @@ namespace LowPolyWorldbuilder
             }
 
             _watches.Clear();
+            Settings.OnSettingsChanged -= _onSettingsChanged;
             Streamer?.Dispose();
             FarLayer?.Dispose();
             Source?.Dispose();
@@ -303,6 +396,8 @@ namespace LowPolyWorldbuilder
                 _material = null;
             }
 
+            WorldSettings.DestroyWithPresets(_ownedSettings);
+            _ownedSettings = null;
             _containerUnload = Container?.Release();
             WorldManager.Unregister(this);
         }
@@ -312,11 +407,6 @@ namespace LowPolyWorldbuilder
 
         private FarTerrainLayer CreateFarLayer(ChunkArchive archive, WorldLoadOptions options)
         {
-            if (options.FarDistance <= 0f)
-            {
-                return null;
-            }
-
             // The proxy's layer id carries the tile size; take the first one the archive holds.
             var tiles = new List<int2>();
             int tileChunks = 0;
@@ -335,8 +425,8 @@ namespace LowPolyWorldbuilder
                 return null;
             }
 
-            float reach = options.Radii.TerrainVisual + options.Streaming.UnloadMargin;
-            return new FarTerrainLayer(Source, tiles, tileChunks, Container.Root.transform, _material, options.FarDistance, reach, options.RenderLayer, _scope);
+            float reach = Settings.EffectiveRadii.TerrainVisual + Settings.Streaming.UnloadMargin;
+            return new FarTerrainLayer(Source, tiles, tileChunks, Container.Root.transform, _material, Settings.EffectiveFarDistance, reach, options.RenderLayer, _scope);
         }
 
         private static Material CreateMaterial(WorldAsset asset)

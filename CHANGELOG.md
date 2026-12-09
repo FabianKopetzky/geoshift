@@ -4,6 +4,45 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-21 · Settings, presets and Project Settings page
+- Runtime settings (RT-40): `Settings.WorldSettingsValues` holds what can change while a world is loaded: view distance
+  scale, far distance, layer radii, streaming (frame budget, concurrent loads, unload margin, view weight) and the LOD
+  policy (ring distances, hysteresis, bias, cross-fade). Every field is marked `[RuntimeAdjustable]`;
+  `Settings.SettingsTable` finds them once by reflection and drives the inspectors, presets and the panel.
+- `world.Settings` (`WorldRuntimeSettings`): a copy per loaded world. Changes through its properties, `ApplyPreset` or
+  `NotifyChanged` raise `OnSettingsChanged` and reach the streamer, the LOD layer and the distant terrain on the spot
+  (no reload, no allocation). `world.AddInterest(transform)` adds a source whose radii follow the settings.
+- Defaults: `WorldSettings` asset. One project-wide asset (*Project Settings > Low Poly Worldbuilder*, saved at
+  `Assets/_WorldData/Resources/LowPolyWorldbuilderSettings.asset`); a World asset or World Bootstrap may reference its
+  own to override it. Without any asset, built-in defaults apply.
+- Quality presets (RT-41): `QualityPreset` assets Low, Medium, High (= defaults), Ultra, plus any custom preset. A
+  preset sets only the settings ticked in its inspector; the built-ins set view radius, far distance, LOD bias and
+  hysteresis, frame budget and concurrent loads, never the collision radius. `ViewDistanceScale` (0.25 to 2) scales
+  view radius, LOD distances and far distance for options menus. `ActivePreset` reports the preset in effect or
+  "Custom".
+- JSON (RT-42): `ToJson()` / `FromJson()` (missing settings keep their value); `WorldSettingsPrefs` saves and loads
+  through PlayerPrefs. `WorldLoadOptions.PlayerPrefsKey` and the bootstrap's *Player Prefs Key* restore saved settings
+  at load.
+- **Breaking:** `WorldLoadOptions.Radii`, `Streaming`, `Lod` and `FarDistance` moved into `WorldLoadOptions.Settings`
+  (a `WorldSettingsValues`, null = the asset's); the World Bootstrap lost its radii, streaming, LOD and far distance
+  fields (now in the settings asset). `LodPolicy` moved from `Terrain.Lod` to `Settings`. A far distance of 0 now keeps
+  the proxy layer (hidden) so it can be raised at runtime.
+- Streaming: chunks that leave the radius are hidden over several frames within the frame budget (at least 4 per
+  frame) instead of all in the scan; the 5 km flight's worst warm-up tick drops from about 3.9 to 2.7 ms (T21-8).
+- Tool presets (UX-06): *Preferences > Low Poly Worldbuilder* saves the current brush, sculpt and paint settings under a
+  name and applies or deletes them (stored per user with the brush session).
+- `Debugging.WorldSettingsPanel`: drop-in IMGUI panel with preset buttons, sliders, Save/Load/Reset (F2 toggles).
+- Tests: table completeness and inspector paths, JSON round trip of every value, preset values, PlayerPrefs, settings
+  assets and start preset, inspectors, tool presets; PlayMode: radius shrink, Low preset and view scale each reach the
+  streamer within 0.015 s (gate: 1 s).
+- How to use: open *Edit > Project Settings > Low Poly Worldbuilder* (or *Window > Low Poly Worldbuilder > Project
+  Settings*) and press *Create Settings*. Edit the defaults there; edit a preset by selecting it in the *Presets* list;
+  pick a *Start preset*. For a test UI at runtime, add *Low Poly Worldbuilder > World Settings Panel* to any object in
+  a scene with a World Bootstrap, enter Play Mode and click Low or Ultra or drag the sliders: chunks load or unload
+  within a frame or two. In code: `world.Settings.ApplyPreset("Medium")`, `world.Settings.ViewDistanceScale = 0.8f`,
+  `WorldSettingsPrefs.Save(world.Settings)`. Tool presets: *Edit > Preferences > Low Poly Worldbuilder*, type a name,
+  *Save Current*.
+
 ### T-20 · Distant terrain proxy
 - Review fix: coarse LODs put flat ground at slightly different heights (up to 12.5 cm at LOD3). The LOD rings then
   showed as square shapes with dotted lines around the camera. Every level now snaps on the LOD0 grid with the same edge

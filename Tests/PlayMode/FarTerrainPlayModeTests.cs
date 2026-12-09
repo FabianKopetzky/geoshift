@@ -86,8 +86,7 @@ namespace LowPolyWorldbuilder.Tests
         {
             InitialPosition = viewer,
             ReadyRadius = 300f,
-            Radii = new LayerRadii { TerrainVisual = visualRadius, TerrainCollision = 64f },
-            FarDistance = farDistance,
+            Settings = new WorldSettingsValues { Radii = new LayerRadii { TerrainVisual = visualRadius, TerrainCollision = 64f }, FarDistance = farDistance },
         };
 
         private static Camera CreateCamera()
@@ -260,8 +259,9 @@ namespace LowPolyWorldbuilder.Tests
             camera = CreateCamera();
             try
             {
-                Assert.That(world.FarLayer, Is.Null, "far distance 0 turns the proxy off");
                 yield return Settle(world);
+                Assert.That(world.FarLayer == null || (world.FarLayer.LoadedTileCount == 0 && world.FarLayer.DrawnGroupCount == 0), Is.True,
+                    "far distance 0 turns the proxy off (T-21: the layer stays so the distance can be raised at runtime)");
                 Quaternion overview = Quaternion.Euler(50f, 0f, 0f);
                 camera.transform.SetPositionAndRotation(overview * new Vector3(0f, 0f, -2900f), overview);
                 TerrainLodPlayModeTests.Capture(camera, "T20_OverviewReference");

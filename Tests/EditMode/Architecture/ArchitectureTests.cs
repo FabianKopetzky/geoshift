@@ -154,7 +154,8 @@ namespace LowPolyWorldbuilder.Tests
             Assert.That(ArchitectureRules.IsAllowed("Wind", "Terrain"), Is.False);
             Assert.That(ArchitectureRules.IsAllowed("Foliage", "Objects"), Is.False);
             Assert.That(ArchitectureRules.IsAllowed("Core", ArchitectureRules.Root), Is.False);
-            Assert.That(ArchitectureRules.IsAllowed("Debugging", ArchitectureRules.Root), Is.False);
+            Assert.That(ArchitectureRules.IsAllowed("Debugging", ArchitectureRules.Root), Is.True, "T21-5: debug tools read worlds");
+            Assert.That(ArchitectureRules.IsAllowed(ArchitectureRules.Root, "Debugging"), Is.False, "T21-5: no cycle");
             foreach (string module in ArchitectureRules.RuntimeModules.Concat(new[] { ArchitectureRules.Root }))
             {
                 Assert.That(ArchitectureRules.IsAllowed(module, ArchitectureRules.Editor), Is.False, module + " -> Editor");

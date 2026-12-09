@@ -57,17 +57,18 @@ namespace LowPolyWorldbuilder
             try
             {
                 IInterestSource source = options.InterestTransform != null
-                    ? new TransformInterestSource(options.InterestTransform, options.Radii)
-                    : (IInterestSource)new PointInterestSource(options.InitialPosition, options.Radii);
-                world.Interests.Add(source);
+                    ? world.AddInterest(options.InterestTransform)
+                    : (IInterestSource)world.AddInterest(options.InitialPosition);
                 Unity.Mathematics.float3 center = source.Position;
+                Settings.LayerRadii radii = world.Settings.EffectiveRadii;
+                float margin = world.Settings.Streaming.UnloadMargin;
                 options.Progress?.Report(0f);
                 if (options.Prewarm)
                 {
                     // Pools for the chunks within reach of the start (plus the unload margin), a few hundred per frame.
-                    int chunks = world.CountTerrainChunks(center, options.Radii.TerrainVisual + options.Streaming.UnloadMargin);
+                    int chunks = world.CountTerrainChunks(center, radii.TerrainVisual + margin);
                     int renderers = (int)Math.Ceiling(chunks * options.PrewarmSectionsPerChunk);
-                    int slots = 2 * Math.Max(1, options.Streaming.MaxConcurrentLoads);
+                    int slots = 2 * Math.Max(1, world.Settings.Streaming.MaxConcurrentLoads);
                     for (int done = 0; done < renderers; )
                     {
                         done = Math.Min(renderers, done + 256);
@@ -76,13 +77,13 @@ namespace LowPolyWorldbuilder
                     }
 
                     world.TerrainLayer.Prewarm(0, chunks, slots);
-                    int collisionChunks = world.CountTerrainChunks(center, options.Radii.TerrainCollision + options.Streaming.UnloadMargin);
+                    int collisionChunks = world.CountTerrainChunks(center, radii.TerrainCollision + margin);
                     world.CollisionLayer.Prewarm((int)Math.Ceiling(collisionChunks * options.PrewarmSectionsPerChunk), collisionChunks, slots);
                 }
 
                 // Collision exists only within the collision radius: require it there (RT-12).
                 ReadyFlags flags = options.ReadyFlags;
-                float collisionRadius = Math.Min(options.ReadyRadius, options.Radii.TerrainCollision);
+                float collisionRadius = Math.Min(options.ReadyRadius, radii.TerrainCollision);
 
                 while (true)
                 {

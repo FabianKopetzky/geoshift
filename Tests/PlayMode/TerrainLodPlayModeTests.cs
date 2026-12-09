@@ -7,7 +7,6 @@ using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming;
 using LowPolyWorldbuilder.Streaming.Layers;
-using LowPolyWorldbuilder.Terrain.Lod;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
@@ -97,8 +96,7 @@ namespace LowPolyWorldbuilder.Tests
                 {
                     InitialPosition = float3.zero,
                     ReadyRadius = 100f,
-                    Radii = new LayerRadii { TerrainVisual = 440f, TerrainCollision = 64f },
-                    Lod = policy,
+                    Settings = new WorldSettingsValues { Radii = new LayerRadii { TerrainVisual = 440f, TerrainCollision = 64f }, Lod = policy },
                 }, w => world = w);
                 try
                 {
@@ -181,8 +179,7 @@ namespace LowPolyWorldbuilder.Tests
                 {
                     InitialPosition = viewer,
                     ReadyRadius = 300f,
-                    Radii = new LayerRadii { TerrainVisual = 600f, TerrainCollision = 32f },
-                    Lod = policy,
+                    Settings = new WorldSettingsValues { Radii = new LayerRadii { TerrainVisual = 600f, TerrainCollision = 32f }, Lod = policy },
                 }, w => world = w);
                 var cameraObject = new GameObject("LOD Seam Camera", typeof(Camera));
                 try

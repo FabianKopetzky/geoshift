@@ -113,3 +113,9 @@ Things noticed outside the current ticket's scope. Each item names where it came
   (slow start on large worlds). Add a bootstrap in *New World*, or warn on entering Play Mode.
 - (T-20 review) Sculpting lags on a 4 × 4 km world (1024 tiles): the authoring view meshes and holds the whole world at
   LOD0. Profile and limit the editor view distance.
+- (T-21) Tests that load a world without explicit `WorldLoadOptions.Settings` use the project-wide settings asset when
+  the project has one; a project with very different defaults could slow or break the streaming tests. Pass explicit
+  values in `StreamingTestWorld` loads if that happens.
+- (T-21) The settings panel is IMGUI (allocates while shown). A UI Toolkit runtime options menu belongs to the game;
+  RT-43 adaptive quality (scale radii to hold a frame time) is not ticketed.
+- (T-21) `WorldSettings` has no Undo-aware "Reset to defaults" button and no per-field "reset" in the inspector.

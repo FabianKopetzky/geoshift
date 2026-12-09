@@ -3,7 +3,7 @@ using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Data;
 using LowPolyWorldbuilder.Terrain.Fields;
-using LowPolyWorldbuilder.Terrain.Lod;
+using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Terrain.Meshing;
 using NUnit.Framework;
 using Unity.Burst;

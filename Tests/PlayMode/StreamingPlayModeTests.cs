@@ -64,7 +64,7 @@ namespace LowPolyWorldbuilder.Tests
                 {
                     InitialPosition = new float3(10f, 0f, -20f),
                     ReadyRadius = 150f,
-                    Radii = new LayerRadii { TerrainVisual = 300f },
+                    Settings = new WorldSettingsValues { Radii = new LayerRadii { TerrainVisual = 300f } },
                     Progress = progress,
                 }, w => world = w);
 
@@ -112,8 +112,7 @@ namespace LowPolyWorldbuilder.Tests
                 {
                     InitialPosition = new float3(-600f, 0f, 0f),
                     ReadyRadius = 300f,
-                    Radii = new LayerRadii { TerrainVisual = 300f },
-                    Streaming = settings,
+                    Settings = new WorldSettingsValues { Radii = new LayerRadii { TerrainVisual = 300f }, Streaming = settings },
                 }, w => world = w);
 
                 try
@@ -195,7 +194,7 @@ namespace LowPolyWorldbuilder.Tests
                 for (int cycle = 0; cycle <= 50; cycle++)
                 {
                     WorldInstance world = null;
-                    yield return Load(test, new WorldLoadOptions { ReadyRadius = 400f, Radii = new LayerRadii { TerrainVisual = 400f, TerrainCollision = 150f } }, w => world = w);
+                    yield return Load(test, new WorldLoadOptions { ReadyRadius = 400f, Settings = new WorldSettingsValues { Radii = new LayerRadii { TerrainVisual = 400f, TerrainCollision = 150f } } }, w => world = w);
                     Assert.That(world.TerrainLayer.Renderers.CountActive, Is.GreaterThan(0));
                     Assert.That(world.CollisionLayer.ActiveColliderCount, Is.GreaterThan(0));
                     yield return UnloadAndWait(world);

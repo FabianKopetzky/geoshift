@@ -45,8 +45,10 @@ namespace LowPolyWorldbuilder.Streaming.Layers
         private readonly Tile[] _tiles;
         private readonly Group[] _groups;
         private readonly Material _material;
-        private readonly Texture2D _mask;
-        private readonly int _maskMask;
+        private readonly ChunkGrid _grid;
+        private Texture2D _mask;
+        private int _maskMask;
+        private float _maskReach;
         private NativeArray<byte> _maskPixels;
         private readonly List<int> _queue = new List<int>(64);
         private readonly LoadSlot[] _slots;
@@ -170,30 +172,13 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             _groups = new Group[groups.Count];
             groups.Values.CopyTo(_groups, 0);
 
-            // Toroidal chunk mask: wide enough that a proxy pixel within the far distance never reads the cell of a
-            // shown chunk on the other side of the viewer.
-            float reach = _farDistance + TileWorldSize * 1.5f + math.max(0f, maskReach);
-            int size = math.clamp(math.ceilpow2((int)math.ceil(reach / grid.ChunkWorldSize) + 2), 16, 1024);
-            _maskMask = size - 1;
-            _mask = new Texture2D(size, size, TextureFormat.R8, false, true)
-            {
-                name = "LPW Distant Terrain Mask",
-                filterMode = FilterMode.Point,
-                wrapMode = TextureWrapMode.Repeat,
-                hideFlags = HideFlags.DontSave,
-            };
-            _maskPixels = new NativeArray<byte>(size * size, Allocator.Persistent);
-            _mask.SetPixelData(_maskPixels, 0);
-            _mask.Apply(false, false);
-
             _material = new Material(material) { name = "LPW Distant Terrain" };
             _material.EnableKeyword(Keyword);
-            _material.SetTexture(FarMaskId, _mask);
-            // Full drop up to where chunks can be shown, fading to none at twice that distance from the interest source.
-            float dropReach = math.max(grid.ChunkWorldSize, maskReach);
-            _material.SetVector(FarMaskInfoId, new Vector4(1f / grid.ChunkWorldSize, _maskMask, dropReach, 1f / dropReach));
             _material.SetFloat(DepthOffsetId, 1f);
             _material.SetFloat(FarDropId, _drop);
+            _grid = grid;
+            _maskReach = math.max(0f, maskReach);
+            CreateMask();
 
             _slots = new LoadSlot[2];
             for (int i = 0; i < _slots.Length; i++)
@@ -224,7 +209,37 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             get => _farDistance;
             set
             {
-                _farDistance = math.max(0f, value);
+                float far = math.max(0f, value);
+                if (far == _farDistance)
+                {
+                    return;
+                }
+
+                _farDistance = far;
+                CreateMask();
+                _maskVersion = -1;
+                _scannedInterests = -1;
+            }
+        }
+
+        /// <summary>
+        /// How far from an interest source chunks can be shown (visual radius plus unload margin). Sizes the chunk mask
+        /// and the drop; set it when the visual radius changes at runtime (T-21). A larger mask is created only when needed.
+        /// </summary>
+        public float MaskReach
+        {
+            get => _maskReach;
+            set
+            {
+                value = math.max(0f, value);
+                if (value == _maskReach)
+                {
+                    return;
+                }
+
+                _maskReach = value;
+                CreateMask();
+                _maskVersion = -1;
                 _scannedInterests = -1;
             }
         }
@@ -371,6 +386,41 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             }
         }
 
+        /// <summary>
+        /// Sizes the toroidal chunk mask: wide enough that a proxy pixel within the far distance never reads the cell of
+        /// a shown chunk on the other side of the viewer. Recreated only if the size changes.
+        /// </summary>
+        private void CreateMask()
+        {
+            float reach = _farDistance + TileWorldSize * 1.5f + _maskReach;
+            int size = math.clamp(math.ceilpow2((int)math.ceil(reach / _grid.ChunkWorldSize) + 2), 16, 1024);
+            if (_mask == null || _maskMask + 1 != size)
+            {
+                if (_mask != null)
+                {
+                    DestroyObject(_mask);
+                    _maskPixels.Dispose();
+                }
+
+                _maskMask = size - 1;
+                _mask = new Texture2D(size, size, TextureFormat.R8, false, true)
+                {
+                    name = "LPW Distant Terrain Mask",
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Repeat,
+                    hideFlags = HideFlags.DontSave,
+                };
+                _maskPixels = new NativeArray<byte>(size * size, Allocator.Persistent);
+                _mask.SetPixelData(_maskPixels, 0);
+                _mask.Apply(false, false);
+                _material.SetTexture(FarMaskId, _mask);
+            }
+
+            // Full drop up to where chunks can be shown, fading to none at twice that distance from the interest source.
+            float dropReach = math.max(_grid.ChunkWorldSize, _maskReach);
+            _material.SetVector(FarMaskInfoId, new Vector4(1f / _grid.ChunkWorldSize, _maskMask, dropReach, 1f / dropReach));
+        }
+
         private bool ScanRange(InterestSet interests)
         {
             // Re-check the ranges only when a source moved by an eighth of a tile or the set changed.
@@ -409,7 +459,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
             {
                 Tile tile = _tiles[t];
                 bool inRange = false;
-                for (int i = 0; i < interests.Count && !inRange; i++)
+                for (int i = 0; i < interests.Count && !inRange && _farDistance > 0f; i++)
                 {
                     IInterestSource s = interests[i];
                     if (s.IsActive)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Terrain.Fields;
 using Unity.Mathematics;
@@ -122,6 +123,17 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         }
     }
 
+    /// <summary>A named snapshot of the brush, sculpt and paint settings (UX-06).</summary>
+    [Serializable]
+    public sealed class ToolPreset
+    {
+        /// <summary>Preset name.</summary>
+        public string Name;
+
+        /// <summary>The settings as editor JSON (brush assets referenced by GUID).</summary>
+        public string Json;
+    }
+
     /// <summary>
     /// Holds the one <see cref="BrushState"/> of the editor session, saved in the user's preferences folder so brush,
     /// size and strength survive editor restarts.
@@ -132,6 +144,7 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         [SerializeField] private BrushState _state = new BrushState();
         [SerializeField] private SculptSettings _sculpt = new SculptSettings();
         [SerializeField] private PaintSettings _paint = new PaintSettings();
+        [SerializeField] private List<ToolPreset> _presets = new List<ToolPreset>();
 
         /// <summary>The shared brush state.</summary>
         public BrushState State => _state;
@@ -150,6 +163,90 @@ namespace LowPolyWorldbuilder.Editor.Brushes
 
         /// <summary>Raised after a setting changed through <see cref="NotifyChanged"/>.</summary>
         public event Action Changed;
+
+        /// <summary>Saved tool presets (UX-06), in the order they were saved.</summary>
+        public IReadOnlyList<ToolPreset> Presets => _presets ??= new List<ToolPreset>();
+
+        /// <summary>
+        /// Saves the current brush, sculpt and paint settings as a named preset (UX-06), replacing one of the same name.
+        /// Presets live in the user's preferences folder with the session, so they persist across sessions and projects.
+        /// </summary>
+        public ToolPreset SavePreset(string presetName)
+        {
+            if (string.IsNullOrWhiteSpace(presetName))
+            {
+                throw new ArgumentException("A preset needs a name.", nameof(presetName));
+            }
+
+            var payload = new ToolPresetPayload { State = _state, Sculpt = Sculpt, Paint = Paint };
+            var preset = new ToolPreset { Name = presetName.Trim(), Json = EditorJsonUtility.ToJson(payload) };
+            int index = IndexOfPreset(preset.Name);
+            if (index >= 0)
+            {
+                _presets[index] = preset;
+            }
+            else
+            {
+                _presets.Add(preset);
+            }
+
+            NotifyChanged();
+            return preset;
+        }
+
+        /// <summary>Restores a saved preset's brush, sculpt and paint settings. False if there is none of that name.</summary>
+        public bool ApplyPreset(string presetName)
+        {
+            int index = IndexOfPreset(presetName);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            var payload = new ToolPresetPayload { State = new BrushState(), Sculpt = new SculptSettings(), Paint = new PaintSettings() };
+            EditorJsonUtility.FromJsonOverwrite(_presets[index].Json, payload);
+            _state = payload.State ?? new BrushState();
+            _sculpt = payload.Sculpt ?? new SculptSettings();
+            _paint = payload.Paint ?? new PaintSettings();
+            NotifyChanged();
+            return true;
+        }
+
+        /// <summary>Deletes a saved preset. False if there is none of that name.</summary>
+        public bool DeletePreset(string presetName)
+        {
+            int index = IndexOfPreset(presetName);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            _presets.RemoveAt(index);
+            NotifyChanged();
+            return true;
+        }
+
+        private int IndexOfPreset(string presetName)
+        {
+            _presets ??= new List<ToolPreset>();
+            for (int i = 0; i < _presets.Count; i++)
+            {
+                if (string.Equals(_presets[i].Name, presetName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        [Serializable]
+        private sealed class ToolPresetPayload
+        {
+            public BrushState State;
+            public SculptSettings Sculpt;
+            public PaintSettings Paint;
+        }
 
         /// <summary>Saves the state and tells listeners (overlay, cursor) to refresh.</summary>
         public void NotifyChanged()

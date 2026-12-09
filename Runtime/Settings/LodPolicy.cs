@@ -2,7 +2,7 @@ using System;
 using Unity.Mathematics;
 using UnityEngine;
 
-namespace LowPolyWorldbuilder.Terrain.Lod
+namespace LowPolyWorldbuilder.Settings
 {
     /// <summary>
     /// Maps a chunk's distance to a terrain LOD index (T-19, TC-10): distance rings with hysteresis and a bias, plus the
@@ -13,28 +13,36 @@ namespace LowPolyWorldbuilder.Terrain.Lod
     public struct LodPolicy
     {
         /// <summary>Distance (m) where LOD1 starts.</summary>
-        [Min(0f)] public float Lod1Distance;
+        [RuntimeAdjustable(Label = "LOD1 distance"), Tooltip("Distance in metres where LOD1 starts (before bias and view distance scale)."), Min(0f)]
+        public float Lod1Distance;
 
         /// <summary>Distance (m) where LOD2 starts.</summary>
-        [Min(0f)] public float Lod2Distance;
+        [RuntimeAdjustable(Label = "LOD2 distance"), Tooltip("Distance in metres where LOD2 starts (before bias and view distance scale)."), Min(0f)]
+        public float Lod2Distance;
 
         /// <summary>Distance (m) where LOD3 starts.</summary>
-        [Min(0f)] public float Lod3Distance;
+        [RuntimeAdjustable(Label = "LOD3 distance"), Tooltip("Distance in metres where LOD3 starts (before bias and view distance scale)."), Min(0f)]
+        public float Lod3Distance;
 
         /// <summary>Distance (m) where LOD4 starts.</summary>
-        [Min(0f)] public float Lod4Distance;
+        [RuntimeAdjustable(Label = "LOD4 distance"), Tooltip("Distance in metres where LOD4 starts (before bias and view distance scale)."), Min(0f)]
+        public float Lod4Distance;
 
         /// <summary>Distance (m) where LOD5 starts.</summary>
-        [Min(0f)] public float Lod5Distance;
+        [RuntimeAdjustable(Label = "LOD5 distance"), Tooltip("Distance in metres where LOD5 starts (before bias and view distance scale)."), Min(0f)]
+        public float Lod5Distance;
 
         /// <summary>A chunk must cross a ring boundary by this many metres before it switches (no flicker at the edge).</summary>
-        [Min(0f)] public float Hysteresis;
+        [RuntimeAdjustable(Label = "LOD hysteresis"), Tooltip("Metres a chunk must cross a ring boundary before it switches level."), Min(0f)]
+        public float Hysteresis;
 
         /// <summary>Multiplies every ring distance: above 1 keeps more detail, below 1 less (quality presets, T-21).</summary>
-        [Min(0.1f)] public float Bias;
+        [RuntimeAdjustable(Label = "LOD bias"), Tooltip("Multiplies every ring distance: above 1 keeps more detail."), Min(0.1f)]
+        public float Bias;
 
         /// <summary>Duration of the dithered cross-fade between levels in seconds; 0 switches at once.</summary>
-        [Min(0f)] public float CrossFadeSeconds;
+        [RuntimeAdjustable(Label = "Cross-fade (s)"), Tooltip("Duration of the dithered cross-fade between levels; 0 switches at once."), Min(0f)]
+        public float CrossFadeSeconds;
 
         /// <summary>
         /// Defaults: rings at 150, 350, 750, 1,500 and 3,000 m, 16 m hysteresis, 0.3 s cross-fade. With 64 m chunks a

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Terrain.Fields;
 using LowPolyWorldbuilder.Terrain.Materials;
 using Unity.Mathematics;
@@ -41,6 +42,8 @@ namespace LowPolyWorldbuilder
         [SerializeField] private MaterialPalette _palette;
         [SerializeField] private MaterialBlendMode _materialBlendMode = MaterialBlendMode.Blended;
         [SerializeField, Range(0, MaterialPalette.MaxEntries - 1)] private int _baseMaterial = 1;
+        [SerializeField, Tooltip("Runtime settings for this world; empty uses the project's (Project Settings > Low Poly Worldbuilder).")]
+        private WorldSettings _settings;
 
         /// <summary>Stable identifier of the world.</summary>
         public string Guid => _guid;
@@ -98,6 +101,12 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Base material: what new flat tiles start with and what the Erase paint tool paints back (MP-10).</summary>
         public int BaseMaterial { get => _baseMaterial; set => _baseMaterial = Mathf.Clamp(value, 0, MaterialPalette.MaxEntries - 1); }
+
+        /// <summary>
+        /// Runtime settings and quality presets of this world (RT-40); null uses the project-wide settings
+        /// (<see cref="WorldSettings.LoadProjectSettings"/>).
+        /// </summary>
+        public WorldSettings SettingsOverride { get => _settings; set => _settings = value; }
 
         /// <summary>Mesh vertex jitter, 0 to 1 (TC-05).</summary>
         public float Jitter { get => _jitter; set => _jitter = value; }
