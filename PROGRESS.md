@@ -27,35 +27,39 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-20 | Distant terrain proxy | Approved | EditMode 230/230, PlayMode 42/42, 0 warnings. Proxy per 8 × 8-chunk far tile at 16-voxel cells: ±0.17 m on gentle hills, −2.04/+1.73 m on steep ones, 1/237 of LOD0's triangles. Horizon at 3 km (6.4 km test world): silhouette within 2 px of a reference with every chunk loaded (mean 0.17 px), 0 background pixels below terrain in 8 horizon, 4 overview and 18 border views; at most 18 draw calls (tiles merged 2 × 2, T20-3; 49 unmerged); loaded terrain changed by the proxy in 75 pixels over 18 views (control without mask: 21,925 in 3). 5 km flight with the proxy: far tick < 1 ms, median GC per frame equal to the control (criterion T20-4). Coarse LOD materials now come from the surface (T20-2, Revision 4) |
 | T-21 | Settings, presets and Project Settings page | Approved | EditMode 240/240, PlayMode 43/43, 0 warnings. 16 settings found by the reflection table; JSON round trip exact for every value; Low/Medium/High/Ultra as agreed (collision untouched). Live changes reach the streamer within 0.015 s (gate 1 s): radius 300 → 150 m releases 88 → 36 chunks, Low preset grows to 484, view scale 0.4 back to 112. Budgeted chunk releases: 5 km flight worst warm-up tick 2.7 ms (was 3.9, T21-8). Manual: Project Settings > Low Poly Worldbuilder (Create Settings, edit presets), World Settings Panel in Play Mode, Preferences > Low Poly Worldbuilder tool presets |
 | T-22 | Play Mode flow, build pipeline and streaming preview | Approved | EditMode 246/246, PlayMode 45/45, 0 warnings. **Windows player and Editor Play Mode stream identically**: byte-identical traces at 7 checkpoints (active chunks with LOD, collision, triangles, far tiles) of a World Scene without bootstrap, built and run headless (`PlayerStreamingCheck`, Docs/Benchmarks/T-22_PlayerCheck.md). Command-line bake headless: exit 0, 784 chunks, every blob validated (corrupted blob detected in tests). Overlay: 127k map pixels and all counts match the streamer while flying (queued, loading, ready, LOD0 to LOD2 seen). Unchanged world before Play Mode: 0.08 s with fingerprint, 1.7 s open without (LargeWorld, 16,448 chunks; gate 3 s). Fixed on the way: Burst AOT crash in the brick hash job (T22-9, one full rebake), headless texture arrays (T22-10). Build uses `BuildPlayerProcessor` (T22-3). Manual: press Play in a World Scene; Window > Low Poly Worldbuilder > Streaming Preview |
+| T-23 | Foliage data model, storage and bake | Done | EditMode 256/256, PlayMode 45/45 (full suite), 0 warnings. Types from Grass_01, Plant_01 and a test-built LODGroup tree (LP_Tree_01 / _NL): 2 LODs with screen heights, tree wind. 1,000,000 instances: save 1.5 s (22.9 MB), reload bit-identical, bake 1,024 blobs at 23.29 B/instance compressed (24.21 raw), worst re-quantisation error 0.1 mm. Sphere and box queries equal a brute-force search; a 10 m query among 1 M takes 0.05 ms. No GameObjects created. Incremental: 1 changed instance rebakes 1 chunk. Decisions T23-1 to T23-8 (tile size, chunk grid, per-tile height base answered by the product owner). Manual: Assets > Create > Low Poly Worldbuilder > Foliage Type from Prefab on pack prefabs |
 
 ## Next session
-**Phase 2 (T-16 to T-22) is complete.** T-00 to T-22 are approved (product owner, 2026-12-09). Next: **T-23 (Foliage data model, storage and bake; FO-01 to FO-03, FO-30, WI-03 setting, CH-05 foliage)**,
-the first ticket of phase 3.
+**T-23 is done (awaiting product owner review).** Next: **T-24 (Foliage rendering; FO-31, FO-32, FO-34, UX-04 foliage stats)**.
 
-1. **Foliage and object prefabs (product owner 2026-12-09):** use the imported free pack in
-   `Assets/PolyG/Low Poly Nature Pack - Lite/Prefabs` (outside the tool repo, never commit it):
-   - `Vegetation`: `Grass_01` and `Plant_01` to `Plant_04` with variants.
-   - `Trees/Trees_01`: `LP_Tree_01` to `LP_Tree_09`, most also as `_NL` (no leaves).
-   - `Trees/Palm_Trees`: `LP_Palm_Tree_01` to `03`.
-   - `Rocks`: `LP_Rock_01` to `03` (objects, T-31 and later).
-   - None of them has a LODGroup. The T-23 gate needs a tree with one: build a LODGroup tree in the test from two pack
-     trees, or ask.
-   Tests that use the pack should be ignored when it is missing.
-2. **Read first for T-23:** the T-23 ticket and FO-01 to FO-03, FO-30, CH-05. Also:
-   - `Editor/Baking/WorldBaker.cs` and `IBakeStep` (a `FoliageBakeStep` is a new step; blobs per chunk and layer,
-     `BakeLayers`).
-   - `Runtime/Data/WorldDataStore.cs` (tile files; foliage adds `foliage/tile_x_z.lpwf`).
-   - `IWorldBakeProcessor` (processors see foliage chunks too).
-3. **Ask the product owner before coding**, at least:
-   - The tree with a LODGroup for the gate (the pack has none, see 1).
-   - The 256 m foliage storage tile against the world's terrain tile size (64 to 512 m).
-   - Whether foliage blobs share the terrain chunk grid.
-4. **Constraints:** 24 bytes per instance; no GameObjects for foliage at any stage; a 1,000,000-instance test utility.
-5. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), flight-test GC margin in full-suite
+1. **Read first for T-24:** the T-24 ticket, FO-31/32/34, DECISIONS T23-1 to T23-8, and:
+   - `Runtime/Foliage/FoliageBlob.cs` (header with quantiser and bounds, runs per type/variant, 24-byte instances).
+   - `WorldAsset.FoliageTypes`: baked type IDs index this registry (T23-5).
+   - `FoliageVariant.Meshes` (`FoliageMeshSet`): LODs with parts (mesh, submesh, material, root-relative matrix) and
+     LODGroup screen heights. `FoliageType.LodDistances` (metres) overrides them when set.
+   - `Streaming.Layers.TerrainVisualLayer` as the `IChunkLayer` pattern (load slots, `Activate` budget, `NativeScope`
+     tokens, no GC per frame).
+2. **Ask the product owner before coding**, at least:
+   - The BRG risk (R-06): confirm BatchRendererGroup in Unity 6000.6 URP 17.6, with the `RenderMeshInstanced` fallback.
+   - The gate needs trees with three LODs: build them in the test from pack trees as in T23-6? The pack trees have one
+     mesh each; LOD2 could be `_NL` again or a simpler tree.
+   - The reference PC for the 500,000-instance, 60 FPS gate: measure in a player or in Editor Play Mode?
+3. Pack materials are probably not DOTS-instancing capable. `LPWFoliageLit` must take the pack's base colour or texture
+   (ask whether to remap materials automatically).
+4. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), flight-test GC margin in full-suite
    runs (BACKLOG T-22), the T-09 sample `.bak` files (never commit their untracked `.meta` files; stage with
    `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
+- T-23:
+  - Authoring foliage: `AuthoringContext.Foliage` (`FoliageGrid`, one `FoliageTile` per world tile). It is loaded with
+    the world, saved by `Save()` and counted in `HasUnsavedChanges`.
+  - Edit through `FoliageGrid.Add/Remove/QuerySphere/QueryBox`, or a tile directly, then `MarkDirty`. `FoliageRef`
+    indices change on swap-back removal; the seed is the stable ID.
+  - Bake: `BakeContext.Foliage` and `FoliageTypes` (set by `BakeSource`). `FoliageChunkBaker` is in the runtime
+    assembly, so a runtime test baker (`StreamingTestWorld`) can bake foliage too.
+  - `FoliageTestData.Generate` (EditMode tests) makes 1 M instances in 0.5 s. A PlayMode copy may be needed for T-24,
+    because the test assemblies are separate.
 - T-22:
   - `WorldPlayModeBridge` (Editor/Baking) bakes on `ExitingEditMode`, with a fingerprint skip (`SourceFingerprint`), and
     adds bootstraps on `EnteredPlayMode`.

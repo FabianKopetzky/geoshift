@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Terrain.Fields;
 using LowPolyWorldbuilder.Terrain.Materials;
@@ -44,6 +45,8 @@ namespace LowPolyWorldbuilder
         [SerializeField, Range(0, MaterialPalette.MaxEntries - 1)] private int _baseMaterial = 1;
         [SerializeField, Tooltip("Runtime settings for this world; empty uses the project's (Project Settings > Low Poly Worldbuilder).")]
         private WorldSettings _settings;
+        [SerializeField, Tooltip("Foliage types used by this world. The index is the type ID stored with every instance: entries are only appended, never reordered.")]
+        private List<FoliageType> _foliageTypes = new List<FoliageType>();
 
         /// <summary>Stable identifier of the world.</summary>
         public string Guid => _guid;
@@ -107,6 +110,38 @@ namespace LowPolyWorldbuilder
         /// (<see cref="WorldSettings.LoadProjectSettings"/>).
         /// </summary>
         public WorldSettings SettingsOverride { get => _settings; set => _settings = value; }
+
+        /// <summary>
+        /// Foliage types of the world (T-23). The index is the type ID instances store; the list only grows, so a
+        /// removed type leaves a null slot and IDs never change meaning.
+        /// </summary>
+        public IReadOnlyList<FoliageType> FoliageTypes => _foliageTypes;
+
+        /// <summary>The type ID of a foliage type, registering it at the end of <see cref="FoliageTypes"/> if needed.</summary>
+        public int RegisterFoliageType(FoliageType type)
+        {
+            if (type == null)
+            {
+                throw new ArgumentNullException(nameof(type));
+            }
+
+            int index = _foliageTypes.IndexOf(type);
+            if (index >= 0)
+            {
+                return index;
+            }
+
+            if (_foliageTypes.Count >= FoliageInstance.MaxTypes)
+            {
+                throw new InvalidOperationException($"A world holds at most {FoliageInstance.MaxTypes} foliage types.");
+            }
+
+            _foliageTypes.Add(type);
+#if UNITY_EDITOR
+            UnityEditor.EditorUtility.SetDirty(this);
+#endif
+            return _foliageTypes.Count - 1;
+        }
 
         /// <summary>Mesh vertex jitter, 0 to 1 (TC-05).</summary>
         public float Jitter { get => _jitter; set => _jitter = value; }

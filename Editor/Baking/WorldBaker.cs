@@ -34,6 +34,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
         /// <summary>Sections, vertices and triangles of the rebaked chunks.</summary>
         public long Sections, Vertices, Triangles;
 
+        /// <summary>Foliage instances of the rebaked chunks (T-23).</summary>
+        public long FoliageInstances;
+
         /// <summary>Uncompressed and compressed bytes of the rebaked chunks.</summary>
         public long RawBytes, CompressedBytes;
 
@@ -105,8 +108,10 @@ namespace LowPolyWorldbuilder.Editor.Baking
             public int RawLength;
         }
 
-        /// <summary>Creates a baker. The steps are owned (disposed) by the baker.</summary>
-        /// <summary>The standard pipeline: one terrain step per LOD level (T-16, T-19) and the distant terrain proxy (T-20).</summary>
+        /// <summary>
+        /// The standard pipeline: one terrain step per LOD level (T-16, T-19), the distant terrain proxy (T-20) and
+        /// foliage (T-23) when the context has any.
+        /// </summary>
         public static IReadOnlyList<IBakeStep> DefaultSteps(BakeContext context)
         {
             int levels = Math.Max(1, Math.Min(context.LodLevels, TerrainBakeSettings.MaxLodFor(context.Grid) + 1));
@@ -122,9 +127,15 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 steps.Add(new FarTerrainBakeStep(context.FarTileChunks, Math.Max(2, slots)));
             }
 
+            if (context.Foliage != null)
+            {
+                steps.Add(new FoliageBakeStep());
+            }
+
             return steps;
         }
 
+        /// <summary>Creates a baker. The steps are owned (disposed) by the baker.</summary>
         /// <param name="context">The bake's inputs.</param>
         /// <param name="cacheFolder">Cache folder (chunk blobs, manifest, archive).</param>
         /// <param name="steps">Bake steps; null uses <see cref="DefaultSteps"/>.</param>
@@ -443,6 +454,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
             Statistics.Sections += stats.Sections;
             Statistics.Vertices += stats.Vertices;
             Statistics.Triangles += stats.Triangles;
+            Statistics.FoliageInstances += stats.Instances;
             Statistics.RawBytes += stats.RawBytes;
             Statistics.CompressedBytes += stats.CompressedBytes;
             _done++;
@@ -643,8 +655,8 @@ namespace LowPolyWorldbuilder.Editor.Baking
             var sb = new StringBuilder();
             sb.AppendLine(s.ToString());
             sb.AppendLine(string.Format(ci, "Hash {0:F2} s, mesh {1:F2} s, archive {2:F2} s.", s.HashSeconds, s.MeshSeconds, s.AssembleSeconds));
-            sb.AppendLine(string.Format(ci, "Rebaked: {0:N0} sections, {1:N0} vertices, {2:N1} MB raw, {3:N1} MB compressed.",
-                s.Sections, s.Vertices, s.RawBytes / 1048576.0, s.CompressedBytes / 1048576.0));
+            sb.AppendLine(string.Format(ci, "Rebaked: {0:N0} sections, {1:N0} vertices, {2:N0} foliage instances, {3:N1} MB raw, {4:N1} MB compressed.",
+                s.Sections, s.Vertices, s.FoliageInstances, s.RawBytes / 1048576.0, s.CompressedBytes / 1048576.0));
             return sb.ToString();
         }
     }

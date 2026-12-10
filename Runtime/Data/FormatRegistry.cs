@@ -29,6 +29,7 @@ namespace LowPolyWorldbuilder.Data
         public FormatRegistry()
         {
             _current[TileFile.Magic] = TileFile.CurrentVersion;
+            _current[WorldDataStore.FoliageMagic] = WorldDataStore.FoliageVersion;
         }
 
         /// <summary>Current version of a format.</summary>

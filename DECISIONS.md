@@ -1187,6 +1187,78 @@ full-suite runs, by 1 to 2 KB. The median per frame always equalled the control.
 - Only rare large spikes are left to the outlier count, as T20-4 intended.
 - Finding their source stays in BACKLOG (T-20).
 
+## T-23
+
+### T23-1 · Foliage storage tiles and chunk grid (product owner, 2026-12-10)
+- Foliage tiles (`foliage/tile_x_z.lpwf`) use the **world's tile size** (64, 128 or 256 m; `WorldAsset.TileWorldSize`), not a
+  fixed 256 m. A tile's terrain and foliage share the `tile_x_z` name, and X and Z quantise to tile/65,535: 1 to 4 mm.
+- Baked foliage uses the **terrain chunk grid**: one blob per chunk under `BakeLayers.Foliage` (2). Instances belong to
+  the chunk that contains their position (CH-05). Blob positions are re-quantised relative to the chunk (FO-30).
+
+### T23-2 · Instance height (product owner, 2026-12-10)
+Y is a 16-bit step of 1/64 m above a **per-tile base height**, so a tile covers 1,024 m at 1.6 cm steps.
+- The first instance centres the window on itself.
+- When an instance falls outside the window, the base moves by whole metres and every Y in the tile shifts by a whole
+  number of steps, so existing positions stay exact. If the tile's instances would then span more than the window, the add
+  fails (returns -1).
+- A blob uses the lowest instance's whole metre as its base. Its Y step grows only if a chunk spans more than 1,024 m,
+  which only chunks larger than the tile can do.
+
+### T23-3 · Instance layout and file formats
+- `FoliageInstance` is 24 bytes with no padding (checked by a test), in this field order: rotation, seed, normal (uints),
+  position (3 × ushort), type/variant (ushort), scale (3 bytes), flags.
+  - Rotation: smallest-three, 2 + 3 × 10 bits, worst error 0.2°.
+  - Normal: octahedral, 2 × 16 bits.
+  - Scale: per axis, 2^((b − 128) / 32), covering 0.06 to 15.6 in 2.2 % steps.
+  - TypeVariant: 12 bits type, 4 bits variant (4,096 types per world, 16 variants per type).
+  - Flags: bits 0–4 ground material, as in the ticket.
+- Tile file body v1: coordinate, tile size, base height, Y step, the tile's type GUIDs, the count, then the raw instances
+  with file-local type IDs. The magic is "LPWF" and the file has the same header, CRC, `.bak` and migration path as
+  terrain tiles. The body is not Deflated: random seeds and rotations leave little to gain (1 M instances = 22.9 MB).
+- Blob v1 (inside the archive's LZ4): a 64-byte header (count, runs, quantiser, instance position bounds), runs of 12 bytes
+  (type/variant, start, count) sorted by type and variant, then the instances. In the gate, raw blobs take
+  24.21 B per instance and compressed ones 23.29 B.
+
+### T23-4 · Edit index: counting sort instead of a hash map
+The 8 m "spatial hash" per tile is a flat cell index: per-cell start offsets plus instance indices sorted by cell.
+- A Burst counting sort rebuilds it on the first query after an edit: 1.2 to 1.5 ms for the tile in the gate.
+- Queries then read only the cells they overlap: 0.04 to 0.05 ms for a 10 m sphere among 1 M instances.
+- It needs no per-entry removal (indices move on swap-back removal) and is deterministic.
+- Each tile also keeps a seed set, so a new instance never reuses an ID (FO-30: the seed is the stable ID). Bulk loads
+  skip the set; it is rebuilt on the next single add.
+
+### T23-5 · Type IDs: grid table vs. world registry
+- `WorldAsset.FoliageTypes` is the world's append-only type registry. A removed type leaves a null slot, so IDs never
+  change. **Baked IDs are indices into this list** (the runtime resolves types from it in T-24).
+- In memory, a `FoliageTypeTable` (GUID per ID) is seeded from the registry. Loading remaps file-local IDs by GUID; an
+  unknown GUID gets a new ID, so its instances are kept, not dropped.
+- The bake maps the table to the registry (`FoliageBakeStep.TypeRemap`). It leaves out instances whose type has no asset
+  or is not registered.
+- T-25 must register a painted type in the asset (`RegisterFoliageType`) and in the table (`GetOrAdd`). Their IDs need
+  not match; the remap handles any difference.
+- Each `FoliageType` has its own GUID (serialised, like `WorldAsset.Guid`), so files do not depend on AssetDatabase GUIDs
+  and runtime code can read it.
+
+### T23-6 · Gate tree with a LODGroup (product owner, 2026-12-10)
+The nature pack has no LODGroup. The test builds a temporary prefab: `LP_Tree_01` as LOD0 (above 40 % screen height)
+and `LP_Tree_01_NL` as LOD1 (above 5 %), in `Assets/_LPW_T23_Temp`, deleted afterwards. Pack tests are ignored when the
+pack is missing.
+
+### T23-7 · Mesh set stored in the type
+`FoliageMeshExtractor` output (`FoliageMeshSet`: parts with mesh, submesh, material and root-relative matrix, per LOD,
+with screen heights and fade widths) is serialised in each `FoliageVariant`. It is refreshed in `OnValidate` and by
+`RefreshMeshes`. The runtime renderer (T-24) then needs no prefab traversal. Only enabled `MeshRenderer`s under active
+objects count. Skinned meshes, colliders and scripts are ignored. Collidable types (FO-12) will read the prefab's
+colliders in T-46.
+
+### T23-8 · Type defaults by size
+*Foliage Type from Prefab* guesses settings from LOD0's bounds:
+- Below 0.8 m: grass (4 per m², no shadows, grass wind).
+- Up to 3 m: bush.
+- Taller, or with a LODGroup: tree (0.02 per m², capsule collision mode, tree wind).
+
+Everything stays editable in the inspector.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

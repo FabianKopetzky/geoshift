@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Data;
+using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
 using LowPolyWorldbuilder.Terrain.Materials;
 using LowPolyWorldbuilder.Terrain.Meshing;
@@ -38,6 +39,8 @@ namespace LowPolyWorldbuilder
             Field = Storage.CreateField(_scope);
             Storage.LoadAll(Field);
             Storage.Attach(Field);
+            Foliage = Storage.CreateFoliage(_scope);
+            Storage.LoadFoliage(Foliage);
 
             _extent = TileExtent.Create(asset.TileSizeBricks, Allocator.Persistent, math.max(16, asset.Tiles.Count * 2));
             foreach (Vector2Int t in asset.Tiles)
@@ -65,6 +68,9 @@ namespace LowPolyWorldbuilder
         /// <summary>The authoring field.</summary>
         public TerrainField Field { get; }
 
+        /// <summary>The world's foliage instances (T-23): edited by the foliage tools, saved with <see cref="Save"/>.</summary>
+        public FoliageGrid Foliage { get; }
+
         /// <summary>Loads and saves the field.</summary>
         public WorldStorage Storage { get; }
 
@@ -83,7 +89,7 @@ namespace LowPolyWorldbuilder
             get
             {
                 Storage.CollectChanges();
-                return Store.DirtyTiles.Count > 0;
+                return Store.DirtyTiles.Count > 0 || Foliage.DirtyTiles.Count > 0;
             }
         }
 
@@ -180,9 +186,9 @@ namespace LowPolyWorldbuilder
         /// <summary>The attached service of type <typeparamref name="T"/>, or null.</summary>
         public T GetService<T>() where T : class => _services.TryGetValue(typeof(T), out object s) ? (T)s : null;
 
-        /// <summary>Writes changed tiles to the data folder.</summary>
+        /// <summary>Writes changed terrain and foliage tiles to the data folder.</summary>
         /// <returns>Number of tile files written or deleted.</returns>
-        public int Save() => Storage.SaveDirty();
+        public int Save() => Storage.SaveDirty() + Storage.SaveFoliage(Foliage);
 
         /// <summary>Stops meshing, destroys the renderers and frees native memory. Unsaved changes are lost.</summary>
         public void Dispose()
@@ -195,6 +201,7 @@ namespace LowPolyWorldbuilder
             _services.Clear();
             MeshView.Dispose();
             Storage.Dispose();
+            Foliage.Dispose();
             Field.Dispose();
             _extent.Dispose();
             _palette.Dispose();

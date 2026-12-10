@@ -4,6 +4,40 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-23 · Foliage data model, storage and bake
+- Foliage types (FO-01 to FO-03, WI-03):
+  - `Foliage.FoliageType` (ScriptableObject) holds every FO-02 setting: density and spacing, a `Core.TransformVariation`
+    (scale, yaw, tilt, surface alignment, jitter, vertical offset), slope, altitude and material filters, shadows, layer,
+    draw and LOD distances, cross-fade, tint variation, wind mode and collision mode.
+  - Each `FoliageVariant` has a prefab, a weight and optional scale, rotation and tint overrides.
+  - `FoliageSet` groups types with ratios.
+- `FoliageMeshExtractor` reads a prefab's renderers into a `FoliageMeshSet`: meshes, submeshes, materials, transforms and
+  the LODGroup chain. Colliders and scripts are ignored.
+- `FoliageInstance` (24 bytes, FO-30): quantised position, packed rotation, normal and scale, type and variant, seed
+  (stable ID) and ground material. No GameObjects at any stage.
+- `FoliageGrid` holds a world's foliage in memory, one `FoliageTile` per storage tile.
+  - An 8 m cell index answers sphere and box queries: 0.05 ms among 1 M instances.
+  - Seeds stay unique per tile, and the height window moves exactly.
+  - `AuthoringContext.Foliage` loads it with the world; `Save()` writes changed tiles to `foliage/tile_x_z.lpwf`, with the
+    terrain tiles' checksums and backups.
+- Bake: `FoliageBakeStep` writes one `FoliageBlob` per chunk under `BakeLayers.Foliage`. Instances are assigned by
+  position (CH-05) and sorted into per-type runs. The bake is incremental, and bake processors see these chunks too.
+- `WorldAsset.FoliageTypes` is the world's append-only type registry; baked type IDs index it.
+- Gate on 1,000,000 instances:
+  - Generate 0.5 s, save 1.5 s (22.9 MB), reload 0.4 s, bit-identical.
+  - Bake 2.4 to 3.7 s into 1,024 blobs at 23.29 B per instance compressed (24.21 raw).
+- Test utility: `Tests/EditMode/Foliage/FoliageTestData.Generate` (1,000,000 instances in a Burst job).
+
+**How to use:**
+1. Select one or more prefabs in the Project window.
+2. Choose *Assets > Create > Low Poly Worldbuilder > Foliage Type from Prefab*. A `<Prefab> Foliage` asset appears next
+   to each prefab, with defaults by size: grass, bush, or tree for tall prefabs and those with a LODGroup.
+3. In its inspector, check *Variants > Element 0 > Meshes*: one entry per LOD, with the parts it draws.
+4. Add more prefabs to *Variants* and set their weights. Group types with *Create > Low Poly Worldbuilder > Foliage Set*.
+
+Painting comes in T-25 and rendering in T-24. Until then foliage is only data: a world's `foliage/` folder and the bake
+report's "foliage instances" count.
+
 ### T-22 · Play Mode flow, build pipeline and streaming preview
 - Play Mode (BK-05, RT-18): `WorldPlayModeBridge` bakes the changed chunks of every world in the open scenes before
   Play Mode starts. A progress bar is shown; *Cancel* stays in Edit Mode. An unchanged world is recognised from its

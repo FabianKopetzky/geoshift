@@ -20,6 +20,18 @@ namespace LowPolyWorldbuilder.Data
         /// <summary>Extension of terrain tile files.</summary>
         public const string TerrainTileExtension = ".lpwt";
 
+        /// <summary>Subfolder of the foliage tiles (T-23).</summary>
+        public const string FoliageFolderName = "foliage";
+
+        /// <summary>Extension of foliage tile files.</summary>
+        public const string FoliageTileExtension = ".lpwf";
+
+        /// <summary>"LPWF" in little-endian byte order: the magic of foliage tile files.</summary>
+        public const uint FoliageMagic = 0x4657504C;
+
+        /// <summary>Current body format version of foliage tile files.</summary>
+        public const int FoliageVersion = 1;
+
         private const string LogCategory = "Data";
         private readonly Crc32 _crc = new Crc32();
         private readonly HashSet<int2> _dirty = new HashSet<int2>();
@@ -38,6 +50,9 @@ namespace LowPolyWorldbuilder.Data
 
         /// <summary>Folder of the terrain tile files.</summary>
         public string TerrainFolder => Path.Combine(Folder, TerrainFolderName);
+
+        /// <summary>Folder of the foliage tile files.</summary>
+        public string FoliageFolder => Path.Combine(Folder, FoliageFolderName);
 
         /// <summary>Format versions and migrators.</summary>
         public FormatRegistry Registry { get; }
@@ -58,15 +73,71 @@ namespace LowPolyWorldbuilder.Data
         public bool HasTile(int2 tile) => File.Exists(TilePath(tile));
 
         /// <summary>Tiles that have a file.</summary>
-        public List<int2> ListTiles()
+        public List<int2> ListTiles() => ListTileFiles(TerrainFolder, TerrainTileExtension);
+
+        /// <summary>Path of a foliage tile file.</summary>
+        public string FoliageTilePath(int2 tile) => Path.Combine(FoliageFolder, string.Format(CultureInfo.InvariantCulture, "tile_{0}_{1}{2}", tile.x, tile.y, FoliageTileExtension));
+
+        /// <summary>Tiles that have a foliage file.</summary>
+        public List<int2> ListFoliageTiles() => ListTileFiles(FoliageFolder, FoliageTileExtension);
+
+        /// <summary>
+        /// Reads the body of a foliage tile file (checksum verified, migrated to <see cref="FoliageVersion"/>); null if it
+        /// has no file. A damaged file falls back to its <c>.bak</c> as terrain tiles do. Decoding the body is
+        /// <c>Foliage.FoliageTileSerializer</c>'s job.
+        /// </summary>
+        public byte[] ReadFoliageTile(int2 tile)
+        {
+            string path = FoliageTilePath(tile);
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                return TileFile.Unwrap(File.ReadAllBytes(path), FoliageMagic, _crc, Registry, out _);
+            }
+            catch (InvalidDataException e)
+            {
+                string backup = path + AtomicFile.BackupSuffix;
+                if (!File.Exists(backup))
+                {
+                    throw;
+                }
+
+                WorldLog.Warning(LogCategory, $"Foliage tile {tile} is damaged ({e.Message}); loading the backup.");
+                return TileFile.Unwrap(File.ReadAllBytes(backup), FoliageMagic, _crc, Registry, out _);
+            }
+        }
+
+        /// <summary>Writes a foliage tile body atomically with header and checksum; null deletes the file.</summary>
+        public void WriteFoliageTile(int2 tile, byte[] body)
+        {
+            string path = FoliageTilePath(tile);
+            if (body == null)
+            {
+                if (File.Exists(path))
+                {
+                    AtomicFile.Delete(path);
+                }
+
+                return;
+            }
+
+            Directory.CreateDirectory(FoliageFolder);
+            AtomicFile.Write(path, TileFile.Wrap(FoliageMagic, Registry.GetCurrentVersion(FoliageMagic), body, _crc), AfterTempWritten);
+        }
+
+        private static List<int2> ListTileFiles(string folder, string extension)
         {
             var tiles = new List<int2>();
-            if (!Directory.Exists(TerrainFolder))
+            if (!Directory.Exists(folder))
             {
                 return tiles;
             }
 
-            foreach (string file in Directory.GetFiles(TerrainFolder, "tile_*" + TerrainTileExtension))
+            foreach (string file in Directory.GetFiles(folder, "tile_*" + extension))
             {
                 string[] parts = Path.GetFileNameWithoutExtension(file).Split('_');
                 if (parts.Length == 3 && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int x) &&

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Data;
+using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -40,6 +41,17 @@ namespace LowPolyWorldbuilder
         {
             return new TerrainField(scope, Asset.VoxelSize, FieldConstants.BrickShift, initialCapacity, Asset.GroundBrickY);
         }
+
+        /// <summary>Creates an empty foliage grid with the world's tile size and type table (T-23).</summary>
+        public FoliageGrid CreateFoliage(NativeScope scope) => new FoliageGrid(scope, Asset.TileWorldSize, new FoliageTypeTable(Asset.FoliageTypes));
+
+        /// <summary>Loads every foliage tile file into a grid; nothing is dirty afterwards.</summary>
+        /// <returns>Number of tiles loaded.</returns>
+        public int LoadFoliage(FoliageGrid foliage) => FoliageTileSerializer.LoadAll(Store, foliage);
+
+        /// <summary>Writes every changed foliage tile.</summary>
+        /// <returns>Number of tiles written or deleted.</returns>
+        public int SaveFoliage(FoliageGrid foliage) => FoliageTileSerializer.SaveDirty(Store, foliage);
 
         /// <summary>Starts tracking edits of a field (one field per storage).</summary>
         public void Attach(TerrainField field)

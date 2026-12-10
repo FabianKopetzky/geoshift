@@ -3,6 +3,7 @@ using System.IO;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Data;
+using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -22,8 +23,10 @@ namespace LowPolyWorldbuilder.Editor.Baking
         private readonly WorldStorage _storage;
         private TileExtent _ownedExtent;
 
-        private BakeSource(WorldAsset asset, AuthoringContext context, NativeScope scope, WorldStorage storage, TerrainField field, TileExtent ownedExtent)
+        private BakeSource(WorldAsset asset, AuthoringContext context, NativeScope scope, WorldStorage storage, TerrainField field, TileExtent ownedExtent,
+            FoliageGrid foliage)
         {
+            Foliage = foliage;
             Asset = asset;
             _context = context;
             _scope = scope;
@@ -42,6 +45,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
         /// <summary>The tile extent.</summary>
         public TileExtent Extent { get; }
 
+        /// <summary>The foliage to bake.</summary>
+        public FoliageGrid Foliage { get; }
+
         /// <summary>True if the bake reads the open world's authoring field.</summary>
         public bool UsesOpenWorld => _context != null;
 
@@ -59,7 +65,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 {
                     world.Context.Field.CommitEdits();
                     world.Context.BeginBusy();
-                    return new BakeSource(asset, world.Context, null, null, world.Context.Field, default);
+                    return new BakeSource(asset, world.Context, null, null, world.Context.Field, default, world.Context.Foliage);
                 }
             }
 
@@ -73,13 +79,15 @@ namespace LowPolyWorldbuilder.Editor.Baking
             var storage = new WorldStorage(asset, new WorldDataStore(folder));
             TerrainField field = storage.CreateField(scope);
             storage.LoadAll(field);
+            FoliageGrid foliage = storage.CreateFoliage(scope);
+            storage.LoadFoliage(foliage);
             TileExtent extent = TileExtent.Create(asset.TileSizeBricks, Allocator.Persistent, math.max(16, asset.Tiles.Count * 2));
             foreach (Vector2Int t in asset.Tiles)
             {
                 extent.Tiles.Add(new int2(t.x, t.y));
             }
 
-            return new BakeSource(asset, null, scope, storage, field, extent);
+            return new BakeSource(asset, null, scope, storage, field, extent, foliage);
         }
 
         /// <summary>The bake inputs for this source.</summary>
@@ -95,6 +103,8 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 Seed = Asset.MeshSeed,
                 LodLevels = Asset.LodLevels,
                 FarTileChunks = Asset.FarTileChunks,
+                Foliage = Foliage,
+                FoliageTypes = Asset.FoliageTypes,
             };
         }
 
@@ -108,6 +118,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
             }
 
             _storage?.Dispose();
+            Foliage?.Dispose();
             Field?.Dispose();
             if (_ownedExtent.IsCreated)
             {

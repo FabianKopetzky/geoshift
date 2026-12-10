@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -34,6 +35,15 @@ namespace LowPolyWorldbuilder.Editor.Baking
 
         /// <summary>Far tile edge in chunks for the distant terrain proxy (TC-13, T-20); 0 bakes no proxy.</summary>
         public int FarTileChunks;
+
+        /// <summary>The world's foliage (T-23); null bakes no foliage. It must not change while the bake runs.</summary>
+        public FoliageGrid Foliage;
+
+        /// <summary>
+        /// The world's registered foliage types (<see cref="WorldAsset.FoliageTypes"/>): baked type IDs are indices into
+        /// this list. Null keeps the grid's type IDs.
+        /// </summary>
+        public IReadOnlyList<FoliageType> FoliageTypes;
     }
 
     /// <summary>

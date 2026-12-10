@@ -17,6 +17,9 @@ namespace LowPolyWorldbuilder.Baking
         /// <summary>Terrain meshes (<see cref="TerrainBlob"/>).</summary>
         public const int Terrain = 1;
 
+        /// <summary>Foliage instances per chunk (T-23, <c>Foliage.FoliageBlob</c>).</summary>
+        public const int Foliage = 2;
+
         /// <summary>Highest LOD index a chunk can be baked at (TC-10: up to 6 levels, 0 to 5).</summary>
         public const int MaxLod = 5;
 
@@ -564,5 +567,8 @@ namespace LowPolyWorldbuilder.Baking
 
         /// <summary>Skirt triangles (LOD seams, T-19), not counted in <see cref="Triangles"/>.</summary>
         public int SkirtTriangles;
+
+        /// <summary>Foliage instances (T-23).</summary>
+        public int Instances;
     }
 }
