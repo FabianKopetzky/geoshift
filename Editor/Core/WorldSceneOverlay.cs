@@ -39,6 +39,11 @@ namespace LowPolyWorldbuilder.Editor.Core
             GUILayout.Label($"{world.Asset.name}: {world.Asset.Tiles.Count} tiles of {world.Asset.TileWorldSize:F0} m, voxel {world.Asset.VoxelSize:0.##} m");
             GUILayout.Label($"Bricks {context.Field.BrickCount:N0} ({context.Field.DenseBrickCount:N0} dense)");
             GUILayout.Label($"Sections {context.MeshView.ActiveSectionCount:N0}, triangles {context.MeshView.TriangleCount:N0}, pending {context.MeshView.PendingCount}");
+            if (context.Foliage.Count > 0)
+            {
+                Streaming.Instancing.InstanceBatchRenderer foliage = EditorWorldHost.FoliageViewOf(context).Renderer;
+                GUILayout.Label($"Foliage {context.Foliage.Count:N0} ({foliage.InstanceCount:N0} loaded, {foliage.LastCameraVisible:N0} drawn, {foliage.LastCameraDrawCommands} draws)");
+            }
 
             EditorGUI.BeginChangeCheck();
             bool grid = GUILayout.Toggle(world.ShowChunkGrid, "Chunk grid");

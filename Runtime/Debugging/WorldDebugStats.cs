@@ -71,6 +71,24 @@ namespace LowPolyWorldbuilder.Debugging
         /// <summary>Collision colliders in use.</summary>
         public int Colliders;
 
+        /// <summary>Foliage chunks (zeros without a foliage layer).</summary>
+        public LayerDebugCounts Foliage;
+
+        /// <summary>Foliage instances loaded into the renderer.</summary>
+        public int FoliageResident;
+
+        /// <summary>Foliage instances drawn by the last camera view.</summary>
+        public int FoliageVisible;
+
+        /// <summary>Foliage draw commands of the last camera view (groups × LODs × parts with visible instances).</summary>
+        public int FoliageDrawCommands;
+
+        /// <summary>Foliage instances drawn into the last shadow view.</summary>
+        public int FoliageShadowVisible;
+
+        /// <summary>Bytes of the foliage GPU instance buffer.</summary>
+        public long FoliageGpuBytes;
+
         /// <summary>Reads the statistics of <paramref name="world"/>; false if it is null or unloaded.</summary>
         public bool Gather(WorldInstance world)
         {
@@ -97,6 +115,13 @@ namespace LowPolyWorldbuilder.Debugging
             NativeBytes = world.NativeMemoryBytes;
             TickMilliseconds = s.LastTickMilliseconds;
             Colliders = world.CollisionLayer != null ? world.CollisionLayer.ActiveColliderCount : 0;
+            Foliage = world.FoliageLayerIndex >= 0 ? Count(s, world.FoliageLayerIndex) : default;
+            Streaming.Instancing.InstanceBatchRenderer foliage = world.FoliageLayer?.Renderer;
+            FoliageResident = foliage != null ? foliage.InstanceCount : 0;
+            FoliageVisible = foliage != null ? foliage.LastCameraVisible : 0;
+            FoliageDrawCommands = foliage != null ? foliage.LastCameraDrawCommands : 0;
+            FoliageShadowVisible = foliage != null ? foliage.LastShadowVisible : 0;
+            FoliageGpuBytes = foliage != null ? foliage.GpuBytes : 0;
             return true;
         }
 

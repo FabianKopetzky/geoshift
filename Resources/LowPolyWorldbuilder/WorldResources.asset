@@ -13,3 +13,4 @@ MonoBehaviour:
   m_Name: WorldResources
   m_EditorClassIdentifier: 
   TerrainShader: {fileID: 4800000, guid: 27022d8669364ef98db0675158852a37, type: 3}
+  FoliageShader: {fileID: 4800000, guid: 58c7e15a8b68491582257c6389adeb95, type: 3}

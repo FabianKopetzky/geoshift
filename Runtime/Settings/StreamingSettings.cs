@@ -18,8 +18,12 @@ namespace LowPolyWorldbuilder.Settings
         [RuntimeAdjustable(Label = "Terrain collision radius"), Tooltip("Terrain colliders load within this many metres (not scaled)."), Min(0f)]
         public float TerrainCollision;
 
-        /// <summary>RT-11 defaults: terrain visual 1.5 km, collision 150 m.</summary>
-        public static LayerRadii Default => new LayerRadii { TerrainVisual = 1500f, TerrainCollision = 150f };
+        /// <summary>Baked foliage (T-24); each type is drawn only within its own draw distance.</summary>
+        [RuntimeAdjustable(Label = "Foliage radius"), Tooltip("Baked foliage loads within this many metres (scaled by View Distance Scale)."), Min(0f)]
+        public float Foliage;
+
+        /// <summary>RT-11 defaults: terrain visual 1.5 km, collision 150 m, foliage 600 m.</summary>
+        public static LayerRadii Default => new LayerRadii { TerrainVisual = 1500f, TerrainCollision = 150f, Foliage = 600f };
     }
 
     /// <summary>Tuning of the chunk streamer (RT-13 to RT-15).</summary>

@@ -76,14 +76,21 @@ namespace LowPolyWorldbuilder.Editor.Core
             }
 
             long before = context.MeshView.TotalSectionsMeshed;
-            context.Update(ViewerPosition());
-            if (!Application.isPlaying && context.MeshView.TotalSectionsMeshed != before)
+            float3 viewer = ViewerPosition();
+            context.Update(viewer);
+            EditorFoliageView foliage = FoliageViewOf(context);
+            foliage.Visible = !StreamingPreview.IsPreviewing(world.Asset);
+            bool foliageChanged = foliage.Update(viewer);
+            if (!Application.isPlaying && (context.MeshView.TotalSectionsMeshed != before || foliageChanged))
             {
                 SceneView.RepaintAll();
             }
 
             return context;
         }
+
+        /// <summary>The world's foliage view (T-24), created on first use.</summary>
+        public static EditorFoliageView FoliageViewOf(AuthoringContext context) => context.GetOrCreateService(c => new EditorFoliageView(c));
 
         /// <summary>Releases every loaded world (unsaved changes are lost; scene saves write them first).</summary>
         public static void ReleaseAll()

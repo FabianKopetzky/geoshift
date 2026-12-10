@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Threading;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming;
+using LowPolyWorldbuilder.Streaming.Instancing;
 using LowPolyWorldbuilder.Streaming.Layers;
 using LowPolyWorldbuilder.Terrain.Materials;
 using LowPolyWorldbuilder.Terrain.Meshing;
@@ -25,6 +27,8 @@ namespace LowPolyWorldbuilder
         private NativeScope _scope;
         private Material _material;
         private PaletteBinder _palette;
+        private InstanceBatchRenderer _foliageRenderer;
+        private FoliageRenderSet _foliageSet;
         private AsyncOperation _containerUnload;
         private readonly List<AreaWatch> _watches = new List<AreaWatch>(4);
         private readonly List<IInterestSource> _ownSources = new List<IInterestSource>(2);
@@ -83,6 +87,12 @@ namespace LowPolyWorldbuilder
                 CollisionLayer.Lod = math.max(0, options.CollisionLod);
                 CollisionLayerIndex = Streamer.AddLayer(CollisionLayer);
                 FarLayer = CreateFarLayer(archive, options);
+                FoliageLayer = CreateFoliageLayer(archive);
+                if (FoliageLayer != null)
+                {
+                    FoliageLayerIndex = Streamer.AddLayer(FoliageLayer);
+                }
+
                 Runner = Container.Root.AddComponent<WorldRunner>();
                 Runner.World = this;
 
@@ -140,6 +150,15 @@ namespace LowPolyWorldbuilder
 
         /// <summary>The distant terrain proxy (T-20), or null if the world was baked without one. A far distance of 0 hides it.</summary>
         public FarTerrainLayer FarLayer { get; }
+
+        /// <summary>
+        /// The baked foliage layer (T-24), or null if the world has no foliage types or the archive no foliage. Its
+        /// <see cref="Foliage.FoliageLayer.Renderer"/> reports drawn instances and draw commands.
+        /// </summary>
+        public FoliageLayer FoliageLayer { get; }
+
+        /// <summary>Index of the foliage layer in the streamer, or -1.</summary>
+        public int FoliageLayerIndex { get; } = -1;
 
         /// <summary>The runtime root (RT-04).</summary>
         public RuntimeContainer Container { get; }
@@ -208,6 +227,8 @@ namespace LowPolyWorldbuilder
             {
                 TerrainLayer.Policy = settings.EffectiveLod;
             }
+
+            FoliageLayer?.ApplySettings(settings.Foliage);
 
             if (FarLayer != null)
             {
@@ -382,6 +403,10 @@ namespace LowPolyWorldbuilder
             _watches.Clear();
             Settings.OnSettingsChanged -= _onSettingsChanged;
             Streamer?.Dispose();
+            _foliageSet?.Dispose();
+            _foliageSet = null;
+            _foliageRenderer?.Dispose();
+            _foliageRenderer = null;
             FarLayer?.Dispose();
             Source?.Dispose();
             if (_scope != null)
@@ -431,6 +456,37 @@ namespace LowPolyWorldbuilder
             float reach = Settings.EffectiveRadii.TerrainVisual + Settings.Streaming.UnloadMargin;
             return new FarTerrainLayer(Source, tiles, tileChunks, Container.Root.transform, _material, Settings.EffectiveFarDistance, reach, options.RenderLayer, _scope,
                 hideFlags: options.HideFlags);
+        }
+
+        private FoliageLayer CreateFoliageLayer(ChunkArchive archive)
+        {
+            if (Asset == null || Asset.FoliageTypes.Count == 0)
+            {
+                return null;
+            }
+
+            bool any = false;
+            foreach (ChunkArchiveEntry e in archive.Entries)
+            {
+                if (e.Layer == BakeLayers.Foliage)
+                {
+                    any = true;
+                    break;
+                }
+            }
+
+            if (!any)
+            {
+                return null;
+            }
+
+            WorldResources resources = WorldResources.Load();
+            _foliageRenderer = new InstanceBatchRenderer(65536, _scope);
+            _foliageSet = new FoliageRenderSet(_foliageRenderer, resources != null ? resources.FoliageShader : null);
+            _foliageSet.Build(Asset.FoliageTypes);
+            var layer = new FoliageLayer(Source, _foliageSet, _scope);
+            layer.ApplySettings(Settings.Foliage);
+            return layer;
         }
 
         private static Material CreateMaterial(WorldAsset asset)

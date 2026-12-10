@@ -24,6 +24,7 @@ namespace LowPolyWorldbuilder.Foliage
             if (group != null && group.lodCount > 0)
             {
                 set.HasLodGroup = true;
+                set.LodGroupSize = group.size * MaxAbs(prefab.transform.InverseTransformVector(group.transform.TransformVector(Vector3.one)));
                 Matrix4x4 groupInverse = rootInverse;
                 LOD[] lods = group.GetLODs();
                 foreach (LOD lod in lods)
@@ -54,6 +55,8 @@ namespace LowPolyWorldbuilder.Foliage
             set.Bounds = ComputeBounds(set.Lods.Count > 0 ? set.Lods[0] : null);
             return set;
         }
+
+        private static float MaxAbs(Vector3 v) => Mathf.Max(Mathf.Abs(v.x), Mathf.Max(Mathf.Abs(v.y), Mathf.Abs(v.z)));
 
         private static void AddRenderer(FoliageLod level, MeshRenderer renderer, Matrix4x4 rootInverse, Transform root)
         {

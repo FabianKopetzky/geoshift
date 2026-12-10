@@ -43,7 +43,8 @@ namespace LowPolyWorldbuilder.Tests
         public void TableListsEveryAdjustableFieldOnceAndMatchesSerializedPaths()
         {
             SettingsTable table = SettingsTable.Default;
-            Assert.That(table.Count, Is.EqualTo(16), "view scale, far distance, 2 radii, 4 streaming, 8 LOD");
+            Assert.That(table.Count, Is.EqualTo(24), "view scale, far distance, 3 radii, 4 streaming, 8 LOD, 7 foliage");
+            Assert.That(table.Find("Foliage.Density").Group, Is.EqualTo("Foliage"));
             var paths = new HashSet<string>();
             WorldSettings asset = WorldSettings.CreateDefault();
             _destroy.Add(asset);

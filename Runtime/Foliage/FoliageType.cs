@@ -120,6 +120,9 @@ namespace LowPolyWorldbuilder.Foliage
         /// <summary>Collision mode (FO-12); used from T-46.</summary>
         public FoliageCollisionMode Collision = FoliageCollisionMode.None;
 
+        /// <summary>Incremented whenever the asset is edited in the editor or its meshes are re-extracted (views rebuild on change).</summary>
+        public int Revision { get; private set; }
+
         /// <summary>Stable identifier used by tile files and the world's type table.</summary>
         public string Guid
         {
@@ -140,6 +143,8 @@ namespace LowPolyWorldbuilder.Foliage
                     v.Meshes = FoliageMeshExtractor.Extract(v.Prefab);
                 }
             }
+
+            Revision++;
         }
 
         /// <summary>Adds a variant for a prefab and extracts its meshes.</summary>
@@ -152,6 +157,7 @@ namespace LowPolyWorldbuilder.Foliage
 
             var v = new FoliageVariant { Prefab = prefab, Weight = weight, Meshes = FoliageMeshExtractor.Extract(prefab) };
             Variants.Add(v);
+            Revision++;
             return v;
         }
 
@@ -238,6 +244,8 @@ namespace LowPolyWorldbuilder.Foliage
                     v.Meshes = FoliageMeshExtractor.Extract(v.Prefab);
                 }
             }
+
+            Revision++;
         }
 #endif
     }

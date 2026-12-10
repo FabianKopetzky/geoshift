@@ -51,6 +51,9 @@ namespace LowPolyWorldbuilder.Foliage
         /// <summary>True if the prefab has a LODGroup.</summary>
         public bool HasLodGroup;
 
+        /// <summary>The LODGroup's size relative to the prefab root (screen-height LOD switches, T-24); 0 without a LODGroup.</summary>
+        public float LodGroupSize;
+
         /// <summary>Number of LOD levels.</summary>
         public int LodCount => Lods.Count;
 

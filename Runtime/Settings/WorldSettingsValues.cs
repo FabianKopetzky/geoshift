@@ -35,6 +35,9 @@ namespace LowPolyWorldbuilder.Settings
         /// <summary>Terrain LOD rings, hysteresis, bias and cross-fade (TC-10 to TC-12).</summary>
         public LodPolicy Lod = LodPolicy.Default;
 
+        /// <summary>Foliage density, draw distance multipliers and shadow distance (FO-34).</summary>
+        public FoliageSettings Foliage = FoliageSettings.Default;
+
         /// <summary>A copy.</summary>
         public WorldSettingsValues Clone()
         {
@@ -56,6 +59,7 @@ namespace LowPolyWorldbuilder.Settings
             Radii = other.Radii;
             Streaming = other.Streaming;
             Lod = other.Lod;
+            Foliage = other.Foliage;
         }
 
         /// <summary>Clamps values into their valid ranges (after JSON import or code edits).</summary>
@@ -65,6 +69,8 @@ namespace LowPolyWorldbuilder.Settings
             FarDistance = Mathf.Max(0f, FarDistance);
             Radii.TerrainVisual = Mathf.Max(0f, Radii.TerrainVisual);
             Radii.TerrainCollision = Mathf.Max(0f, Radii.TerrainCollision);
+            Radii.Foliage = Mathf.Max(0f, Radii.Foliage);
+            Foliage.Sanitize();
             Streaming.FrameBudgetMilliseconds = Mathf.Max(0.1f, Streaming.FrameBudgetMilliseconds);
             Streaming.MaxConcurrentLoads = Mathf.Max(1, Streaming.MaxConcurrentLoads);
             Streaming.UnloadMargin = Mathf.Max(0f, Streaming.UnloadMargin);
@@ -79,13 +85,14 @@ namespace LowPolyWorldbuilder.Settings
             Lod.CrossFadeSeconds = Mathf.Max(0f, Lod.CrossFadeSeconds);
         }
 
-        /// <summary>The radii in effect: the visual radius times <see cref="ViewDistanceScale"/>.</summary>
+        /// <summary>The radii in effect: the visual and foliage radii times <see cref="ViewDistanceScale"/>.</summary>
         public LayerRadii EffectiveRadii
         {
             get
             {
                 LayerRadii r = Radii;
                 r.TerrainVisual *= ViewDistanceScale;
+                r.Foliage *= ViewDistanceScale;
                 return r;
             }
         }

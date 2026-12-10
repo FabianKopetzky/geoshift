@@ -127,3 +127,11 @@ Things noticed outside the current ticket's scope. Each item names where it came
   parallel processes, one world each (`-lpwWorld`).
 - (T-22) The Burst AOT crash (T22-9) is a toolchain bug. Report it to Unity with a reproduction:
   `xxHash3.StreamingState` in an `IJobParallelFor`, Windows x64 player, Unity 6000.6.6f1.
+- (T-24) LOD cross-fade for foliage (FO-33, `FoliageType.CrossFade`): dither between LODs in `LPWFoliageLit`, with a
+  fade factor per instance from the cull job.
+- (T-24) Foliage on GLES/WebGL (constant-buffer BRG): the renderer reports `Supported = false` and draws nothing.
+- (T-24) Editor Play Mode is about 4× slower than the player on the foliage benchmark (23 vs. 103 FPS, same 571k
+  instances and 9 draws). Profile the editor path (job safety checks, Burst in the editor, the render-texture path of the
+  batch-mode measurement) before T-26 adds foliage to more scenes.
+- (T-24) The editor foliage view uploads changed tiles whole (8 ms budget per update). Painting in T-25 changes a tile per
+  dab; if that stalls on very dense tiles, upload only the changed pages.

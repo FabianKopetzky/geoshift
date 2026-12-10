@@ -4,6 +4,46 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-24 · Foliage rendering
+- `Streaming.Instancing.InstanceBatchRenderer` (FO-31): a `BatchRendererGroup` wrapper for foliage and, later, objects.
+  - One raw `GraphicsBuffer` and one batch. Instances are allocated in 512-instance pages, and the buffer doubles when full.
+  - A parallel Burst job culls every view: page bounds, per-instance frustum and draw distance, LOD by distance or
+    LODGroup screen height, and deterministic density thinning by hash.
+  - Shadow views have their own distance and draw only casters.
+  - Draw commands scale with groups × LODs, not with chunks or instances.
+- `LPWFoliageLit` shader (DOTS instancing, URP Lit conventions): base map and colour, alpha clip, double-sided, per-instance
+  tint, shadows and depth/normal passes. Pack materials are converted to it in memory.
+- `Foliage.FoliageLayer` streams baked foliage. A chunk loads only the types whose draw distance reaches it and reloads
+  in the background when that changes. No GC after warm-up.
+- `Editor.Core.EditorFoliageView` draws the world's in-memory foliage in the Scene view with the same renderer.
+- Settings (FO-34, RT-40): `WorldSettingsValues.Foliage`:
+  - density 0–1
+  - global and per-class (grass, bush, tree, other) draw distance multipliers
+  - foliage shadow distance
+  - `Radii.Foliage`, the load radius
+  All of these change live. `FoliageLayer.SetTypeDistanceScale` sets a single type's multiplier.
+- Stats (UX-04): the Scene view overlay shows foliage totals, loaded, drawn and draw count. The runtime debug overlay and
+  `WorldDebugStats` show drawn, loaded, draw commands, shadow casters and GPU memory.
+- Gate (Docs/Benchmarks/T-24_Foliage.md):
+  - Windows player at 1920 × 1080: **571k visible mixed instances (grass, bushes, three-LOD trees) at 103 FPS on
+    average, 67 FPS at the 1% low**.
+  - 9 draw commands and 0 GC collections over a full turn. 3.3 M instances in the world.
+- Benchmark tools: `FoliageRenderBenchmark` (menu *Window > Low Poly Worldbuilder > Development > Run Foliage Render
+  Benchmark (T-24)*) and `FoliagePackAssets`, which builds a three-LOD tree from the nature pack.
+
+**How to use:**
+1. Foliage you paint (T-25) or generate into `AuthoringContext.Foliage` shows in the Scene view right away. It is hidden
+   while the Streaming Preview runs.
+2. The scene overlay shows how many instances exist, are loaded and are drawn, and the number of draws.
+3. Press Play: baked foliage streams in with the terrain. Toggle the debug overlay to see the foliage counts.
+4. Tune it in *Project Settings > Low Poly Worldbuilder* (or the World Settings panel in Play Mode):
+   - *Foliage > Density* thins instances evenly.
+   - The *Distance Scale* fields shorten or lengthen draw distances per class.
+   - *Shadow Distance* limits foliage shadows.
+   - *Radii > Foliage* limits how far chunks load.
+5. Projects that build players need *Project Settings > Graphics > BatchRendererGroup Variants = Keep All*. This project
+   has it set.
+
 ### T-23 · Foliage data model, storage and bake
 - Foliage types (FO-01 to FO-03, WI-03):
   - `Foliage.FoliageType` (ScriptableObject) holds every FO-02 setting: density and spacing, a `Core.TransformVariation`

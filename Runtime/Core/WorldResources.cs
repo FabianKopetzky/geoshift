@@ -13,6 +13,12 @@ namespace LowPolyWorldbuilder.Core
         /// <summary>The terrain shader <c>LowPolyWorldbuilder/Terrain</c> (T-05). Referenced here so player builds include it.</summary>
         public Shader TerrainShader;
 
+        /// <summary>
+        /// The foliage shader <c>LowPolyWorldbuilder/FoliageLit</c> (T-24): DOTS instancing for the batch renderer group.
+        /// Foliage materials are converted to it in memory.
+        /// </summary>
+        public Shader FoliageShader;
+
         /// <summary>Loads the shared resources asset. The caller should cache the result; this method does not.</summary>
         /// <returns>The asset, or null if it is missing (an error is logged).</returns>
         public static WorldResources Load()

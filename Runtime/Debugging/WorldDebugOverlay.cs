@@ -129,6 +129,14 @@ namespace LowPolyWorldbuilder.Debugging
             sb.Append("<b>").Append(world.Name).Append("</b>  (").Append(world.Settings.ActivePreset).Append(")\n");
             Append(sb, "Terrain", s.Terrain);
             Append(sb, "Collision", s.Collision);
+            if (world.FoliageLayer != null)
+            {
+                Append(sb, "Foliage", s.Foliage);
+                sb.Append("Foliage instances ").Append(s.FoliageVisible).Append(" drawn / ").Append(s.FoliageResident).Append(" loaded, ")
+                  .Append(s.FoliageDrawCommands).Append(" draws, shadows ").Append(s.FoliageShadowVisible).Append(", GPU ")
+                  .Append((s.FoliageGpuBytes / 1048576f).ToString("0.0")).Append(" MB\n");
+            }
+
             sb.Append("Triangles ").Append((s.Triangles / 1000f).ToString("0.0")).Append("k  (far ").Append((s.FarTriangles / 1000f).ToString("0.0")).Append("k)\n");
             sb.Append("  per LOD:");
             for (int lod = 0; lod < s.LodTriangles.Length; lod++)

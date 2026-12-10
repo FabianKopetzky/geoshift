@@ -136,6 +136,28 @@ namespace LowPolyWorldbuilder.Settings
             }
         }
 
+        /// <summary>Foliage density, draw distance multipliers and shadow distance (FO-34).</summary>
+        public FoliageSettings Foliage
+        {
+            get => Values.Foliage;
+            set
+            {
+                Values.Foliage = value;
+                NotifyChanged();
+            }
+        }
+
+        /// <summary>Foliage density, 0 to 1 (FO-34): a shortcut for <see cref="Foliage"/>.Density.</summary>
+        public float FoliageDensity
+        {
+            get => Values.Foliage.Density;
+            set
+            {
+                Values.Foliage.Density = value;
+                NotifyChanged();
+            }
+        }
+
         /// <summary>Radii in effect (visual radius scaled).</summary>
         public LayerRadii EffectiveRadii => Values.EffectiveRadii;
 

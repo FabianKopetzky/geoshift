@@ -1259,6 +1259,63 @@ colliders in T-46.
 
 Everything stays editable in the inspector.
 
+## T-24
+
+### T24-1 · BatchRendererGroup with "Keep All" variants (product owner, 2026-12-10)
+- Foliage renders through `BatchRendererGroup` (R-06 confirmed for 6000.6 / URP 17.6). `ProjectSettings/GraphicsSettings.asset`
+  now has *BatchRendererGroup Variants = Keep All* (`m_BrgStripping: 2`), so player builds keep the DOTS instancing
+  variants without a scene renderer that uses them. This project setting lives outside the tool repo.
+- The `RenderMeshInstanced` fallback is not written: BRG works on every device the tool targets (D3D11/12, Vulkan, Metal:
+  raw buffers). `InstanceBatchRenderer.Supported` reports false on the Null device and on constant-buffer-only platforms
+  (GLES/WebGL); there foliage is simply not drawn (BACKLOG).
+
+### T24-2 · One shared buffer and one batch instead of batches per chunk
+The ticket suggests batches per chunk. That makes draw commands scale with chunks, against FO-32. Instead:
+- One `GraphicsBuffer` (raw) and **one batch** per renderer. Layout: a 64-byte zero header, `capacity` × 48-byte
+  `PackedMatrix` (3 × 4, as Entities Graphics), `capacity` × float4 tint. Metadata uses per-instance arrays (MSB).
+- Chunks (and editor tiles) take allocations of whole 512-instance pages. A page keeps its AABB for coarse culling.
+- A CPU mirror of the buffer allows growth by doubling (re-upload once); growth happens a handful of times per session.
+- Draw commands = groups × LODs × parts that have visible instances (benchmark: 9, constant while turning around 3.3 M
+  instances). Culling is a parallel Burst job over pages (AABB, then per-instance sphere vs. frustum planes per split,
+  distance, density hash and LOD), followed by a counting sort into draw commands.
+
+### T24-3 · Shader: own SH globals, no inverse matrix
+- With BRG, URP reads the probe SH from `unity_DOTSInstanceGlobalValues` unless per-instance SH is uploaded. `LPWFoliageLit`
+  uses its own `_LPW_SHAr..._LPW_SHC` globals, set by the renderer from `RenderSettings.ambientProbe` when it changes.
+- No `unity_WorldToObject` is uploaded (saves 48 bytes per instance). Normals use M·(n / s²) with the per-axis scale,
+  exact for the TRS matrices foliage uses.
+
+### T24-4 · Materials converted in memory (product owner, 2026-12-10)
+Pack materials are not DOTS-instancing capable. `FoliageRenderSet` creates an `LPWFoliageLit` material per source material in
+memory (base map and colour with tiling, smoothness, metallic, cull mode, alpha clip). Prefabs and their materials stay
+untouched; nothing is saved as an asset.
+
+### T24-5 · Mesh parts with a transform
+Parts whose `LocalToRoot` is not identity are baked into a copied mesh when the mesh is readable (BRG draws one matrix per
+instance). Non-readable meshes with a transform are drawn at the root, untransformed; the pack meshes are readable, and
+most foliage prefabs keep their mesh at the root anyway.
+
+### T24-6 · Distance settings per class plus a per-type API
+FO-34 asks for per-type draw distance multipliers "through the settings API". Settings are per world, types are assets, so
+`FoliageSettings` has per-class multipliers (grass, bush, tree, other, by `FoliageType.WindMode`) plus a global one and the
+density scale. `FoliageLayer.SetTypeDistanceScale(typeId, scale)` sets a single type at runtime. The new
+`LayerRadii.Foliage` radius (default 600 m, scaled by the view distance scale) caps chunk loading.
+
+### T24-7 · Residency by draw distance
+A chunk loads only the type runs whose draw distance reaches it (plus a 24 m margin), so far chunks hold only trees
+(benchmark: 3.2 M of 3.3 M resident, test world: 39k of 150k). A chunk reloads in the background when an excluded type comes
+within range or every kept type is far away (hysteresis 12 / 72 m), at most 4 reloads at once. Loading and reloading
+allocate nothing after warm-up (test: 0 bytes over 120 ticks along a 250 m circle).
+
+### T24-8 · No LOD cross-fade yet
+LODs switch hard (by metres, or by LODGroup screen height through the camera's field of view and LOD bias). Cross-fade
+(`FoliageType.CrossFade`, FO-33) is not in T-24's scope: BACKLOG.
+
+### T24-9 · Gate measured in a player (product owner, 2026-12-10)
+`FoliageRenderBenchmark` builds a Windows player and runs it at 1920 × 1080 (Docs/Benchmarks/T-24_Foliage.md). Editor Play
+Mode numbers are a reference only (`FoliageBenchmarkPlayModeTests`, explicit). In a batch-mode editor the recorder renders
+the camera itself into a 1080p render texture, because no Game view presents frames.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)
