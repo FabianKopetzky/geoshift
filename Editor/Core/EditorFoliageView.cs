@@ -216,12 +216,24 @@ namespace LowPolyWorldbuilder.Editor.Core
                 Instances = tile.Instances, Quantizer = tile.Quantizer, GroupOf = _set.GroupOf, Info = _set.Info, GroupDistance = _set.GroupDrawDistance,
                 Cutoff = -1f, Cull = _cull, Matrices = _matrices, Tints = _tints, Range = _range,
             }.Run();
-            Free(state);
-            if (_cull.Length > 0)
+            if (_cull.Length == 0)
             {
-                state.Allocation = _renderer.Allocate(_cull.Length);
+                Free(state);
+            }
+            else
+            {
+                // Edits resize the tile's allocation in place; Write then uploads only the pages that changed.
+                if (state.Allocation >= 0)
+                {
+                    _renderer.Resize(state.Allocation, _cull.Length);
+                }
+                else
+                {
+                    state.Allocation = _renderer.Allocate(_cull.Length);
+                    UploadedTileCount++;
+                }
+
                 _renderer.Write(state.Allocation, _cull.AsArray(), _matrices.AsArray(), _tints.AsArray());
-                UploadedTileCount++;
             }
 
             state.Version = tile.Version;

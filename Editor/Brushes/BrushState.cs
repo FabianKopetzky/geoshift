@@ -144,6 +144,7 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         [SerializeField] private BrushState _state = new BrushState();
         [SerializeField] private SculptSettings _sculpt = new SculptSettings();
         [SerializeField] private PaintSettings _paint = new PaintSettings();
+        [SerializeField] private FoliagePaintSettings _foliage = new FoliagePaintSettings();
         [SerializeField] private List<ToolPreset> _presets = new List<ToolPreset>();
 
         /// <summary>The shared brush state.</summary>
@@ -154,6 +155,9 @@ namespace LowPolyWorldbuilder.Editor.Brushes
 
         /// <summary>Settings of the material paint tools (T-14).</summary>
         public PaintSettings Paint => _paint ??= new PaintSettings();
+
+        /// <summary>Settings and palette of the foliage tools (T-25).</summary>
+        public FoliagePaintSettings Foliage => _foliage ??= new FoliagePaintSettings();
 
         /// <summary>Timing of the last sculpt dabs (not saved).</summary>
         [NonSerialized] public SculptTimings Timings;

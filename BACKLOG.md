@@ -133,5 +133,11 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-24) Editor Play Mode is about 4× slower than the player on the foliage benchmark (23 vs. 103 FPS, same 571k
   instances and 9 draws). Profile the editor path (job safety checks, Burst in the editor, the render-texture path of the
   batch-mode measurement) before T-26 adds foliage to more scenes.
-- (T-24) The editor foliage view uploads changed tiles whole (8 ms budget per update). Painting in T-25 changes a tile per
-  dab; if that stalls on very dense tiles, upload only the changed pages.
+- (T-25) Tool presets (`BrushPreset`) do not store the foliage palette (`BrushSession.Foliage`: selection, enabled types,
+  overrides). It lives for the editor session only. Store it per world if users miss it.
+- (T-25) Painting with many types selected scatters each type separately (about 9 to 15 ms per type for a 20 m dab). A
+  single pass over the crossings for all types would scale better with large palettes.
+- (T-25) Select tool: very large selections (tens of thousands) move through managed lists. Fine for hand edits; move
+  to a Burst job if bulk moves become common.
+- (T-25) The palette overlay polls the world's type list every 0.5 s to notice new types. An event from `WorldAsset`
+  would avoid the poll.

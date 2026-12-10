@@ -29,29 +29,38 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-22 | Play Mode flow, build pipeline and streaming preview | Approved | EditMode 246/246, PlayMode 45/45, 0 warnings. **Windows player and Editor Play Mode stream identically**: byte-identical traces at 7 checkpoints (active chunks with LOD, collision, triangles, far tiles) of a World Scene without bootstrap, built and run headless (`PlayerStreamingCheck`, Docs/Benchmarks/T-22_PlayerCheck.md). Command-line bake headless: exit 0, 784 chunks, every blob validated (corrupted blob detected in tests). Overlay: 127k map pixels and all counts match the streamer while flying (queued, loading, ready, LOD0 to LOD2 seen). Unchanged world before Play Mode: 0.08 s with fingerprint, 1.7 s open without (LargeWorld, 16,448 chunks; gate 3 s). Fixed on the way: Burst AOT crash in the brick hash job (T22-9, one full rebake), headless texture arrays (T22-10). Build uses `BuildPlayerProcessor` (T22-3). Manual: press Play in a World Scene; Window > Low Poly Worldbuilder > Streaming Preview |
 | T-23 | Foliage data model, storage and bake | Done | EditMode 256/256, PlayMode 45/45 (full suite), 0 warnings. Types from Grass_01, Plant_01 and a test-built LODGroup tree (LP_Tree_01 / _NL): 2 LODs with screen heights, tree wind. 1,000,000 instances: save 1.5 s (22.9 MB), reload bit-identical, bake 1,024 blobs at 23.29 B/instance compressed (24.21 raw), worst re-quantisation error 0.1 mm. Sphere and box queries equal a brute-force search; a 10 m query among 1 M takes 0.05 ms. No GameObjects created. Incremental: 1 changed instance rebakes 1 chunk. Decisions T23-1 to T23-8 (tile size, chunk grid, per-tile height base answered by the product owner). Manual: Assets > Create > Low Poly Worldbuilder > Foliage Type from Prefab on pack prefabs |
 | T-24 | Foliage rendering | Done | EditMode FoliageRenderTests 6/6 and the explicit PlayMode reference, filtered; 0 warnings. **Player 1920 × 1080: 571k visible mixed instances at 103 FPS avg, 67 FPS 1% low** (RTX 4070 Laptop, gate 500k at 60 FPS), 9 draw commands constant over a full turn, 0 GC collections (Docs/Benchmarks/T-24_Foliage.md). Editor Play Mode reference 23 FPS (BACKLOG). Draw commands equal groups × LODs with 4 or 64 chunks. Streamed foliage equals a brute-force draw-distance check at 3 positions; density 0.5 draws half, thinning is nested and deterministic; shadow view uses its own distance. Pack grass, bush and a three-LOD tree render through BRG (Logs/LPW/Screens/T-24_Foliage.png). Streaming allocates 0 bytes after warm-up. Decisions T24-1 to T24-9 (one shared buffer, Keep All, material conversion answered by the product owner). Manual: Scene view foliage + overlay; Play Mode debug overlay; Project Settings > Foliage |
+| T-25 | Foliage painting tools | Done | EditMode Foliage, Architecture, Brush, Settings, Undo and Instancing tests 69/69, filtered; 0 warnings. **Same stroke at two speeds × three passes: 352 / 352 (target 360, −2 %)**, passes 2 and 3 add 0. Sphere 2,513 / 2,513 with even caps and band (any orientation). 110 grass instances hang from a cave ceiling at 100 % alignment. Slope, altitude and material filters hold. Erase touches only selected types; Replace, Modify, Re-randomise, Select/Move/Snap and Delete all undo and redo. **20 m dab on 105k instances: worst 34.4 ms incl. upload and undo capture** (gate 50 ms). Decisions T25-1 to T25-9 (3-axis grid-line scatter, seed + distance occupancy, tile-snapshot undo, page-diff uploads). Manual: Tools > Low Poly Worldbuilder > Foliage > Paint Foliage + Foliage overlay |
 
 ## Next session
-**T-23 is done (awaiting product owner review).** Next: **T-24 (Foliage rendering; FO-31, FO-32, FO-34, UX-04 foliage stats)**.
+**T-24 and T-25 are done (awaiting product owner review).** Next: **T-26 (Foliage terrain following; FO-13)**.
 
-1. **Read first for T-24:** the T-24 ticket, FO-31/32/34, DECISIONS T23-1 to T23-8, and:
-   - `Runtime/Foliage/FoliageBlob.cs` (header with quantiser and bounds, runs per type/variant, 24-byte instances).
-   - `WorldAsset.FoliageTypes`: baked type IDs index this registry (T23-5).
-   - `FoliageVariant.Meshes` (`FoliageMeshSet`): LODs with parts (mesh, submesh, material, root-relative matrix) and
-     LODGroup screen heights. `FoliageType.LodDistances` (metres) overrides them when set.
-   - `Streaming.Layers.TerrainVisualLayer` as the `IChunkLayer` pattern (load slots, `Activate` budget, `NativeScope`
-     tokens, no GC per frame).
+1. **Read first for T-26:** the T-26 ticket, FO-13, DECISIONS T25-1 to T25-9, and:
+   - `Runtime/Foliage/FoliageScatter.cs`: exact surface solve along axis lines (`FoliageScatterJob.Solve`, `CellNormal`).
+     The conformer's search along the stored normal can reuse the trilinear sampling.
+   - `Editor/Painting/FoliagePainter.cs`: `Transform(..., snapField)` already re-snaps moved instances. The tile
+     edit pattern is `Recorder.BeforeTileWrite`, then edit, then `grid.MarkDirty`.
+   - `Editor/Core/FoliageUndoStack.cs` and `FieldUndoStack`: T-26 must put the sculpt and the conformance into **one**
+     undo revision. Today they are two proxies; decide how to merge them (one shared group, or a combined proxy).
+   - The sculpt stroke end in `Editor/Tools/WorldTool.cs` / the sculpt tools, where the conformer hooks in.
 2. **Ask the product owner before coding**, at least:
-   - The BRG risk (R-06): confirm BatchRendererGroup in Unity 6000.6 URP 17.6, with the `RenderMeshInstanced` fallback.
-   - The gate needs trees with three LODs: build them in the test from pack trees as in T23-6? The pack trees have one
-     mesh each; LOD2 could be `_NL` again or a simpler tree.
-   - The reference PC for the 500,000-instance, 60 FPS gate: measure in a player or in Editor Play Mode?
-3. Pack materials are probably not DOTS-instancing capable. `LPWFoliageLit` must take the pack's base colour or texture
-   (ask whether to remap materials automatically).
-4. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), flight-test GC margin in full-suite
+   - Does conformance also run after material painting (the ground material in `flags` changes) or only after sculpting?
+   - Should instances removed by conformance (no surface found) show a count in the Scene view?
+3. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), flight-test GC margin in full-suite
    runs (BACKLOG T-22), the T-09 sample `.bak` files (never commit their untracked `.meta` files; stage with
    `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
+- T-25:
+  - Every foliage edit goes through `FoliagePainter` (Editor/Painting). It is stateless apart from scratch buffers. Set
+    `Recorder` to a `FoliageUndoStack` between `BeginRecording` and `EndRecording` to make the edit undoable.
+  - `FoliageTile.RemoveRange` keeps order; `RemoveAtSwapBack` does not. Seeds are the stable instance IDs (selection
+    items are `(tile, seed)`).
+  - Tests that time Burst jobs must warm them up first: `CompileSynchronously` compiles on first use (tens of ms).
+  - Test fields from `TestFields.FromSdf` must reach below voxel y = −8 when the surface is above it. Otherwise an air
+    layer remains under the ground bricks and creates a hidden second surface (doubled scatter work).
+- T-24:
+  - `InstanceBatchRenderer` is shared by `FoliageLayer` (runtime) and `EditorFoliageView` (Scene view). Use
+    `Allocate/Resize/Write/Free`; `Write` uploads only changed pages.
 - T-23:
   - Authoring foliage: `AuthoringContext.Foliage` (`FoliageGrid`, one `FoliageTile` per world tile). It is loaded with
     the world, saved by `Save()` and counted in `HasUnsavedChanges`.

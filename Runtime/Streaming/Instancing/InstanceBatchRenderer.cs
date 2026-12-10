@@ -55,6 +55,7 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
         private readonly Dictionary<Material, BatchMaterialID> _materials = new Dictionary<Material, BatchMaterialID>();
         private readonly List<BatchFilterSettings> _classList = new List<BatchFilterSettings>(8);
         private readonly List<int> _runStarts = new List<int>(64);
+        private readonly List<int> _changedPages = new List<int>(64);
         private GraphicsBuffer _gpu;
         private BatchID _batch;
         private int _capacity;
@@ -325,6 +326,45 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
             return id;
         }
 
+        /// <summary>
+        /// Changes an allocation's instance count in place: pages are added or released at its end, the others keep their
+        /// content. Follow with <see cref="Write"/>, which then uploads only the pages whose content changed (editing).
+        /// </summary>
+        public void Resize(int allocation, int count)
+        {
+            Allocation a = Get(allocation);
+            CompleteCulling();
+            int pages = (count + PageSize - 1) / PageSize;
+            while (a.Pages.Count > pages)
+            {
+                int last = a.Pages.Count - 1;
+                int page = a.Pages[last];
+                PageInfo info = _pages[page];
+                info.Count = 0;
+                _pages[page] = info;
+                _freePages.Add(page);
+                a.Pages.RemoveAt(last);
+            }
+
+            while (_freePages.Length < pages - a.Pages.Count)
+            {
+                Grow();
+            }
+
+            while (a.Pages.Count < pages)
+            {
+                int last = _freePages.Length - 1;
+                a.Pages.Add(_freePages[last]);
+                _freePages.RemoveAt(last);
+            }
+
+            InstanceCount += count - a.Count;
+            a.Count = count;
+        }
+
+        /// <summary>Pages uploaded by the last <see cref="Write"/> (changed pages only).</summary>
+        public int LastWritePages { get; private set; }
+
         /// <summary>Instances of an allocation.</summary>
         public int GetCount(int allocation) => (uint)allocation < (uint)_allocations.Count && _allocations[allocation].Live ? _allocations[allocation].Count : 0;
 
@@ -342,6 +382,7 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
 
             CompleteCulling();
             var pages = new NativeArray<int>(a.Pages.Count, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            var changed = new NativeArray<byte>(a.Pages.Count, Allocator.TempJob);
             for (int i = 0; i < a.Pages.Count; i++)
             {
                 pages[i] = a.Pages[i];
@@ -350,10 +391,21 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
             new WriteJob
             {
                 PageList = pages, Count = a.Count, SrcCull = cull, SrcMatrices = matrices, SrcTints = tints,
-                Cull = _cull, Matrices = _matrices, Tints = _tints, Pages = _pages,
+                Cull = _cull, Matrices = _matrices, Tints = _tints, Pages = _pages, Changed = changed,
             }.Run();
+            _changedPages.Clear();
+            for (int i = 0; i < a.Pages.Count; i++)
+            {
+                if (changed[i] != 0)
+                {
+                    _changedPages.Add(a.Pages[i]);
+                }
+            }
+
             pages.Dispose();
-            Upload(a.Pages);
+            changed.Dispose();
+            LastWritePages = _changedPages.Count;
+            Upload(_changedPages);
         }
 
         /// <summary>Frees an allocation; its instances disappear from the next frame on.</summary>
@@ -878,8 +930,9 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
             public NativeArray<PackedMatrix> Matrices;
             public NativeArray<float4> Tints;
             public NativeArray<PageInfo> Pages;
+            public NativeArray<byte> Changed;
 
-            public void Execute()
+            public unsafe void Execute()
             {
                 for (int i = 0; i < PageList.Length; i++)
                 {
@@ -887,6 +940,18 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
                     int src = i * PageSize;
                     int count = math.min(PageSize, Count - src);
                     int dst = page * PageSize;
+
+                    // Unchanged pages (same count and bytes) are skipped: editing a tile re-uploads only what moved.
+                    if (Pages[page].Count == count &&
+                        UnsafeUtility.MemCmp((PackedMatrix*)SrcMatrices.GetUnsafeReadOnlyPtr() + src, (PackedMatrix*)Matrices.GetUnsafeReadOnlyPtr() + dst, (long)count * PackedMatrix.Size) == 0 &&
+                        UnsafeUtility.MemCmp((float4*)SrcTints.GetUnsafeReadOnlyPtr() + src, (float4*)Tints.GetUnsafeReadOnlyPtr() + dst, (long)count * 16) == 0 &&
+                        UnsafeUtility.MemCmp((InstanceCullData*)SrcCull.GetUnsafeReadOnlyPtr() + src, (InstanceCullData*)Cull.GetUnsafeReadOnlyPtr() + dst,
+                            (long)count * UnsafeUtility.SizeOf<InstanceCullData>()) == 0)
+                    {
+                        continue;
+                    }
+
+                    Changed[i] = 1;
                     NativeArray<InstanceCullData>.Copy(SrcCull, src, Cull, dst, count);
                     NativeArray<PackedMatrix>.Copy(SrcMatrices, src, Matrices, dst, count);
                     NativeArray<float4>.Copy(SrcTints, src, Tints, dst, count);

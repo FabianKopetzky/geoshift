@@ -1316,6 +1316,60 @@ LODs switch hard (by metres, or by LODGroup screen height through the camera's f
 Mode numbers are a reference only (`FoliageBenchmarkPlayModeTests`, explicit). In a batch-mode editor the recorder renders
 the camera itself into a 1080p render texture, because no Game view presents frames.
 
+### T25-1 · Candidates from grid lines along all three axes instead of a projected 2D grid
+The ticket projects a jittered grid onto the surface along the field gradient. A 2D (XZ) grid cannot give even density
+on walls and ceilings, and projection clusters points on steep slopes. `FoliageScatterJob` does this instead:
+- It lays a jittered 2D grid of lines along each world axis (spacing `sqrt(1 / (√3 · density))`).
+- It finds every surface crossing exactly: a voxel column scan, then a linear solve inside the trilinear cell.
+- It keeps a crossing when the surface normal's dominant axis is the line's axis, with probability
+  `1 / (√3 · |n_axis|)`.
+Together these give the target density per m² of surface at any orientation: sphere test 2,513 for a target of 2,513,
+with even caps and bands. Floors, walls, overhangs and cave ceilings all work. Jitter and seeds come from
+`Hash(cell, axis, band)` salted with the world and the type (T25-3), as the ticket asks.
+
+### T25-2 · Occupancy by seed and distance, with a quantisation margin
+A dab first gathers the type's instances near the brush (Burst, from `FoliageGrid`). It rejects a candidate whose seed
+already exists, or which lies within `max(0.25 · spacing, MinSpacing)` of an existing or newly accepted instance of the
+same type. Existing instances block 2 cm further than new ones (`FoliageOccupancyJob.QuantizationTolerance`): stored
+positions are quantised, so without the margin a candidate rejected at the radius could pass in the next dab. The
+result does not depend on mouse speed or pass count: identical counts at two speeds, and a second dab adds 0.
+
+### T25-3 · World seed and type salt
+The world seed is `Hash.Combine(WorldAsset.MeshSeed, 0xF0116E5D)`. The type salt is a hash of the type's GUID, not its
+runtime type ID, so the same type scatters the same way in every world. IDs can differ between worlds and after
+registry changes.
+
+### T25-4 · Density and strength
+`FoliageType.Density` (or the palette override) is instances per m² of surface. Brush strength is the share of that
+density a dab fills; falloff lowers it towards the edge. Both thin candidates with a hash of the seed, so a weaker
+pass followed by a stronger one fills up without moving existing instances.
+
+### T25-5 · Painting ignores `PositionJitter`
+The scatter grid is already jittered. Moving instances after the occupancy check would break idempotence, so the painter
+evaluates variations with zero position jitter. Rotation, scale and alignment apply as usual.
+
+### T25-6 · Which types a tool acts on
+Every tool acts on the palette types that are **selected and enabled**. Erase with *Only selected types* off removes
+every **enabled** type, so an unticked (disabled) type is locked against all tools. Modify changes scale by up to 10 %,
+or turns by up to 15° about the instance's up axis, per dab at full weight; Ctrl reverses it. Both step sizes are
+choices (the ticket gives none).
+
+### T25-7 · Undo with tile snapshots
+`FoliageUndoStack` (proxy pattern, 3.7) keeps a copy of each tile's instances before and after a stroke, in native
+memory (no GC while painting). Tiles that end unchanged are dropped. The stack holds at most 100 strokes and 256 MB. A
+diff per instance would be smaller but would need stable indices, which erase does not keep.
+
+### T25-8 · Editor uploads only changed pages
+`InstanceBatchRenderer.Resize` changes a tile's allocation in place. `Write` compares each 512-instance page with the
+uploaded one and sends only the pages that differ (`LastWritePages`). This resolves the T-24 BACKLOG item about
+whole-tile uploads. Runtime streaming still allocates whole chunks.
+
+### T25-9 · How the 50 ms gate is measured
+`FoliagePaintTests.TwentyMetreDabOnA100kArea` covers a 160 × 160 m area with about 105,000 instances of three types,
+then runs radius-20 m dabs: paint a new type, top up a full type, erase half; twice each. Each dab is timed from start to
+end of edit + editor upload (convert + changed pages) + undo capture, in batch-mode Editor with Burst safety checks on.
+The first use of each job (synchronous Burst compile) is warmed up beforehand. Worst dab: 34.4 ms.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

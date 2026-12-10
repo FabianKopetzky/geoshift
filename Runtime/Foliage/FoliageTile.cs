@@ -105,6 +105,50 @@ namespace LowPolyWorldbuilder.Foliage
         }
 
         /// <summary>
+        /// Adds many instances at world positions in one Burst pass (painting): like <see cref="Add"/> for each, with the
+        /// height window widened once for all of them. Positions outside the footprint are skipped. If the window cannot
+        /// cover the batch, instances are added one by one and those that do not fit are skipped.
+        /// </summary>
+        /// <returns>Number of instances added.</returns>
+        public int AddRange(NativeArray<float3> world, NativeArray<FoliageInstance> instances)
+        {
+            if (world.Length == 0)
+            {
+                return 0;
+            }
+
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (int i = 0; i < world.Length; i++)
+            {
+                lo = math.min(lo, world[i].y);
+                hi = math.max(hi, world[i].y);
+            }
+
+            int before = _instances.Length;
+            if (!EnsureHeight(lo, hi))
+            {
+                for (int i = 0; i < world.Length; i++)
+                {
+                    Add(world[i], instances[i]);
+                }
+
+                return _instances.Length - before;
+            }
+
+            EnsureSeeds();
+            int needed = _instances.Length + world.Length;
+            if (_seeds.Capacity < needed + needed / 4)
+            {
+                _seeds.Capacity = math.max(needed * 2, _seeds.Capacity * 2); // grow geometrically: no rehash per dab
+            }
+
+            new AddRangeJob { World = world, Source = instances, Quantizer = _quantizer, Size = Size, Seeds = _seeds, Instances = _instances }.Run();
+            Changed();
+            UpdateTracking();
+            return _instances.Length - before;
+        }
+
+        /// <summary>
         /// Adds instances whose positions are already quantised for this tile (loading, bulk generation). Seeds are not
         /// checked here; the seed set is rebuilt on the next <see cref="Add"/>.
         /// </summary>
@@ -163,6 +207,26 @@ namespace LowPolyWorldbuilder.Foliage
             }
 
             _instances.RemoveAtSwapBack(index);
+            Changed();
+        }
+
+        /// <summary>
+        /// Removes the instances at ascending <paramref name="sortedIndices"/> in one pass. The remaining instances keep
+        /// their order (unlike <see cref="RemoveAtSwapBack"/>).
+        /// </summary>
+        public void RemoveRange(NativeArray<int> sortedIndices)
+        {
+            if (sortedIndices.Length == 0)
+            {
+                return;
+            }
+
+            if (!_seeds.IsCreated)
+            {
+                _seeds = new NativeParallelHashSet<uint>(64, Allocator.Persistent);
+            }
+
+            new RemoveRangeJob { Indices = sortedIndices, Instances = _instances, Seeds = _seeds, UpdateSeeds = _seedsValid }.Run();
             Changed();
         }
 
@@ -301,17 +365,25 @@ namespace LowPolyWorldbuilder.Foliage
 
         // Moves the height window (whole metres, so stored steps shift exactly) to include y; false if the tile's
         // instances and y together span more than the window.
-        private bool EnsureHeight(float y)
+        private bool EnsureHeight(float y) => EnsureHeight(y, y);
+
+        // The same for a range of heights [yMin, yMax].
+        private bool EnsureHeight(float yMin, float yMax)
         {
             float range = _quantizer.HeightRange;
             if (_instances.Length == 0)
             {
-                _quantizer.Origin.y = math.floor(y - range * 0.5f);
+                if (yMax - yMin > range - 2f)
+                {
+                    return false;
+                }
+
+                _quantizer.Origin.y = math.floor((yMin + yMax - range) * 0.5f);
                 return true;
             }
 
             float baseY = _quantizer.Origin.y;
-            if (y >= baseY && y <= baseY + range - 1f)
+            if (yMin >= baseY && yMax <= baseY + range - 1f)
             {
                 return true;
             }
@@ -323,8 +395,8 @@ namespace LowPolyWorldbuilder.Foliage
                 maxQ = math.max(maxQ, _instances[i].PositionY);
             }
 
-            float lo = math.min(y, baseY + minQ * _quantizer.StepY);
-            float hi = math.max(y, baseY + maxQ * _quantizer.StepY);
+            float lo = math.min(yMin, baseY + minQ * _quantizer.StepY);
+            float hi = math.max(yMax, baseY + maxQ * _quantizer.StepY);
             if (hi - lo > range - 2f)
             {
                 return false;
@@ -418,6 +490,69 @@ namespace LowPolyWorldbuilder.Foliage
                 int x = math.min((int)(f.PositionX * CellFactor), CellsPerAxis - 1);
                 int z = math.min((int)(f.PositionZ * CellFactor), CellsPerAxis - 1);
                 return z * CellsPerAxis + x;
+            }
+        }
+
+        [BurstCompile(CompileSynchronously = true)]
+        private struct AddRangeJob : IJob
+        {
+            [ReadOnly] public NativeArray<float3> World;
+            [ReadOnly] public NativeArray<FoliageInstance> Source;
+            public FoliageQuantizer Quantizer;
+            public float Size;
+            public NativeParallelHashSet<uint> Seeds;
+            public NativeList<FoliageInstance> Instances;
+
+            public void Execute()
+            {
+                for (int i = 0; i < World.Length; i++)
+                {
+                    float2 local = World[i].xz - Quantizer.Origin.xz;
+                    if (!math.all(local >= 0f) || !math.all(local < Size))
+                    {
+                        continue;
+                    }
+
+                    FoliageInstance instance = Source[i];
+                    while (!Seeds.Add(instance.Seed))
+                    {
+                        instance.Seed = Hash.Hash32(instance.Seed + 0x9E3779B9u);
+                    }
+
+                    instance.QuantizedPosition = Quantizer.Encode(World[i]);
+                    Instances.Add(instance);
+                }
+            }
+        }
+
+        [BurstCompile(CompileSynchronously = true)]
+        private struct RemoveRangeJob : IJob
+        {
+            [ReadOnly] public NativeArray<int> Indices;
+            public NativeList<FoliageInstance> Instances;
+            public NativeParallelHashSet<uint> Seeds;
+            public bool UpdateSeeds;
+
+            public void Execute()
+            {
+                int write = Indices[0], next = 0;
+                for (int read = Indices[0]; read < Instances.Length; read++)
+                {
+                    if (next < Indices.Length && Indices[next] == read)
+                    {
+                        if (UpdateSeeds)
+                        {
+                            Seeds.Remove(Instances[read].Seed);
+                        }
+
+                        next++;
+                        continue;
+                    }
+
+                    Instances[write++] = Instances[read];
+                }
+
+                Instances.ResizeUninitialized(write);
             }
         }
 

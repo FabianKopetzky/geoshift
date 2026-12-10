@@ -4,6 +4,50 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-25 · Foliage painting tools
+- Six Scene view tools (FO-10, FO-11) on the shared brush (size, strength, falloff, shape):
+  - **Paint Foliage** tops the selected types up to their density. Repeated passes add nothing, and the result does not
+    depend on mouse speed. It honours slope, altitude, allowed materials and minimum spacing, and works on floors,
+    walls, overhangs and cave ceilings. Ctrl held erases.
+  - **Erase Foliage**: the selected types, or every enabled type.
+  - **Replace Foliage**: turns instances into another type and keeps position, normal and seed.
+  - **Modify Foliage**: scales or turns instances inside the brush; Ctrl reverses.
+  - **Re-randomise Foliage**: draws variant, rotation and scale again; positions stay.
+  - **Select Foliage**: click or brush-drag selection, then move and rotate handles, snap to surface, Delete, Esc.
+- Foliage palette overlay (FO-04): every type of the world, with thumbnail, search, multi-select, an enable check box
+  (off locks the type) and per-type brush overrides (density, align to surface, scale range). The tools' options sit
+  below the list.
+- `Foliage.FoliageScatterJob` and companions (Burst): even density per surface area in 3D, deterministic seeds,
+  occupancy check (DECISIONS T25-1 to T25-5).
+- `Editor.Core.FoliageUndoStack`: every foliage edit is one Unity undo step (proxy pattern, tile snapshots; T25-7).
+- `FoliageTile.AddRange` and `RemoveRange` (Burst). `InstanceBatchRenderer.Resize` and page-diff uploads, so editing a
+  tile re-uploads only the changed pages (T25-8).
+- Gate:
+  - The same stroke at two speeds with three passes gives 352 instances each, against a target of 360 (−2 %).
+  - A sphere gets 2,513 instances for a target of 2,513.
+  - 110 grass instances hang from a cave ceiling with *Align to surface* at 100 %.
+  - Erase only touches the selected types, and every tool undoes and redoes.
+  - A 20 m dab on 105k instances takes at most 34.4 ms, including the upload and the undo capture (gate 50 ms).
+
+**How to use:**
+1. Open a World Scene and choose *Tools > Low Poly Worldbuilder > Foliage > Paint Foliage*. The other tools are in the
+   same menu and in the Scene view tool bar.
+2. The **Foliage** overlay lists the world's types. To add one, drop a foliage type (*Assets > Create > Low Poly
+   Worldbuilder > Foliage Type from Prefab*) into *Add type*.
+3. Click a type to select it; Shift- or Ctrl-click adds more. The check box enables or locks a type. Double-click
+   selects the asset. Overrides for the first selected type appear below the list.
+4. Paint with the left mouse button. Brush size, strength and falloff work as for sculpting: strength is the share of
+   the target density. Hold Ctrl to erase.
+5. Erase, Replace, Modify and Re-randomise work the same way. Their options (*Only selected types*, *Replace with*,
+   *Modify: Scale/Rotate*) are in the overlay.
+6. Select Foliage:
+   - Click picks the nearest instance; Shift adds to the selection.
+   - Drag selects with the brush; Ctrl held deselects.
+   - *Rotate handle* in the overlay switches between the move and rotation handles. *Snap to surface* drops moved
+     instances onto the terrain.
+   - Delete removes the selection; Esc clears it.
+7. Ctrl+Z and Ctrl+Y undo and redo every stroke. Save the world to keep the foliage.
+
 ### T-24 · Foliage rendering
 - `Streaming.Instancing.InstanceBatchRenderer` (FO-31): a `BatchRendererGroup` wrapper for foliage and, later, objects.
   - One raw `GraphicsBuffer` and one batch. Instances are allocated in 512-instance pages, and the buffer doubles when full.
