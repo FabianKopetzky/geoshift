@@ -43,7 +43,7 @@ namespace LowPolyWorldbuilder.Tests
         public void TableListsEveryAdjustableFieldOnceAndMatchesSerializedPaths()
         {
             SettingsTable table = SettingsTable.Default;
-            Assert.That(table.Count, Is.EqualTo(24), "view scale, far distance, 3 radii, 4 streaming, 8 LOD, 7 foliage");
+            Assert.That(table.Count, Is.EqualTo(34), "view scale, far distance, 3 radii, 4 streaming, 8 LOD, 7 foliage, 10 wind");
             Assert.That(table.Find("Foliage.Density").Group, Is.EqualTo("Foliage"));
             var paths = new HashSet<string>();
             WorldSettings asset = WorldSettings.CreateDefault();
@@ -77,6 +77,10 @@ namespace LowPolyWorldbuilder.Tests
                 if (f.ValueType == typeof(int))
                 {
                     f.SetValue(source.Values, 3 + i);
+                }
+                else if (f.ValueType.IsEnum)
+                {
+                    f.SetValue(source.Values, System.Enum.GetValues(f.ValueType).GetValue(1));
                 }
                 else
                 {

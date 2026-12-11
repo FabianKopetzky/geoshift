@@ -4,6 +4,45 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-27 · Wind system
+- `Wind.WindSystem` (WI-01, WI-02): global wind (direction, strength, gust speed, turbulence, gusts, gust frequency,
+  gust size) plus up to 16 zones, written as global shader data. Time and global wind go up every frame; the zone array
+  only when a zone changed. Gusts come from a generated tileable noise texture (`_LPW_WindNoise`, from `Core.Noise`).
+  No work per instance, no allocations.
+- `WorldWindZone` component: box, sphere or global override, blowing along its forward axis, with strength, speed,
+  turbulence, gust, falloff, priority and Additive or Override blending. Gizmos show the volume, falloff and direction.
+- `Shaders/Include/LPWWind.hlsl` with the modes Grass, Bush and Tree, and the *LPW Wind* Shader Graph subgraph for
+  custom shaders (WI-04). Vertex mask convention: colour R = flexibility, G = phase.
+- `LPWFoliageLit` moves vertices in every pass (shadows included) when its *Wind Mode* is not None. Foliage types gain
+  *Wind Mask* (height above pivot by default, or painted vertex colours) and *Wind Response*. Each type's materials
+  carry its wind settings. *Custom* keeps the prefab's own DOTS-capable material.
+- CPU sampler `world.Wind.Sample(position)` (WI-06): the same formula and noise texels as the shaders.
+- Wind settings (WI-07) under *Wind* in the world settings: quality Off / Low / Medium / High, direction, strength,
+  gusts, detail distance (simplified wind beyond it) and zone limit. Also in the runtime World Settings Panel.
+- Editor (WI-08): *Tools > Low Poly Worldbuilder > Wind > Preview Wind in Scene View* animates the Scene view.
+- Fix: a settings change refreshed all loaded foliage even when no draw distance changed.
+- Gate:
+  - Player, 1920 × 1080, 560,884 wind-animated grass instances: wind High vs. Off changes the main-thread CPU time
+    by +0.05 ms (median; mean +0.06 ms; gate ±0.1 ms; Docs/Benchmarks/T-27_Wind.md).
+  - A rock (Wind Mode None) and a tree in one strong zone, rendered calm and windy: 2,423 tree pixels change, 0 rock
+    pixels (Logs/LPW/Screens/T-27_Wind_*.png).
+  - Crossing a zone border: the wind changes by less than 0.007 per centimetre (smoothstep over a 5 m falloff, no
+    jump). The CPU sampler returns the global wind outside zones and the zone's wind inside, blends by mode and
+    priority, and drops the lowest priority above the limit (unit tests).
+
+**How to use:**
+1. Foliage moves in the wind by itself: each Foliage Type has a *Wind Mode* (Grass, Bush, Tree, None for rocks).
+   Change it on the type asset. *Wind Mask* switches to painted vertex colours, *Wind Response* scales the motion.
+2. Global wind: *Project Settings > Low Poly Worldbuilder* (or the world's settings asset), section *Wind*: quality,
+   direction, strength, gusts. In Play Mode the World Settings Panel has quality, strength and direction.
+3. Local wind: *GameObject > Create Empty*, *Add Component > Low Poly Worldbuilder > World Wind Zone*. Rotate it so the
+   cyan arrow points where the wind should blow. Set shape, size, falloff and strength. Use Override to calm a valley,
+   Additive for a gusty pass.
+4. Scene view preview: *Tools > Low Poly Worldbuilder > Wind > Preview Wind in Scene View* (off by default).
+5. Scripts: `world.Wind.Sample(position)` returns the wind vector for particles, cloth or gameplay.
+6. Custom shaders: add the *LPW Wind* subgraph (Shaders/Include) before the Vertex Position block, or include
+   `LPWWind.hlsl` and call `LPW_ApplyWind`.
+
 ### T-26 · Foliage terrain following
 - `Foliage.FoliageConformer` (FO-13) moves foliage back onto the surface after a terrain edit, in a Burst job. An
   instance still on the surface is kept. One that is off it is searched along its stored normal (2 m), then the nearest

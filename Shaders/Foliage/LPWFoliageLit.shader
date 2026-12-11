@@ -1,7 +1,8 @@
 // Foliage shader (T-24, FO-31): URP Lit conventions, written for DOTS instancing so the BatchRendererGroup in
 // Streaming.Instancing can draw it. Per-instance data: unity_ObjectToWorld and _LPWInstanceTint. Normals come from the
 // object-to-world matrix (no inverse matrix is uploaded). Ambient light comes from _LPW_SH* globals set by the renderer,
-// because BRG draws have no per-object probe data. Wind is added in T-27.
+// because BRG draws have no per-object probe data. Wind (T-27): Shaders/Include/LPWWind.hlsl moves vertices in every pass
+// when _WindMode is not None (a uniform branch; types without wind skip the wind code).
 Shader "LowPolyWorldbuilder/FoliageLit"
 {
     Properties
@@ -14,6 +15,11 @@ Shader "LowPolyWorldbuilder/FoliageLit"
         [Toggle(_ALPHATEST_ON)] _AlphaClip("Alpha Clip", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
         [HideInInspector] _LPWInstanceTint("Instance Tint", Color) = (1, 1, 1, 1)
+        [Header(Wind)]
+        [Enum(None, 0, Grass, 1, Bush, 2, Tree, 3)] _WindMode("Wind Mode", Float) = 0
+        [Enum(HeightAbovePivot, 0, VertexColor, 1)] _WindMask("Wind Mask", Float) = 0
+        _WindHeight("Wind Mask Height", Float) = 1
+        _WindResponse("Wind Response", Range(0, 2)) = 1
     }
 
     SubShader
@@ -32,6 +38,10 @@ Shader "LowPolyWorldbuilder/FoliageLit"
             float _Metallic;
             float _Cutoff;
             float4 _LPWInstanceTint;
+            float _WindMode;
+            float _WindMask;
+            float _WindHeight;
+            float _WindResponse;
         CBUFFER_END
 
         #ifdef UNITY_DOTS_INSTANCING_ENABLED
@@ -43,6 +53,21 @@ Shader "LowPolyWorldbuilder/FoliageLit"
 
         TEXTURE2D(_BaseMap);
         SAMPLER(sampler_BaseMap);
+
+        #include "../Include/LPWWind.hlsl"
+
+        // World position of a vertex with the material's wind applied.
+        float3 LPW_FoliageWindWS(float3 positionOS, float4 color)
+        {
+            float3 positionWS = TransformObjectToWorld(positionOS);
+            if (_WindMode < 0.5)
+                return positionWS;
+            float3 pivotWS, upWS;
+            LPW_WindPivot(pivotWS, upWS);
+            float flex, phase;
+            LPW_WindMask(positionOS, color, _WindMask, _WindHeight, pivotWS, flex, phase);
+            return LPW_ApplyWind(positionWS, pivotWS, upWS, flex, phase, _WindMode, _WindResponse);
+        }
 
         float4 _LPW_SHAr;
         float4 _LPW_SHAg;
@@ -115,6 +140,7 @@ Shader "LowPolyWorldbuilder/FoliageLit"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
+                float4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -135,7 +161,7 @@ Shader "LowPolyWorldbuilder/FoliageLit"
                 Varyings output = (Varyings)0;
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                float3 positionWS = LPW_FoliageWindWS(input.positionOS.xyz, input.color);
                 output.positionCS = TransformWorldToHClip(positionWS);
                 output.positionWS = positionWS;
                 output.normalWS = LPW_FoliageNormalWS(input.normalOS);
@@ -205,6 +231,7 @@ Shader "LowPolyWorldbuilder/FoliageLit"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
+                float4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -218,7 +245,7 @@ Shader "LowPolyWorldbuilder/FoliageLit"
             {
                 Varyings output;
                 UNITY_SETUP_INSTANCE_ID(input);
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                float3 positionWS = LPW_FoliageWindWS(input.positionOS.xyz, input.color);
                 float3 normalWS = LPW_FoliageNormalWS(input.normalOS);
             #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                 float3 lightDirectionWS = normalize(_LightPosition - positionWS);
@@ -257,6 +284,7 @@ Shader "LowPolyWorldbuilder/FoliageLit"
             {
                 float4 positionOS : POSITION;
                 float2 uv : TEXCOORD0;
+                float4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -270,7 +298,7 @@ Shader "LowPolyWorldbuilder/FoliageLit"
             {
                 Varyings output;
                 UNITY_SETUP_INSTANCE_ID(input);
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.positionCS = TransformWorldToHClip(LPW_FoliageWindWS(input.positionOS.xyz, input.color));
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 return output;
             }
@@ -303,6 +331,7 @@ Shader "LowPolyWorldbuilder/FoliageLit"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
+                float4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -317,7 +346,7 @@ Shader "LowPolyWorldbuilder/FoliageLit"
             {
                 Varyings output;
                 UNITY_SETUP_INSTANCE_ID(input);
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.positionCS = TransformWorldToHClip(LPW_FoliageWindWS(input.positionOS.xyz, input.color));
                 output.normalWS = LPW_FoliageNormalWS(input.normalOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 return output;

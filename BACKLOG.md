@@ -145,3 +145,12 @@ Things noticed outside the current ticket's scope. Each item names where it came
   thousands of instances) may stall for a moment; split large strokes into tile batches or run them over several
   frames if that shows.
 - (T-26) The first terrain stroke after a domain reload compiles the conformer's Burst jobs (about 0.5 s, once).
+- (T-27) Separate wind-capable URP shaders for grass, leaf cards and trees (WI-04). Product owner, 2026-12-11: later;
+  `LPWFoliageLit` with a Wind Mode covers all foliage for now.
+- (T-27) Custom wind with Shader Graph under BatchRendererGroup: the renderer uploads no inverse matrix, which Shader
+  Graph's DOTS path reads for normals and the *LPW Wind* subgraph's object-space output. Upload `unity_WorldToObject`
+  for groups whose material is not `LPWFoliageLit`.
+- (T-27) `FoliageTypeCreator` picks the wind mode from the prefab's size, so a rock becomes Bush or Tree. Detect
+  non-plants (no foliage-like material, name) or default large static objects to None.
+- (T-27) Radial wind zones (fans, explosions; WI-01 Could) and the radial blend in `LPWWind.hlsl`.
+- (T-27) Wind moves vertices but not normals; bent grass keeps its lighting. Rotate normals by the bend if it shows.

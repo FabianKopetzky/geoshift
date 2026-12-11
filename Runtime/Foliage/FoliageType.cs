@@ -114,8 +114,20 @@ namespace LowPolyWorldbuilder.Foliage
         /// <summary>How far toward <see cref="TintColor"/> instances may be tinted (0 = none).</summary>
         [Range(0f, 1f)] public float TintVariation;
 
-        /// <summary>Wind mode (WI-03); animated from T-27.</summary>
-        [Header("Behaviour")] public WindMode WindMode = WindMode.Grass;
+        /// <summary>
+        /// Wind mode (WI-03, T-27): how the foliage shader animates the type. None never moves; Custom draws the prefab's own
+        /// material unchanged (its shader adds wind with the LPW Wind subgraph and must support DOTS instancing).
+        /// </summary>
+        [Header("Wind")] public WindMode WindMode = WindMode.Grass;
+
+        /// <summary>
+        /// Where the wind mask comes from (WI-04): height above the pivot (default, works for every mesh) or painted vertex
+        /// colours (R = flexibility, G = phase).
+        /// </summary>
+        public WindMaskSource WindMask = WindMaskSource.HeightAbovePivot;
+
+        /// <summary>Scales how far the type moves in the wind (1 = as the wind mode defines).</summary>
+        [Range(0f, 2f)] public float WindResponse = 1f;
 
         /// <summary>
         /// Terrain following (FO-13, T-26): after a sculpt stroke, instances of this type are moved back onto the changed

@@ -1,3 +1,4 @@
+using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming;
 using UnityEngine;
@@ -20,7 +21,7 @@ namespace LowPolyWorldbuilder.Debugging
         private WorldBootstrap _bootstrap;
         [SerializeField, Tooltip("Key that shows and hides the panel.")] private KeyCode _toggleKey = KeyCode.F2;
         [SerializeField] private bool _visible = true;
-        [SerializeField] private Rect _area = new Rect(10f, 10f, 300f, 420f);
+        [SerializeField] private Rect _area = new Rect(10f, 10f, 300f, 540f);
         [SerializeField, Tooltip("PlayerPrefs key for Save and Load.")] private string _playerPrefsKey = WorldSettingsPrefs.DefaultKey;
 
         private GUIStyle _label;
@@ -105,6 +106,15 @@ namespace LowPolyWorldbuilder.Debugging
                 v.Streaming.MaxConcurrentLoads = Mathf.RoundToInt(loads);
                 changed = true;
             }
+
+            if (GUILayout.Button("Wind quality: " + v.Wind.Quality))
+            {
+                v.Wind.Quality = (WindQuality)(((int)v.Wind.Quality + 1) % 4);
+                changed = true;
+            }
+
+            changed |= Slider("Wind strength", ref v.Wind.Strength, 0f, 4f, "0.00");
+            changed |= Slider("Wind direction (deg)", ref v.Wind.Direction, 0f, 360f, "0");
 
             if (changed)
             {

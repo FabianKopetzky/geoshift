@@ -36,7 +36,8 @@ namespace LowPolyWorldbuilder.Foliage
     /// <summary>
     /// Turns foliage types into draw groups of an <see cref="InstanceBatchRenderer"/> (T-24): one group per type
     /// variant, with its LODs, render settings and draw distance. Materials are converted to the foliage shader in memory
-    /// (product owner 2026-12-10); the prefabs and their materials are only read.
+    /// (product owner 2026-12-10); the prefabs and their materials are only read. Each converted material carries its
+    /// type's wind settings (T-27), so one source material yields one material per wind setting.
     /// </summary>
     public sealed class FoliageRenderSet : IDisposable
     {
@@ -50,10 +51,17 @@ namespace LowPolyWorldbuilder.Foliage
         private static readonly int CutoffId = Shader.PropertyToID("_Cutoff");
         private static readonly int AlphaClipId = Shader.PropertyToID("_AlphaClip");
         private static readonly int CullId = Shader.PropertyToID("_Cull");
+        private static readonly int WindModeId = Shader.PropertyToID("_WindMode");
+        private static readonly int WindMaskId = Shader.PropertyToID("_WindMask");
+        private static readonly int WindHeightId = Shader.PropertyToID("_WindHeight");
+        private static readonly int WindResponseId = Shader.PropertyToID("_WindResponse");
+
+        /// <summary>Culling bounds grow by this share for wind-animated types, so swaying tips are not culled early.</summary>
+        public const float WindBoundsPadding = 0.2f;
 
         private readonly InstanceBatchRenderer _renderer;
         private readonly Shader _shader;
-        private readonly Dictionary<Material, Material> _converted = new Dictionary<Material, Material>();
+        private readonly Dictionary<MaterialKey, Material> _converted = new Dictionary<MaterialKey, Material>();
         private readonly Dictionary<MeshKey, Mesh> _baked = new Dictionary<MeshKey, Mesh>();
         private readonly List<FoliageType> _types = new List<FoliageType>();
         private readonly List<float> _typeScales = new List<float>();
@@ -79,6 +87,24 @@ namespace LowPolyWorldbuilder.Foliage
             public override bool Equals(object obj) => obj is MeshKey other && Equals(other);
 
             public override int GetHashCode() => (_mesh != null ? _mesh.GetHashCode() : 0) * 397 ^ _matrix.GetHashCode();
+        }
+
+        private readonly struct MaterialKey : IEquatable<MaterialKey>
+        {
+            private readonly Material _source;
+            private readonly FoliageMaterialWind _wind;
+
+            public MaterialKey(Material source, FoliageMaterialWind wind)
+            {
+                _source = source;
+                _wind = wind;
+            }
+
+            public bool Equals(MaterialKey other) => _source == other._source && _wind.Equals(other._wind);
+
+            public override bool Equals(object obj) => obj is MaterialKey other && Equals(other);
+
+            public override int GetHashCode() => (_source != null ? _source.GetHashCode() : 0) * 397 ^ _wind.GetHashCode();
         }
 
         /// <summary>Creates the set for a renderer; <paramref name="shader"/> is normally <see cref="WorldResources.FoliageShader"/>.</summary>
@@ -164,10 +190,11 @@ namespace LowPolyWorldbuilder.Foliage
                     _groupTypes.Add(t);
                     Bounds b = variant.Meshes.Bounds;
                     Color tint = variant.OverrideTint ? variant.Tint : Color.white;
+                    float padding = type.WindMode == WindMode.None ? 1f : 1f + WindBoundsPadding;
                     infos.Add(new FoliageGroupInfo
                     {
                         BoundsCenter = b.center,
-                        BoundsRadius = math.max(0.05f, b.extents.magnitude),
+                        BoundsRadius = math.max(0.05f, b.extents.magnitude) * padding,
                         TintColor = new float4(type.TintColor.r, type.TintColor.g, type.TintColor.b, 1f),
                         BaseTint = new float4(tint.r, tint.g, tint.b, 1f),
                         TintVariation = math.saturate(type.TintVariation),
@@ -185,7 +212,7 @@ namespace LowPolyWorldbuilder.Foliage
 
             _groupDistance.Dispose();
             _groupDistance = new NativeArray<float>(math.max(1, infos.Count), Allocator.Persistent);
-            ApplyDistances();
+            ApplyDistances(true);
         }
 
         /// <summary>Applies runtime settings: density, shadow distance and draw distance multipliers (FO-34).</summary>
@@ -220,20 +247,49 @@ namespace LowPolyWorldbuilder.Foliage
         /// <summary>The foliage type a draw group belongs to.</summary>
         public FoliageType GetGroupType(int group) => (uint)group < (uint)_groupTypes.Count ? _types[_groupTypes[group]] : null;
 
-        /// <summary>The material drawn for a source material (converted to the foliage shader on first use).</summary>
-        public Material ConvertMaterial(Material source)
+        /// <summary>The material drawn for a source material without wind (converted to the foliage shader on first use).</summary>
+        public Material ConvertMaterial(Material source) => ConvertMaterial(source, default);
+
+        /// <summary>
+        /// The material drawn for a source material with the given wind settings (converted to the foliage shader on first
+        /// use, once per source and wind setting). Custom wind keeps the source material.
+        /// </summary>
+        public Material ConvertMaterial(Material source, FoliageMaterialWind wind)
         {
-            if (source == null || _shader == null || source.shader == _shader)
+            if (wind.Mode == WindMode.Custom && source != null)
+            {
+                if (SupportsDotsInstancing(source.shader))
+                {
+                    return source;
+                }
+
+                // BatchRendererGroup cannot draw it: fall back to the foliage shader without wind.
+                Debug.LogWarning("[LPW] Foliage material '" + source.name + "' has Custom wind but its shader does not support DOTS instancing; drawing it with the foliage shader without wind.");
+                wind = default;
+            }
+
+            if (source == null || _shader == null || (source.shader == _shader && wind.Mode == WindMode.None))
             {
                 return source;
             }
 
-            if (_converted.TryGetValue(source, out Material converted))
+            var key = new MaterialKey(source, wind);
+            if (_converted.TryGetValue(key, out Material converted))
             {
                 return converted;
             }
 
+            if (source.shader == _shader)
+            {
+                // Already a foliage material: keep its settings and add the type's wind.
+                converted = new Material(source) { name = source.name + " (LPW Wind)", hideFlags = HideFlags.HideAndDontSave };
+                ApplyWind(converted, wind);
+                _converted.Add(key, converted);
+                return converted;
+            }
+
             converted = new Material(_shader) { name = source.name + " (LPW Foliage)", hideFlags = HideFlags.HideAndDontSave };
+            ApplyWind(converted, wind);
             int map = source.HasProperty(BaseMapId) ? BaseMapId : source.HasProperty(MainTexId) ? MainTexId : -1;
             if (map != -1)
             {
@@ -272,8 +328,46 @@ namespace LowPolyWorldbuilder.Foliage
                 converted.SetFloat(CutoffId, source.HasProperty(CutoffId) ? source.GetFloat(CutoffId) : 0.5f);
             }
 
-            _converted.Add(source, converted);
+            _converted.Add(key, converted);
             return converted;
+        }
+
+        /// <summary>The wind material settings of a type's variant (mask height from the variant's LOD0 bounds).</summary>
+        public static FoliageMaterialWind WindOf(FoliageType type, FoliageMeshSet meshes)
+        {
+            if (type == null || type.WindMode == WindMode.None)
+            {
+                return default;
+            }
+
+            float top = meshes != null ? meshes.Bounds.max.y : 1f;
+            return new FoliageMaterialWind(type.WindMode, type.WindMask, top, type.WindResponse);
+        }
+
+        private static bool SupportsDotsInstancing(Shader shader)
+        {
+            if (shader == null)
+            {
+                return false;
+            }
+
+            foreach (string keyword in shader.keywordSpace.keywordNames)
+            {
+                if (keyword == "DOTS_INSTANCING_ON")
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static void ApplyWind(Material material, FoliageMaterialWind wind)
+        {
+            material.SetFloat(WindModeId, wind.Mode == WindMode.Custom ? 0f : (float)wind.Mode);
+            material.SetFloat(WindMaskId, (float)wind.Mask);
+            material.SetFloat(WindHeightId, wind.Height);
+            material.SetFloat(WindResponseId, wind.Response);
         }
 
         /// <summary>Destroys converted materials and baked meshes and frees native memory.</summary>
@@ -296,9 +390,10 @@ namespace LowPolyWorldbuilder.Foliage
             _groupDistance.Dispose();
         }
 
-        private void ApplyDistances()
+        private void ApplyDistances(bool force = false)
         {
             float max = 0f;
+            bool changed = force;
             for (int g = 0; g < _groupTypes.Count; g++)
             {
                 int t = _groupTypes[g];
@@ -306,12 +401,17 @@ namespace LowPolyWorldbuilder.Foliage
                 float scale = ClassScale(type != null ? type.WindMode : WindMode.None) * _settings.DrawDistanceScale * GetTypeDistanceScale(t);
                 _renderer.SetGroupDistanceScale(g, scale);
                 float d = _renderer.GetGroupDrawDistance(g);
+                changed |= _groupDistance[g] != d;
                 _groupDistance[g] = d;
                 max = math.max(max, d);
             }
 
             MaxDrawDistance = max;
-            Version++;
+            if (changed)
+            {
+                // Loaded data is refreshed only when a draw distance really changed (T-27: wind settings changes reload nothing).
+                Version++;
+            }
         }
 
         private float ClassScale(WindMode mode)
@@ -335,6 +435,7 @@ namespace LowPolyWorldbuilder.Foliage
                 ReceiveShadows = type.ReceiveShadows,
                 Layer = type.Layer,
             };
+            FoliageMaterialWind wind = WindOf(type, meshes);
             int lods = math.min(meshes.Lods.Count, InstanceBatchRenderer.MaxLods);
             for (int l = 0; l < lods; l++)
             {
@@ -347,7 +448,7 @@ namespace LowPolyWorldbuilder.Foliage
 
                 foreach (FoliageMeshPart part in source.Parts)
                 {
-                    lod.Parts.Add(new InstanceDrawPart { Mesh = BakedMesh(part.Mesh, part.LocalToRoot), SubMesh = part.SubMesh, Material = ConvertMaterial(part.Material) });
+                    lod.Parts.Add(new InstanceDrawPart { Mesh = BakedMesh(part.Mesh, part.LocalToRoot), SubMesh = part.SubMesh, Material = ConvertMaterial(part.Material, wind) });
                 }
 
                 desc.Lods.Add(lod);

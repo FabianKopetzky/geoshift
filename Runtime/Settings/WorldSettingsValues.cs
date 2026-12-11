@@ -38,6 +38,9 @@ namespace LowPolyWorldbuilder.Settings
         /// <summary>Foliage density, draw distance multipliers and shadow distance (FO-34).</summary>
         public FoliageSettings Foliage = FoliageSettings.Default;
 
+        /// <summary>Global wind and wind quality (T-27, WI-01, WI-07).</summary>
+        public WindSettings Wind = WindSettings.Default;
+
         /// <summary>A copy.</summary>
         public WorldSettingsValues Clone()
         {
@@ -60,6 +63,7 @@ namespace LowPolyWorldbuilder.Settings
             Streaming = other.Streaming;
             Lod = other.Lod;
             Foliage = other.Foliage;
+            Wind = other.Wind;
         }
 
         /// <summary>Clamps values into their valid ranges (after JSON import or code edits).</summary>
@@ -71,6 +75,7 @@ namespace LowPolyWorldbuilder.Settings
             Radii.TerrainCollision = Mathf.Max(0f, Radii.TerrainCollision);
             Radii.Foliage = Mathf.Max(0f, Radii.Foliage);
             Foliage.Sanitize();
+            Wind.Sanitize();
             Streaming.FrameBudgetMilliseconds = Mathf.Max(0.1f, Streaming.FrameBudgetMilliseconds);
             Streaming.MaxConcurrentLoads = Mathf.Max(1, Streaming.MaxConcurrentLoads);
             Streaming.UnloadMargin = Mathf.Max(0f, Streaming.UnloadMargin);

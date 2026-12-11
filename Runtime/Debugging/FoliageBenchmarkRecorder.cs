@@ -181,7 +181,7 @@ namespace LowPolyWorldbuilder.Debugging
             }
         }
 
-        private static bool Busy(WorldInstance world)
+        internal static bool Busy(WorldInstance world)
         {
             if (world == null)
             {

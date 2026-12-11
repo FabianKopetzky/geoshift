@@ -1444,6 +1444,74 @@ A Burst job reads each tile first, so no tile changes while others are read. The
 
 Gate: 10,000 moved instances conform in 7.9 ms (limit 20 ms), after a warm-up for the synchronous Burst compile.
 
+### T27-1 · The wind mask is derived in the shader, not baked into meshes
+The ticket has `FoliageMeshExtractor` generate a mask from the height above the pivot. Instead, `LPWFoliageLit` derives
+it per vertex: flexibility = object-space height ÷ `_WindHeight` (the variant's LOD0 top, set on the converted material),
+phase from a hash of the instance position. No mesh copies are made, non-readable meshes work, and the mask follows the
+type's LODs without extra memory. Per type, `FoliageType.WindMask` switches to painted vertex colours (R = flexibility,
+G = phase). Product owner, 2026-12-11: height is the default, vertex colours an option per type.
+
+### T27-2 · Wind is a uniform branch in LPWFoliageLit, not a shader keyword
+Product owner, 2026-12-11: extend `LPWFoliageLit` only (separate grass, leaf-card and tree shaders are in BACKLOG). The
+mode is a material float (`_WindMode`: 0 None, 1 Grass, 2 Bush, 3 Tree) read in a uniform branch in every pass (forward,
+shadow, depth, depth-normals), so shadows move with the plant. Keywords would multiply the forward pass's variants by
+four, and materials converted at runtime would need variants a player build may have stripped. A type with Wind Mode
+None skips the wind code in the branch (WI-03). Converted materials are cached per source material and wind setting
+(`FoliageMaterialWind`, heights quantised to centimetres).
+
+### T27-3 · `WindQuality` lives in Core
+The runtime settings (`Settings.WindSettings`) and the wind system (`Wind.WindSystem`) both need the quality levels, and
+the dependency table forbids Settings ↔ Wind references. The enum is in `Core`; `WorldInstance` maps the settings onto
+its `WindSystem`.
+
+### T27-4 · Shader globals come from the first loaded world; the editor preview drives Edit Mode
+Wind is global shader data (one set for all materials), but every world has its own `WindSystem` (its own zones and
+settings, and `world.Wind.Sample`). The first world in `WorldManager.Instances` uploads the globals each frame. In Edit
+Mode, `Editor.Core.WindPreview` (menu *Tools > Low Poly Worldbuilder > Wind > Preview Wind in Scene View*) runs its own
+`WindSystem` with the scene's zones and the first World Authoring's settings. When the preview is off, it clears the
+globals (quality Off), so foliage draws unmoved while editing.
+
+### T27-5 · `WorldWindZone` is in the root namespace and registers with the loaded worlds
+No static registry may hold mutable state (PK-04). The component lives in the root API next to `WorldManager`: on
+enable it adds itself to each loaded world's `WindSystem` (through `IWindZoneSource`), on disable it removes itself, and a
+world finds existing zones once when it is created. The zone's wind blows along the GameObject's forward axis; box zones
+use its rotation; scale is ignored (size and radius are fields).
+
+### T27-6 · Zones are a global vector array, uploaded only when changed
+WI-02 suggests a structured buffer. The zones are 16 × 5 `float4` in `_LPW_WindZones` (`Shader.SetGlobalVectorArray`),
+which every pass, the SRP Batcher and BatchRendererGroup draws read without binding a buffer per material. `Upload` sends
+time and the global wind (three vectors) each frame and the array only when a zone changed (`ZoneUploads` counts it).
+Above the zone limit (settings, default 16), the lowest-priority zones are dropped. Zones apply from low to high
+priority: additive zones add their vector, turbulence and gust; override zones lerp toward theirs. Both use a smoothstep
+falloff outside the volume.
+
+### T27-7 · Evaluation at the pivot; the CPU sampler matches High quality
+Shaders evaluate the zones and gust noise at the instance origin, so a plant moves as one and crossing a zone border is
+smooth per plant. Displacement scales with the height above the pivot (an angle-like bend: Grass 0.35, Bush 0.12, Tree
+0.04 per unit of wind), plus a slow sway and, at High quality within the detail distance, leaf and branch flutter. A bent
+tip also sinks to keep the length roughly. `WindSystem.Sample` returns the wind vector with gusts and turbulence from the
+same noise texels as the GPU (bilinear, repeat). It does not depend on the quality setting: gameplay wind stays the same
+when graphics quality changes. Low and beyond the detail distance use the noise mean (pulse only), Off draws unmoved.
+
+### T27-8 · Custom wind mode keeps the prefab's material
+*Custom* means the type's own shader adds wind with the *LPW Wind* subgraph (Shaders/Include). The converter then keeps
+the source material, if its shader has a `DOTS_INSTANCING_ON` variant; otherwise it warns and draws the type with
+`LPWFoliageLit` without wind. The renderer uploads no inverse matrix (T-24), which Shader Graph's DOTS path reads for
+normals and for the subgraph's object-space output (BACKLOG).
+
+### T27-9 · Culling padding and settings changes
+- Wind-animated groups get culling spheres 20 % larger, so swaying tips are not culled at the screen edge.
+- Fix found on the way: every settings change (also wind-only) re-applied the foliage settings, which incremented
+  `FoliageRenderSet.Version` and refreshed all loaded foliage. The version now changes only when a draw distance changed
+  (or on `Build`).
+
+### T27-10 · How the CPU gate is measured
+Product owner, 2026-12-11: in a player build, wind on vs. off, main-thread CPU time; editor numbers only for reference.
+`WindBenchmark` reuses the T-24 benchmark world with bushes and trees hidden (only grass with Wind Mode Grass is drawn)
+and a still camera. `WindBenchmarkRecorder` switches the wind quality between High and Off every second, skips 20 frames
+after each switch, and compares `FrameTiming.cpuMainThreadFrameTime` medians. Interleaving cancels thermal and
+background drift.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

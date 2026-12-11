@@ -31,26 +31,29 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-24 | Foliage rendering | Done | EditMode FoliageRenderTests 6/6 and the explicit PlayMode reference, filtered; 0 warnings. **Player 1920 × 1080: 571k visible mixed instances at 103 FPS avg, 67 FPS 1% low** (RTX 4070 Laptop, gate 500k at 60 FPS), 9 draw commands constant over a full turn, 0 GC collections (Docs/Benchmarks/T-24_Foliage.md). Editor Play Mode reference 23 FPS (BACKLOG). Draw commands equal groups × LODs with 4 or 64 chunks. Streamed foliage equals a brute-force draw-distance check at 3 positions; density 0.5 draws half, thinning is nested and deterministic; shadow view uses its own distance. Pack grass, bush and a three-LOD tree render through BRG (Logs/LPW/Screens/T-24_Foliage.png). Streaming allocates 0 bytes after warm-up. Decisions T24-1 to T24-9 (one shared buffer, Keep All, material conversion answered by the product owner). Manual: Scene view foliage + overlay; Play Mode debug overlay; Project Settings > Foliage |
 | T-25 | Foliage painting tools | Done | EditMode Foliage, Architecture, Brush, Settings, Undo and Instancing tests 69/69, filtered; 0 warnings. **Same stroke at two speeds × three passes: 352 / 352 (target 360, −2 %)**, passes 2 and 3 add 0. Sphere 2,513 / 2,513 with even caps and band (any orientation). 110 grass instances hang from a cave ceiling at 100 % alignment. Slope, altitude and material filters hold. Erase touches only selected types; Replace, Modify, Re-randomise, Select/Move/Snap and Delete all undo and redo. **20 m dab on 105k instances: worst 34.4 ms incl. upload and undo capture** (gate 50 ms). Decisions T25-1 to T25-9 (3-axis grid-line scatter, seed + distance occupancy, tile-snapshot undo, page-diff uploads). Manual: Tools > Low Poly Worldbuilder > Foliage > Paint Foliage + Foliage overlay |
 | T-26 | Foliage terrain following | Done | EditMode FoliageConformTests 5/5, WorldSceneTests (editor wiring), Foliage, Architecture, Undo, filtered; full EditMode suite at the end; 0 warnings. **200 random sculpt and cave ops on 50,000 instances: worst 0.05 m off the surface** (limit 0.25 m; 31,712 moves, 168 removals). Cave through a grass hillside: no floating or buried grass; one undo and redo restore terrain and foliage together. **10,000 affected instances in 7.9 ms** (gate 20 ms). Repainted ground refreshes the material and keeps instances (product owner); Follow Terrain off leaves a type alone; session switch works. Decisions T26-1 to T26-7 (stroke event inside the undo group, edge scan instead of gradient descent). Manual: sculpt through foliage; Foliage overlay or Tools > Low Poly Worldbuilder > Foliage > Update Foliage on Sculpt |
+| T-27 | Wind system | Done | EditMode WindTests 8/8, Settings, Foliage, Architecture, filtered; full suite at the session end; 0 warnings. **Player 1920 × 1080: 560,884 wind-animated grass instances, wind High vs. Off: +0.050 ms main-thread CPU median, +0.060 ms mean** (gate ±0.1 ms; interleaved 1 s segments, Docs/Benchmarks/T-27_Wind.md). Rock (Wind Mode None) and tree in one strong zone rendered calm and windy: 0 rock pixels change, 2,423 tree pixels (Logs/LPW/Screens/T-27_Wind_*.png). Zone border: no jump (< 0.007 per cm over a 5 m falloff). CPU sampler inside, outside, falloff, rotated box, additive, override, priority and zone limit as expected; Tick, Upload and Sample allocate 0 bytes; zones upload only when changed. Decisions T27-1 to T27-10 (mask derived in the shader, uniform branch instead of keywords, zones as a global vector array, first world drives the globals). Manual: Tools > Low Poly Worldbuilder > Wind > Preview Wind in Scene View; Add Component > World Wind Zone; Project Settings > Wind |
 
 ## Next session
-**T-24 and T-25 are done (awaiting product owner review).** Next: **T-26 (Foliage terrain following; FO-13)**.
+**T-24 to T-27 are done (awaiting product owner review).** Next: **T-28 (Foliage scatter rules, exclusion zones and ground
+colour; FO-14, FO-15, FO-35)**. FO-35 brings foliage colliders (the product owner noticed trees have none yet).
 
-1. **Read first for T-26:** the T-26 ticket, FO-13, DECISIONS T25-1 to T25-9, and:
-   - `Runtime/Foliage/FoliageScatter.cs`: exact surface solve along axis lines (`FoliageScatterJob.Solve`, `CellNormal`).
-     The conformer's search along the stored normal can reuse the trilinear sampling.
-   - `Editor/Painting/FoliagePainter.cs`: `Transform(..., snapField)` already re-snaps moved instances. The tile
-     edit pattern is `Recorder.BeforeTileWrite`, then edit, then `grid.MarkDirty`.
-   - `Editor/Core/FoliageUndoStack.cs` and `FieldUndoStack`: T-26 must put the sculpt and the conformance into **one**
-     undo revision. Today they are two proxies; decide how to merge them (one shared group, or a combined proxy).
-   - The sculpt stroke end in `Editor/Tools/WorldTool.cs` / the sculpt tools, where the conformer hooks in.
-2. **Ask the product owner before coding**, at least:
-   - Does conformance also run after material painting (the ground material in `flags` changes) or only after sculpting?
-   - Should instances removed by conformance (no surface found) show a count in the Scene view?
+1. **Read first for T-28:** the T-28 ticket, FO-14, FO-15, FO-35, DECISIONS T25-1 to T27-10, and:
+   - `Runtime/Foliage/FoliageScatter.cs` (scatter job and filters) and `FoliageConformer` (T-26), which rules must respect.
+   - `Runtime/Foliage/FoliageRenderSet.cs`: materials per type and wind setting (T27-2); ground colour would be another
+     per-instance or per-material input.
+2. **Ask the product owner before coding** about anything structural (rule stacking, exclusion zone shapes).
 3. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), flight-test GC margin in full-suite
    runs (BACKLOG T-22), the T-09 sample `.bak` files (never commit their untracked `.meta` files; stage with
    `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
+- T-27:
+  - Wind is global shader data. The first world in `WorldManager.Instances` uploads it each frame; in Edit Mode only the
+    Scene view preview does (`Editor.Core.WindPreview`), otherwise wind is cleared. Tests that render wind call
+    `WindSystem.Upload` themselves and `WindSystem.ClearShaderGlobals` afterwards.
+  - `LPWWind.hlsl` mirrors `WindSystem.StateAt` / `Sample`; change both together. The subgraph references the include
+    by its GUID (`ec24b1965dc3469cbae57c1be34364cf`); keep that .meta.
+  - Converted foliage materials are cached per source material and `FoliageMaterialWind`.
 - T-26:
   - Terrain strokes reach foliage through `FieldUndoStack.StrokeRecorded`; always create the world's stack with
     `FieldUndoStack.Of(context)` (or `SculptTool.UndoStackOf`), never `new FieldUndoStack` in tools, or foliage will

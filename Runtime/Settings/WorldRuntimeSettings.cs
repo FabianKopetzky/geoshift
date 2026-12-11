@@ -147,6 +147,17 @@ namespace LowPolyWorldbuilder.Settings
             }
         }
 
+        /// <summary>Global wind and wind quality (T-27).</summary>
+        public WindSettings Wind
+        {
+            get => Values.Wind;
+            set
+            {
+                Values.Wind = value;
+                NotifyChanged();
+            }
+        }
+
         /// <summary>Foliage density, 0 to 1 (FO-34): a shortcut for <see cref="Foliage"/>.Density.</summary>
         public float FoliageDensity
         {

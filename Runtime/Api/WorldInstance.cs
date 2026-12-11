@@ -10,6 +10,7 @@ using LowPolyWorldbuilder.Streaming.Instancing;
 using LowPolyWorldbuilder.Streaming.Layers;
 using LowPolyWorldbuilder.Terrain.Materials;
 using LowPolyWorldbuilder.Terrain.Meshing;
+using LowPolyWorldbuilder.Wind;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -57,6 +58,13 @@ namespace LowPolyWorldbuilder
 
             _onSettingsChanged = OnSettingsChanged;
             Settings.OnSettingsChanged += _onSettingsChanged;
+            Wind = new WindSystem();
+            ApplyWind(Settings.Wind);
+            foreach (WorldWindZone zone in UnityEngine.Object.FindObjectsByType<WorldWindZone>(FindObjectsInactive.Exclude))
+            {
+                Wind.AddZone(zone);
+            }
+
             WorldManager.Register(this);
         }
 
@@ -111,6 +119,12 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Display name used in logs and debug views.</summary>
         public string Name { get; }
+
+        /// <summary>
+        /// The world's wind (T-27): global wind from <see cref="WorldRuntimeSettings.Wind"/>, <see cref="WorldWindZone"/>
+        /// components, and the CPU sampler <see cref="WindSystem.Sample(float3)"/> for particles, cloth and gameplay.
+        /// </summary>
+        public WindSystem Wind { get; }
 
         /// <summary>
         /// The world's runtime settings (RT-40): radii, streaming budget, LOD, far distance, quality presets. Changes apply
@@ -229,12 +243,26 @@ namespace LowPolyWorldbuilder
             }
 
             FoliageLayer?.ApplySettings(settings.Foliage);
+            ApplyWind(settings.Wind);
 
             if (FarLayer != null)
             {
                 FarLayer.FarDistance = settings.EffectiveFarDistance;
                 FarLayer.MaskReach = radii.TerrainVisual + settings.Streaming.UnloadMargin;
             }
+        }
+
+        private void ApplyWind(WindSettings settings)
+        {
+            float angle = math.radians(settings.Direction);
+            Wind.Global = new WindParameters
+            {
+                Direction = new float3(math.sin(angle), 0f, math.cos(angle)), Strength = settings.Strength, Speed = settings.Speed, Turbulence = settings.Turbulence,
+                Gust = settings.Gust, GustFrequency = settings.GustFrequency, NoiseScale = settings.NoiseScale,
+            };
+            Wind.Quality = settings.Quality;
+            Wind.SimplifyDistance = settings.SimplifyDistance;
+            Wind.ZoneLimit = settings.ZoneLimit;
         }
 
         /// <summary>Stops loading and unloading chunks (RT-07). Loads in flight finish.</summary>
@@ -363,6 +391,13 @@ namespace LowPolyWorldbuilder
                 return;
             }
 
+            // Wind is global shader data: the first loaded world drives it (DECISIONS.md T27-4).
+            Wind.Tick(UnityEngine.Time.deltaTime);
+            if (WorldManager.Instances.Count > 0 && WorldManager.Instances[0] == this)
+            {
+                Wind.Upload();
+            }
+
             Streamer?.Tick();
             FarLayer?.Tick(Interests, TerrainLayer);
             if (Streamer == null || _watches.Count == 0)
@@ -403,6 +438,7 @@ namespace LowPolyWorldbuilder
             _watches.Clear();
             Settings.OnSettingsChanged -= _onSettingsChanged;
             Streamer?.Dispose();
+            Wind?.Dispose();
             _foliageSet?.Dispose();
             _foliageSet = null;
             _foliageRenderer?.Dispose();
