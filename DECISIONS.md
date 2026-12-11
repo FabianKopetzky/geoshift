@@ -1378,6 +1378,21 @@ editor copy of a streamed world, and Edit Mode then reloads it from disk. Unsave
 context in Play Mode. With domain reload enabled this matches the old behaviour (the reload saved too). Regression test:
 `WorldSceneTests.UnsavedEditsSurvivePlayMode` (fails without the fix).
 
+### T25-11 · Erase, Replace and Modify draw anew each dab (fix, 2026-12-11)
+Found by the product owner. Erase seemed broken: it removed a few plants, and passing over them again removed none.
+Erase and Replace thinned with a fixed hash per instance, so at the default strength of 0.5 every pass chose the same
+half, and the falloff edge even less. Now every dab of every stroke has its own salt (`FoliageTool.DabSalt`). Each dab
+removes or replaces about strength × weight of what is left, so a few passes clear an area. Strength 1 at full weight
+still takes everything in one dab. The painter methods keep a `salt` parameter; the same salt repeats the same choice
+(tests).
+
+Modify scale had two issues:
+- Scale is stored in log steps of about 2.2 %, so changes below half a step (weak strength, brush edge) rounded back
+  and did nothing. They now round up or down at random by seed and dab salt, so weak dabs add up on average.
+- Modify stops at 0.07× to 15× (the storage format holds 1/16 to 15.6×). The tool now shows "Scale limit reached"
+  once per stroke. The product owner saw a "cap" on bushes and none on trees; both stop at the same 15×, which only
+  looks larger on trees.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

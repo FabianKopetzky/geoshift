@@ -89,8 +89,14 @@ namespace LowPolyWorldbuilder.Editor.Painting
     /// </summary>
     public sealed class FoliagePainter : IDisposable
     {
-        private const float MaxScale = 15f;
-        private const float MinScale = 0.07f;
+        /// <summary>Largest scale Modify grows instances to.</summary>
+        public const float MaxScale = 15f;
+
+        /// <summary>Smallest scale Modify shrinks instances to.</summary>
+        public const float MinScale = 0.07f;
+
+        /// <summary>Instances the last <see cref="Modify"/> could not scale further (at <see cref="MinScale"/> or <see cref="MaxScale"/>).</summary>
+        public int LastScaleLimitHits { get; private set; }
 
         private readonly NativeScope _scope;
         private readonly IntPtr _token;
@@ -206,11 +212,13 @@ namespace LowPolyWorldbuilder.Editor.Painting
         }
 
         /// <summary>
-        /// Erase (FO-11): removes instances of <paramref name="types"/> (null: every type) inside the brush. Strength
-        /// below 1 thins by a hash of each seed, so the same strength always removes the same instances.
+        /// Erase (FO-11): removes instances of <paramref name="types"/> (null: every type) inside the brush. Each
+        /// instance goes with probability strength × brush weight, drawn from its seed and <paramref name="salt"/>: give
+        /// every dab its own salt so that repeated dabs keep thinning until the area is empty (the same salt repeats the
+        /// same choice).
         /// </summary>
         /// <returns>Instances removed.</returns>
-        public int Erase(FoliageGrid grid, in BrushShape shape, float strength, ICollection<int> types)
+        public int Erase(FoliageGrid grid, in BrushShape shape, float strength, ICollection<int> types, uint salt = 0x3C6EF372u)
         {
             int removed = 0;
             if (!BuildMask(types))
@@ -225,7 +233,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
                 {
                     var coord = new int2(x, z);
                     FoliageTile tile = grid.GetTile(coord);
-                    if (!SelectInTile(tile, shape, true, strength, 0x3C6EF372u))
+                    if (!SelectInTile(tile, shape, true, strength, salt))
                     {
                         continue;
                     }
@@ -243,9 +251,10 @@ namespace LowPolyWorldbuilder.Editor.Painting
         /// <summary>
         /// Replace (FO-11): turns instances of <paramref name="from"/> (null: every type) inside the brush into
         /// <paramref name="toType"/>, keeping position, normal and seed; variant, rotation and scale come from the new type.
+        /// Strength thins like <see cref="Erase"/> (a new <paramref name="salt"/> per dab keeps replacing more).
         /// </summary>
         /// <returns>Instances replaced.</returns>
-        public int Replace(FoliageGrid grid, in BrushShape shape, float strength, ICollection<int> from, int toTypeId, FoliageType toType)
+        public int Replace(FoliageGrid grid, in BrushShape shape, float strength, ICollection<int> from, int toTypeId, FoliageType toType, uint salt = 0x7F4A7C15u)
         {
             if (toType == null || toType.Variants.Count == 0 || !BuildMask(from))
             {
@@ -260,7 +269,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
                 {
                     var coord = new int2(x, z);
                     FoliageTile tile = grid.GetTile(coord);
-                    if (!SelectInTile(tile, shape, true, strength, 0x7F4A7C15u))
+                    if (!SelectInTile(tile, shape, true, strength, salt))
                     {
                         continue;
                     }
@@ -298,11 +307,15 @@ namespace LowPolyWorldbuilder.Editor.Painting
         /// <summary>
         /// Modify (FO-11): scales (up to 10 % per dab at full weight) or turns (up to 15° per dab about the instance's up
         /// axis) instances of <paramref name="types"/> inside the brush. A negative <paramref name="amount"/> shrinks or
-        /// turns the other way.
+        /// turns the other way. Scale is stored in steps of about 2.2 % (<see cref="FoliagePacking.PackScale"/>); smaller
+        /// changes round up or down at random (from the seed and <paramref name="salt"/>), so that weak dabs still add up.
+        /// Scale stays between <see cref="MinScale"/> and <see cref="MaxScale"/>; <see cref="LastScaleLimitHits"/> counts
+        /// the instances the last call could not grow or shrink further.
         /// </summary>
         /// <returns>Instances changed.</returns>
-        public int Modify(FoliageGrid grid, in BrushShape shape, float amount, FoliageModifyMode mode, ICollection<int> types)
+        public int Modify(FoliageGrid grid, in BrushShape shape, float amount, FoliageModifyMode mode, ICollection<int> types, uint salt = 0x2545F491u)
         {
+            LastScaleLimitHits = 0;
             if (!BuildMask(types))
             {
                 return 0;
@@ -329,7 +342,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
                         FoliageInstance inst = tile[index];
                         if (mode == FoliageModifyMode.Scale)
                         {
-                            inst.SetScale(math.clamp(inst.GetScale() * (1f + 0.1f * amount * w), MinScale, MaxScale));
+                            ScaleStep(ref inst, math.log2(math.max(1e-3f, 1f + 0.1f * amount * w)) * 32f, salt);
                         }
                         else
                         {
@@ -434,6 +447,36 @@ namespace LowPolyWorldbuilder.Editor.Painting
             }
 
             return added;
+        }
+
+        // Moves each packed scale byte by `steps` (fractional parts rounded at random by seed and salt), within the limits.
+        private void ScaleStep(ref FoliageInstance inst, float steps, uint salt)
+        {
+            int whole = (int)math.floor(steps);
+            int delta = whole + (Hash.ToFloat01(Hash.Hash32(inst.Seed ^ salt ^ 0x51ED270Bu)) < steps - whole ? 1 : 0);
+            if (delta == 0)
+            {
+                return;
+            }
+
+            int lo = FoliagePacking.PackScale(MinScale), hi = FoliagePacking.PackScale(MaxScale);
+            bool limited = false;
+            inst.ScaleX = Step(inst.ScaleX, delta, lo, hi, ref limited);
+            inst.ScaleY = Step(inst.ScaleY, delta, lo, hi, ref limited);
+            inst.ScaleZ = Step(inst.ScaleZ, delta, lo, hi, ref limited);
+            LastScaleLimitHits += limited ? 1 : 0;
+        }
+
+        private static byte Step(byte packed, int delta, int lo, int hi, ref bool limited)
+        {
+            int v = packed + delta;
+            if (v > hi || v < lo)
+            {
+                limited = true;
+                v = math.clamp(v, math.min(lo, packed), math.max(hi, packed)); // never pull an outside value inwards
+            }
+
+            return (byte)v;
         }
 
         // Type mask for the selection job; false if no type is allowed at all (an empty, non-null set).

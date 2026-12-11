@@ -31,6 +31,9 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 - Fixed: unsaved terrain and foliage edits were lost after Play Mode when domain reload is disabled. Entering Play Mode
   now saves the worlds (DECISIONS T25-10).
+- Fixed: Erase and Replace repeated the same choice on every pass, so most plants stayed. Each dab now takes about
+  strength × weight of what is left. Weak Modify dabs no longer round away, and Modify shows a notice at its 15×
+  scale limit (DECISIONS T25-11).
 
 **How to use:**
 1. Open a World Scene and choose *Tools > Low Poly Worldbuilder > Foliage > Paint Foliage*. The other tools are in the

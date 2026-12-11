@@ -22,6 +22,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         private readonly HashSet<int> _typeIds = new HashSet<int>();
         private FoliagePainter _painter;
         private FoliageUndoStack _undo;
+        private uint _stroke;
 
         /// <summary>Name of the undo step.</summary>
         protected abstract string UndoName { get; }
@@ -91,12 +92,19 @@ namespace LowPolyWorldbuilder.Editor.Painting
             return false;
         }
 
+        /// <summary>
+        /// A salt for one dab, new for every dab of every stroke: erase, replace and modify draw their random choices
+        /// with it, so that dabbing over the same spot keeps working instead of repeating the same choice.
+        /// </summary>
+        protected uint DabSalt(in BrushDab dab) => Hash.Hash32(new int4((int)_stroke, dab.Index, 0x5A17, 0), 0x9E3779B9u);
+
         /// <summary>Type IDs the current stroke works on (filled at stroke start).</summary>
         protected HashSet<int> StrokeTypes => _typeIds;
 
         /// <inheritdoc/>
         protected override void StrokeBegin(AuthoringContext context)
         {
+            _stroke = Hash.Hash32(new int4((int)(EditorApplication.timeSinceStartup * 1000.0), (int)_stroke, 0x57, 0), 0x85EBCA6Bu);
             _undo = FoliageUndoStack.Of(context);
             _undo.BeginRecording();
             Painter.Recorder = _undo;
@@ -161,7 +169,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         {
             if (strength < 0f)
             {
-                Painter.Erase(context.Foliage, shape, -strength, StrokeTypes);
+                Painter.Erase(context.Foliage, shape, -strength, StrokeTypes, DabSalt(dab));
             }
             else if (_types != null)
             {
@@ -190,7 +198,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
 
         /// <inheritdoc/>
         protected override void Dab(AuthoringContext context, in BrushShape shape, in BrushDab dab, float strength) =>
-            Painter.Erase(context.Foliage, shape, math.abs(strength), StrokeTypes);
+            Painter.Erase(context.Foliage, shape, math.abs(strength), StrokeTypes, DabSalt(dab));
 
         /// <summary>Selects the tool.</summary>
         [MenuItem("Tools/Low Poly Worldbuilder/Foliage/Erase Foliage", false, 61)]
@@ -232,7 +240,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         {
             if (_target != null)
             {
-                Painter.Replace(context.Foliage, shape, math.abs(strength), StrokeTypes, _targetId, _target);
+                Painter.Replace(context.Foliage, shape, math.abs(strength), StrokeTypes, _targetId, _target, DabSalt(dab));
             }
         }
 
@@ -249,8 +257,25 @@ namespace LowPolyWorldbuilder.Editor.Painting
         protected override string UndoName => "Modify Foliage";
 
         /// <inheritdoc/>
-        protected override void Dab(AuthoringContext context, in BrushShape shape, in BrushDab dab, float strength) =>
-            Painter.Modify(context.Foliage, shape, strength, Settings.ModifyMode, StrokeTypes);
+        protected override void Dab(AuthoringContext context, in BrushShape shape, in BrushDab dab, float strength)
+        {
+            Painter.Modify(context.Foliage, shape, strength, Settings.ModifyMode, StrokeTypes, DabSalt(dab));
+            if (Painter.LastScaleLimitHits > 0 && !_limitShown)
+            {
+                _limitShown = true;
+                SceneView.lastActiveSceneView?.ShowNotification(
+                    new GUIContent($"Scale limit reached ({FoliagePainter.MinScale:0.##}× to {FoliagePainter.MaxScale:0}×)"), 1.5);
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override void StrokeBegin(AuthoringContext context)
+        {
+            base.StrokeBegin(context);
+            _limitShown = false;
+        }
+
+        private bool _limitShown;
 
         /// <summary>Selects the tool.</summary>
         [MenuItem("Tools/Low Poly Worldbuilder/Foliage/Modify Foliage", false, 63)]

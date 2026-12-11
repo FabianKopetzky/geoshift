@@ -220,9 +220,70 @@ namespace LowPolyWorldbuilder.Tests
             Assert.That(CountWithin(grid, new float3(0f, 0.3f, 0f), 3.9f, 1), Is.Zero, "erase all types");
 
             int before = CountIn(grid, -10f, 10f, -1);
-            int thinned = _painter.Erase(grid, Hard(new float3(0f, 0.3f, 0f), 9f), 0.5f, null);
+            int thinned = _painter.Erase(grid, Hard(new float3(0f, 0.3f, 0f), 9f), 0.5f, null, 1u);
             Assert.That(thinned, Is.InRange(before * 0.4f, before * 0.6f), "half strength thins about half");
-            Assert.That(_painter.Erase(grid, Hard(new float3(0f, 0.3f, 0f), 9f), 0.5f, null), Is.Zero, "and is idempotent");
+            Assert.That(_painter.Erase(grid, Hard(new float3(0f, 0.3f, 0f), 9f), 0.5f, null, 1u), Is.Zero, "the same salt repeats the same choice");
+
+            // Every tool dab has its own salt: dabbing over the same spot keeps thinning until nothing is left.
+            int rest = before - thinned;
+            int second = _painter.Erase(grid, Hard(new float3(0f, 0.3f, 0f), 9f), 0.5f, null, 2u);
+            Assert.That(second, Is.InRange(rest * 0.35f, rest * 0.65f), "a new dab thins the rest by about half again");
+            for (uint dab = 3; dab < 40; dab++)
+            {
+                _painter.Erase(grid, Hard(new float3(0f, 0.3f, 0f), 9f), 0.5f, null, dab);
+            }
+
+            Assert.That(CountWithin(grid, new float3(0f, 0.3f, 0f), 8.9f, -1), Is.Zero, "repeated weak dabs empty the area");
+        }
+
+        [Test]
+        public void ModifyAddsUpWeakDabsAndStopsAtTheLimit()
+        {
+            TerrainField field = Flat(30, 0.3f);
+            FoliageType[] types = Types(1);
+            types[0].Variation.ScaleRange = new Vector2(1f, 1f);
+            FoliageGrid grid = Grid(types);
+            BrushShape brush = Hard(new float3(0f, 0.3f, 0f), 5f);
+            _painter.Paint(field, grid, brush, 1f, new[] { FoliageBrushType.Of(types[0], 0) });
+
+            // 0.5 % per dab is below the 2.2 % storage step; 100 dabs must still grow by about 1.005^100 = 1.65.
+            for (uint dab = 0; dab < 100; dab++)
+            {
+                _painter.Modify(grid, brush, 0.05f, FoliageModifyMode.Scale, null, dab);
+            }
+
+            float mean = MeanScale(grid);
+            Assert.That(mean, Is.InRange(1.45f, 1.85f), "weak dabs add up");
+
+            for (uint dab = 100; dab < 400; dab++)
+            {
+                _painter.Modify(grid, brush, 1f, FoliageModifyMode.Scale, null, dab);
+            }
+
+            Assert.That(MeanScale(grid), Is.EqualTo(FoliagePainter.MaxScale).Within(FoliagePainter.MaxScale * 0.03f), "grows to the limit");
+            Assert.That(_painter.LastScaleLimitHits, Is.GreaterThan(0), "and reports it");
+            for (uint dab = 400; dab < 800; dab++)
+            {
+                _painter.Modify(grid, brush, -1f, FoliageModifyMode.Scale, null, dab);
+            }
+
+            Assert.That(MeanScale(grid), Is.EqualTo(FoliagePainter.MinScale).Within(FoliagePainter.MinScale * 0.05f), "shrinks to the lower limit");
+        }
+
+        private static float MeanScale(FoliageGrid grid)
+        {
+            double sum = 0;
+            int n = 0;
+            foreach (int2 t in grid.SortedTiles())
+            {
+                FoliageTile tile = grid.GetTile(t);
+                for (int i = 0; i < tile.Count; i++, n++)
+                {
+                    sum += tile[i].GetScale().x;
+                }
+            }
+
+            return n == 0 ? 0f : (float)(sum / n);
         }
 
         [Test]
