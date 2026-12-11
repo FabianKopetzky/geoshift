@@ -23,6 +23,7 @@ namespace LowPolyWorldbuilder.Editor.Core
             AssemblyReloadEvents.beforeAssemblyReload += SaveAndReleaseAll;
             EditorApplication.quitting += ReleaseAll;
             EditorSceneManager.sceneSaved += OnSceneSaved;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
         }
 
         /// <summary>Loads, updates or releases the contexts of all world roots. Runs every editor update.</summary>
@@ -54,6 +55,7 @@ namespace LowPolyWorldbuilder.Editor.Core
             // baked data; the authoring view steps aside so the terrain is not drawn twice (DECISIONS.md T17-6).
             if (Application.isPlaying && (RuntimeStreams(world.Asset) || Baking.WorldPlayModeBridge.StreamsInPlayMode(world.Asset)))
             {
+                SaveIfChanged(world); // Edit Mode reloads the world from disk afterwards
                 world.ReleaseContext();
                 return null;
             }
@@ -103,18 +105,43 @@ namespace LowPolyWorldbuilder.Editor.Core
 
         /// <summary>
         /// Saves changed tiles, then releases every world. Runs before a domain reload (script changes, entering Play
-        /// Mode), which would otherwise discard unsaved terrain edits.
+        /// Mode), which would otherwise discard unsaved terrain and foliage edits.
         /// </summary>
         public static void SaveAndReleaseAll()
         {
             foreach (WorldAuthoring world in Object.FindObjectsByType<WorldAuthoring>(FindObjectsInactive.Include))
             {
-                if (world.Context != null && world.Context.HasUnsavedChanges)
-                {
-                    world.Context.Save();
-                }
-
+                SaveIfChanged(world);
                 world.ReleaseContext();
+            }
+        }
+
+        /// <summary>
+        /// Saves the changed tiles (terrain and foliage) of every loaded world. Runs when Play Mode is entered: with
+        /// domain reload disabled (Enter Play Mode Options) no reload saves them, and Play Mode releases the editor copy
+        /// of a streamed world, so Edit Mode reloads it from disk afterwards.
+        /// </summary>
+        public static void SaveAll()
+        {
+            foreach (WorldAuthoring world in Object.FindObjectsByType<WorldAuthoring>(FindObjectsInactive.Include))
+            {
+                SaveIfChanged(world);
+            }
+        }
+
+        private static void SaveIfChanged(WorldAuthoring world)
+        {
+            if (world.Context != null && world.Context.HasUnsavedChanges)
+            {
+                world.Context.Save();
+            }
+        }
+
+        private static void OnPlayModeStateChanged(PlayModeStateChange change)
+        {
+            if (change == PlayModeStateChange.ExitingEditMode)
+            {
+                SaveAll();
             }
         }
 

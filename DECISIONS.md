@@ -1370,6 +1370,14 @@ then runs radius-20 m dabs: paint a new type, top up a full type, erase half; tw
 end of edit + editor upload (convert + changed pages) + undo capture, in batch-mode Editor with Burst safety checks on.
 The first use of each job (synchronous Burst compile) is warmed up beforehand. Worst dab: 34.4 ms.
 
+### T25-10 · Entering Play Mode saves the worlds (fix, 2026-12-11)
+Found by the product owner: foliage painted and not saved was gone after Play Mode. The project disables domain reload
+(Enter Play Mode Options), so `EditorWorldHost.SaveAndReleaseAll` (before a reload) never ran. Play Mode releases the
+editor copy of a streamed world, and Edit Mode then reloads it from disk. Unsaved sculpting was lost the same way.
+`EditorWorldHost` now saves every world with unsaved changes on `ExitingEditMode`, and again before it releases a
+context in Play Mode. With domain reload enabled this matches the old behaviour (the reload saved too). Regression test:
+`WorldSceneTests.UnsavedEditsSurvivePlayMode` (fails without the fix).
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

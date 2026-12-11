@@ -1,6 +1,7 @@
 using System.Collections;
 using System.IO;
 using LowPolyWorldbuilder.Editor.Core;
+using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
 using LowPolyWorldbuilder.Terrain.Meshing;
 using NUnit.Framework;
@@ -134,6 +135,49 @@ namespace LowPolyWorldbuilder.Tests
                 Assert.That(world.Context.MeshView.TriangleCount, Is.GreaterThan(1000));
                 Assert.That(WorldManager.Instances.Count, Is.EqualTo(0));
                 yield return new ExitPlayMode();
+            }
+            finally
+            {
+                settings.StreamWorldScenes = stream;
+                settings.BakeBeforePlayMode = bake;
+                if (asset != null)
+                {
+                    Editor.Baking.BakeService.Clean(asset);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator UnsavedEditsSurvivePlayMode()
+        {
+            // Regression: with domain reload disabled (this project's Enter Play Mode Options), no reload saved the
+            // world, and Play Mode released the editor copy of a streamed world, so unsaved foliage was lost.
+            WorldEditorSettings settings = WorldEditorSettings.instance;
+            bool stream = settings.StreamWorldScenes, bake = settings.BakeBeforePlayMode;
+            WorldAsset asset = CreateWorld();
+            try
+            {
+                settings.StreamWorldScenes = true;
+                settings.BakeBeforePlayMode = true;
+                AuthoringContext context = MeshCompletely(Object.FindAnyObjectByType<WorldAuthoring>());
+                var grass = ScriptableObject.CreateInstance<FoliageType>();
+                grass.AddVariant(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/PolyG/Low Poly Nature Pack - Lite/Prefabs/Vegetation/Grass_01.prefab"));
+                AssetDatabase.CreateAsset(grass, Folder + "/Grass.asset");
+                int typeId = Editor.Painting.FoliageTool.IdOf(context, grass);
+                AssetDatabase.SaveAssets();
+                context.Foliage.Add(new float3(3f, 5f, 4f), typeId, 0, quaternion.identity, new float3(1f), new float3(0f, 1f, 0f), 77u);
+                Assert.That(context.HasUnsavedChanges, Is.True);
+
+                yield return new EnterPlayMode();
+                for (int i = 0; i < 10; i++)
+                {
+                    yield return null;
+                }
+
+                yield return new ExitPlayMode();
+                context = MeshCompletely(Object.FindAnyObjectByType<WorldAuthoring>());
+                Assert.That(context.Foliage.Count, Is.EqualTo(1), "painted foliage is still there after Play Mode");
+                Assert.That(context.HasUnsavedChanges, Is.False);
             }
             finally
             {

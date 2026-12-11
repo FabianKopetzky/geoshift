@@ -29,6 +29,9 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
   - Erase only touches the selected types, and every tool undoes and redoes.
   - A 20 m dab on 105k instances takes at most 34.4 ms, including the upload and the undo capture (gate 50 ms).
 
+- Fixed: unsaved terrain and foliage edits were lost after Play Mode when domain reload is disabled. Entering Play Mode
+  now saves the worlds (DECISIONS T25-10).
+
 **How to use:**
 1. Open a World Scene and choose *Tools > Low Poly Worldbuilder > Foliage > Paint Foliage*. The other tools are in the
    same menu and in the Scene view tool bar.
