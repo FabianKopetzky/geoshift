@@ -142,7 +142,15 @@ namespace LowPolyWorldbuilder.Editor.Core
         /// unchanged are dropped; a stroke that changed nothing registers nothing.
         /// </summary>
         /// <returns>True if an undo step was registered.</returns>
-        public bool EndRecording(string name)
+        public bool EndRecording(string name) => EndRecording(name, false);
+
+        /// <summary>
+        /// Ends the stroke. With <paramref name="joinCurrentGroup"/> the step joins Unity's current undo group instead of
+        /// opening its own, so it undoes together with whatever else the group records (T-26: a sculpt stroke and the
+        /// terrain following it caused).
+        /// </summary>
+        /// <returns>True if an undo step was registered.</returns>
+        public bool EndRecording(string name, bool joinCurrentGroup)
         {
             _recordingActive = false;
             if (_recording.Count == 0)
@@ -185,11 +193,20 @@ namespace LowPolyWorldbuilder.Editor.Core
             Trim();
             _scope.UpdateContainer(_token, Bytes);
 
-            Undo.IncrementCurrentGroup();
-            Undo.RecordObject(_proxy, name);
-            _proxy.Revision = entry.Revision;
-            Undo.SetCurrentGroupName(name);
-            Undo.IncrementCurrentGroup();
+            if (joinCurrentGroup)
+            {
+                Undo.RecordObject(_proxy, name);
+                _proxy.Revision = entry.Revision;
+            }
+            else
+            {
+                Undo.IncrementCurrentGroup();
+                Undo.RecordObject(_proxy, name);
+                _proxy.Revision = entry.Revision;
+                Undo.SetCurrentGroupName(name);
+                Undo.IncrementCurrentGroup();
+            }
+
             _applied = entry.Revision;
             return true;
         }

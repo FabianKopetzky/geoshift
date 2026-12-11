@@ -144,6 +144,28 @@ namespace LowPolyWorldbuilder.Editor.Painting
         }
     }
 
+    /// <summary>Menu switch for terrain following (T-26): <see cref="FoliagePaintSettings.UpdateOnSculpt"/>.</summary>
+    public static class FoliageSculptMenu
+    {
+        private const string MenuPath = "Tools/Low Poly Worldbuilder/Foliage/Update Foliage on Sculpt";
+
+        /// <summary>Turns terrain following on or off for the session.</summary>
+        [MenuItem(MenuPath, false, 80)]
+        public static void Toggle()
+        {
+            FoliagePaintSettings settings = BrushSession.instance.Foliage;
+            settings.UpdateOnSculpt = !settings.UpdateOnSculpt;
+            BrushSession.instance.NotifyChanged();
+        }
+
+        [MenuItem(MenuPath, true)]
+        private static bool Validate()
+        {
+            Menu.SetChecked(MenuPath, BrushSession.instance.Foliage.UpdateOnSculpt);
+            return true;
+        }
+    }
+
     /// <summary>Paint foliage (FO-10): tops the selected types up to their density; Ctrl held erases them.</summary>
     [EditorTool("Paint Foliage")]
     public sealed class FoliagePaintTool : FoliageTool

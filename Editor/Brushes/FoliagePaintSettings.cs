@@ -64,6 +64,7 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         [SerializeField] private FoliageModifyMode _modifyMode = FoliageModifyMode.Scale;
         [SerializeField] private bool _snapToSurface = true;
         [SerializeField] private bool _rotateHandle;
+        [SerializeField] private bool _updateOnSculpt = true;
 
         /// <summary>Palette search text.</summary>
         public string Search { get => _search ?? string.Empty; set => _search = value ?? string.Empty; }
@@ -82,6 +83,12 @@ namespace LowPolyWorldbuilder.Editor.Brushes
 
         /// <summary>Select/Move shows the rotation handle instead of the position handle.</summary>
         public bool RotateHandle { get => _rotateHandle; set => _rotateHandle = value; }
+
+        /// <summary>
+        /// Session switch for terrain following (T-26, FO-13): foliage moves with sculpt strokes. Off leaves foliage where
+        /// it is for the rest of the session (each type can also opt out with <see cref="FoliageType.FollowTerrain"/>).
+        /// </summary>
+        public bool UpdateOnSculpt { get => _updateOnSculpt; set => _updateOnSculpt = value; }
 
         /// <summary>All entries.</summary>
         public IReadOnlyList<FoliagePaletteEntry> Entries => _entries ??= new List<FoliagePaletteEntry>();

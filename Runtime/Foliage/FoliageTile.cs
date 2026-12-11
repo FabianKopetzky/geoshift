@@ -198,6 +198,26 @@ namespace LowPolyWorldbuilder.Foliage
             return true;
         }
 
+        /// <summary>
+        /// Overwrites the instances at <paramref name="indices"/> with <paramref name="values"/>, whose positions are
+        /// already quantised for this tile and whose seeds are unchanged (T-26: conformed instances that stay in the tile).
+        /// </summary>
+        public void SetRange(NativeArray<int> indices, NativeArray<FoliageInstance> values)
+        {
+            if (indices.Length != values.Length)
+            {
+                throw new ArgumentException("One value per index is needed.");
+            }
+
+            if (indices.Length == 0)
+            {
+                return;
+            }
+
+            new SetRangeJob { Indices = indices, Values = values, Instances = _instances.AsArray() }.Run();
+            Changed();
+        }
+
         /// <summary>Removes an instance; the last instance takes its index.</summary>
         public void RemoveAtSwapBack(int index)
         {
@@ -521,6 +541,22 @@ namespace LowPolyWorldbuilder.Foliage
 
                     instance.QuantizedPosition = Quantizer.Encode(World[i]);
                     Instances.Add(instance);
+                }
+            }
+        }
+
+        [BurstCompile(CompileSynchronously = true)]
+        private struct SetRangeJob : IJob
+        {
+            [ReadOnly] public NativeArray<int> Indices;
+            [ReadOnly] public NativeArray<FoliageInstance> Values;
+            public NativeArray<FoliageInstance> Instances;
+
+            public void Execute()
+            {
+                for (int i = 0; i < Indices.Length; i++)
+                {
+                    Instances[Indices[i]] = Values[i];
                 }
             }
         }

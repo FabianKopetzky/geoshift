@@ -63,6 +63,18 @@ namespace LowPolyWorldbuilder.Editor.Painting
             });
             root.Add(add);
 
+            var follow = new Toggle("Update foliage on sculpt")
+            {
+                value = Settings.UpdateOnSculpt,
+                tooltip = "Sculpt strokes move foliage back onto the changed surface, or remove it when no surface is near (each type can opt out).",
+            };
+            follow.RegisterValueChangedCallback(e =>
+            {
+                Settings.UpdateOnSculpt = e.newValue;
+                BrushSession.instance.NotifyChanged();
+            });
+            root.Add(follow);
+
             _list = new ScrollView { style = { maxHeight = 280, marginTop = 2 } };
             root.Add(_list);
             _details = new VisualElement { style = { marginTop = 4 } };

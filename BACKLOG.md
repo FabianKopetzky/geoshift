@@ -141,3 +141,7 @@ Things noticed outside the current ticket's scope. Each item names where it came
   to a Burst job if bulk moves become common.
 - (T-25) The palette overlay polls the world's type list every 0.5 s to notice new types. An event from `WorldAsset`
   would avoid the poll.
+- (T-26) Conformance runs synchronously at stroke end. A fill or a huge cave over a densely planted area (hundreds of
+  thousands of instances) may stall for a moment; split large strokes into tile batches or run them over several
+  frames if that shows.
+- (T-26) The first terrain stroke after a domain reload compiles the conformer's Burst jobs (about 0.5 s, once).

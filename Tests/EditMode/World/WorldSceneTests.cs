@@ -1,8 +1,11 @@
 using System.Collections;
 using System.IO;
+using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Editor.Brushes;
 using LowPolyWorldbuilder.Editor.Core;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
+using LowPolyWorldbuilder.Terrain.Fields.Ops;
 using LowPolyWorldbuilder.Terrain.Meshing;
 using NUnit.Framework;
 using Unity.Mathematics;
@@ -189,6 +192,84 @@ namespace LowPolyWorldbuilder.Tests
                 }
             }
         }
+
+        [Test]
+        public void SculptStrokesMoveFoliageAndOneUndoRestoresBoth()
+        {
+            // T-26: the editor wiring. FieldUndoStack.Of attaches the world's FoliageConformService; a terrain stroke
+            // conforms the foliage in the same undo group; the session switch turns it off.
+            CreateWorld();
+            AuthoringContext context = MeshCompletely(Object.FindAnyObjectByType<WorldAuthoring>());
+            var grass = ScriptableObject.CreateInstance<FoliageType>();
+            grass.AddVariant(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/PolyG/Low Poly Nature Pack - Lite/Prefabs/Vegetation/Grass_01.prefab"));
+            int typeId = context.Foliage.Types.GetOrAdd(grass);
+            context.Foliage.Add(new float3(10f, 5f, 10f), typeId, 0, quaternion.identity, new float3(1f), new float3(0f, 1f, 0f), 7u);
+            FoliagePaintSettings settings = BrushSession.instance.Foliage;
+            bool follow = settings.UpdateOnSculpt;
+            var scope = new NativeScope("T26World");
+            var runner = new FieldOpRunner(scope);
+            try
+            {
+                settings.UpdateOnSculpt = true;
+                FieldUndoStack undo = FieldUndoStack.Of(context);
+                Assert.That(undo, Is.SameAs(Editor.Tools.SculptTool.UndoStackOf(context)), "one stack per world");
+                string before = Position(context);
+                Lower(context, runner, undo);
+                FoliageConformStats stats = FoliageConformService.Of(context).LastStats;
+                Assert.That(stats.Moved, Is.EqualTo(1), "the stroke conformed the instance: " + stats);
+                var sampler = new FieldSampler(context.Field.Snapshot);
+                float3 p = Only(context);
+                Assert.That(p.y, Is.LessThan(4.8f), "moved down with the ground");
+                Assert.That(math.abs(sampler.SampleWorld(p)), Is.LessThan(0.25f), "on the new surface");
+
+                Undo.PerformUndo();
+                undo.Synchronize();
+                FoliageUndoStack.Of(context).Synchronize();
+                Assert.That(Position(context), Is.EqualTo(before), "one undo restores the foliage");
+                Assert.That(new FieldSampler(context.Field.Snapshot).SampleWorld(new float3(10f, 5f, 10f)), Is.EqualTo(0f).Within(0.05f), "and the terrain");
+
+                settings.UpdateOnSculpt = false;
+                Lower(context, runner, undo);
+                Assert.That(Position(context), Is.EqualTo(before), "Update foliage on sculpt off: the instance stays");
+            }
+            finally
+            {
+                settings.UpdateOnSculpt = follow;
+                runner.Dispose();
+                scope.Dispose();
+                Object.DestroyImmediate(grass);
+            }
+        }
+
+        private static void Lower(AuthoringContext context, FieldOpRunner runner, FieldUndoStack undo)
+        {
+            var shape = new BrushShape { Kind = BrushShapeKind.Sphere, Center = new float3(10f, 5f, 10f), Rotation = quaternion.identity, Extents = 8f };
+            shape.SetConstantFalloff(1f);
+            undo.BeginRecording();
+            for (int i = 0; i < 4; i++)
+            {
+                runner.Apply(context.Field, BrushOp.Create(shape, BrushOpMode.Lower, 1f, context.Field.VoxelSize), undo);
+            }
+
+            Assert.That(undo.EndRecording("Lower"), Is.True);
+        }
+
+        private static float3 Only(AuthoringContext context)
+        {
+            foreach (int2 t in context.Foliage.SortedTiles())
+            {
+                FoliageTile tile = context.Foliage.GetTile(t);
+                if (tile.Count > 0)
+                {
+                    return tile.GetPosition(0);
+                }
+            }
+
+            Assert.Fail("the instance is gone");
+            return float3.zero;
+        }
+
+        private static string Position(AuthoringContext context) => ((Vector3)Only(context)).ToString("F3");
 
         private static WorldAsset CreateWorld()
         {

@@ -114,8 +114,23 @@ namespace LowPolyWorldbuilder.Foliage
         /// <summary>How far toward <see cref="TintColor"/> instances may be tinted (0 = none).</summary>
         [Range(0f, 1f)] public float TintVariation;
 
-                /// <summary>Wind mode (WI-03); animated from T-27.</summary>
+        /// <summary>Wind mode (WI-03); animated from T-27.</summary>
         [Header("Behaviour")] public WindMode WindMode = WindMode.Grass;
+
+        /// <summary>
+        /// Terrain following (FO-13, T-26): after a sculpt stroke, instances of this type are moved back onto the changed
+        /// surface, or removed when no surface is near. Off keeps them where they are.
+        /// </summary>
+        [Header("Terrain following")] public bool FollowTerrain = true;
+
+        /// <summary>How far an instance is moved along its attachment direction to find the surface again (metres).</summary>
+        [Min(0f)] public float SnapDistance = 2f;
+
+        /// <summary>
+        /// If the attachment direction finds no surface within <see cref="SnapDistance"/>: how far around the instance the
+        /// nearest suitable surface is searched (metres) before the instance is removed.
+        /// </summary>
+        [Min(0f)] public float SearchRadius = 4f;
 
         /// <summary>Collision mode (FO-12); used from T-46.</summary>
         public FoliageCollisionMode Collision = FoliageCollisionMode.None;

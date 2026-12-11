@@ -22,6 +22,17 @@ namespace LowPolyWorldbuilder.Editor.Core
     /// </summary>
     public sealed class FieldUndoStack : IFieldEditRecorder, IDisposable
     {
+        /// <summary>
+        /// The world's stack, created on first use and disposed with the context. It also starts terrain following for
+        /// the world's foliage (<see cref="FoliageConformService"/>, T-26).
+        /// </summary>
+        public static FieldUndoStack Of(AuthoringContext context) => context.GetOrCreateService(c =>
+        {
+            var stack = new FieldUndoStack(c.Field);
+            FoliageConformService.Of(c).Attach(stack);
+            return stack;
+        });
+
         /// <summary>Default depth in strokes.</summary>
         public const int DefaultMaxSteps = 100;
 
@@ -105,6 +116,13 @@ namespace LowPolyWorldbuilder.Editor.Core
         /// <summary>Raised after undo or redo changed the field.</summary>
         public event Action Restored;
 
+        /// <summary>
+        /// Raised when <see cref="EndRecording"/> registers a stroke (T-26, an additive extension of the T-09 contract),
+        /// with the world bounds of the changed bricks and the step's name. Unity's undo group of the stroke is still
+        /// open: objects the handler records with <c>Undo.RecordObject</c> undo and redo together with the stroke.
+        /// </summary>
+        public event Action<Aabb, string> StrokeRecorded;
+
         /// <summary>Starts recording a stroke.</summary>
         public void BeginRecording()
         {
@@ -185,9 +203,21 @@ namespace LowPolyWorldbuilder.Editor.Core
             Undo.IncrementCurrentGroup();
             Undo.RecordObject(_proxy, name);
             _proxy.Revision = entry.Revision;
+            _applied = entry.Revision;
+            if (StrokeRecorded != null)
+            {
+                Aabb bounds = Aabb.Empty;
+                float brick = _field.BrickSize * _field.VoxelSize;
+                foreach (BrickDelta delta in entry.Bricks)
+                {
+                    bounds = bounds.Encapsulate(new Aabb((float3)delta.Brick * brick, (float3)(delta.Brick + 1) * brick));
+                }
+
+                StrokeRecorded(bounds, name);
+            }
+
             Undo.SetCurrentGroupName(name);
             Undo.IncrementCurrentGroup();
-            _applied = entry.Revision;
             return true;
         }
 

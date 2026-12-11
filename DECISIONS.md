@@ -1393,6 +1393,57 @@ Modify scale had two issues:
   once per stroke. The product owner saw a "cap" on bushes and none on trees; both stop at the same 15×, which only
   looks larger on trees.
 
+### T26-1 · Stroke-end event inside the stroke's undo group (extends the T-09 contract)
+`FieldUndoStack.StrokeRecorded(Aabb bounds, string name)` is raised by `EndRecording` after the terrain proxy is
+recorded but before Unity's undo group closes. The bounds are the world box of the changed bricks. A handler that
+records objects with `Undo.RecordObject` joins the stroke's group: `FoliageUndoStack.EndRecording(name, true)` does this.
+Its proxy then undoes and redoes with the terrain proxy, so one Ctrl+Z restores terrain and foliage. Additive: no
+existing member changed.
+
+### T26-2 · Every terrain stroke conforms foliage
+`FieldUndoStack.Of(context)` creates the world's stack (`SculptTool.UndoStackOf` now forwards to it) and attaches the
+world's `FoliageConformService`. All terrain edits that go through the stack trigger conformance at stroke end: sculpt,
+caves, cliffs, flatten and level, fills, surface classes and material painting. With material painting the surface
+does not move, so instances only refresh their ground material (product owner, 2026-12-11: keep, never remove).
+
+### T26-3 · Nearest-surface search scans voxel edges instead of gradient descent
+The ticket suggests gradient descent for the fallback search. The SDF is clamped to ±2 voxels, so its gradient is zero
+farther from the surface and descent would stall. Instead, `FoliageConformJob` scans the voxel edges within the type's
+`SearchRadius`. It takes the closest exact crossing whose normal suits the type's slope and altitude range (materials are
+not checked, T26-2). This runs only for instances the search along the normal missed.
+
+### T26-4 · Order of the search, and tolerances
+1. Within 0.05 voxel of the surface, the instance is kept. Its normal, rotation and ground material refresh in place
+   when the surface turned by more than 2° or was repainted.
+2. Otherwise it searches along the stored normal: one Newton step as a first guess, bracketed by a quarter voxel each
+   way. Then it marches a quarter voxel at a time in both directions up to `SnapDistance` (default 2 m). The crossing
+   is refined by Illinois false position.
+3. Otherwise the edge scan of T26-3 within `SearchRadius` (default 4 m).
+4. Otherwise the instance is removed.
+
+Tests:
+- After 200 random sculpt and cave operations on 50,000 instances, the worst distance to the surface is 0.05 m (limit
+  a quarter voxel, 0.25 m).
+
+### T26-5 · Rotation follows the surface by the type's alignment
+A moved instance is turned by the rotation between its aligned up vectors before and after, `lerp(up, normal, align)`.
+`align` is the type's (per variant) `AlignToNormal`. Its yaw, tilt, scale and any Modify edits stay. A palette
+*Align to surface* override used while painting is not stored per instance, so conformance uses the type's value.
+
+### T26-6 · Settings
+- Per type: `FoliageType.FollowTerrain` (on), `SnapDistance` (2 m) and `SearchRadius` (4 m), in a *Terrain following*
+  section.
+- Per session: `FoliagePaintSettings.UpdateOnSculpt`, switched in the Foliage overlay and under *Tools > Low Poly
+  Worldbuilder > Foliage > Update Foliage on Sculpt*.
+
+### T26-7 · Speed
+A Burst job reads each tile first, so no tile changes while others are read. Then each tile:
+- Instances that stay inside the tile's quantiser box are overwritten in place (`FoliageTile.SetRange`); seeds and
+  order stay.
+- Only removed instances and those that cross into another tile go through `RemoveRange` and `AddRange`.
+
+Gate: 10,000 moved instances conform in 7.9 ms (limit 20 ms), after a warm-up for the synchronous Burst compile.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

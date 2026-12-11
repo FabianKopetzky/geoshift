@@ -37,7 +37,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected FieldUndoStack StrokeUndo => _undo;
 
         /// <summary>The undo stack of a world, created on first use.</summary>
-        public static FieldUndoStack UndoStackOf(AuthoringContext context) => context.GetOrCreateService(c => new FieldUndoStack(c.Field));
+        public static FieldUndoStack UndoStackOf(AuthoringContext context) => FieldUndoStack.Of(context);
 
         /// <inheritdoc/>
         protected override void StrokeBegin(AuthoringContext context)

@@ -4,6 +4,32 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-26 · Foliage terrain following
+- `Foliage.FoliageConformer` (FO-13) moves foliage back onto the surface after a terrain edit, in a Burst job. An
+  instance still on the surface is kept. One that is off it is searched along its stored normal (2 m), then the nearest
+  suitable surface within 4 m. If neither finds a surface, it is removed. Moved instances turn with the surface as far
+  as their type aligns to it. The ground material refreshes everywhere, including after material painting, which
+  never removes foliage.
+- Every terrain stroke runs it at the end (sculpt, caves, cliffs, fills, material painting). One undo restores terrain
+  and foliage together (`FieldUndoStack.StrokeRecorded`, `FoliageUndoStack.EndRecording(name, true)`).
+- Per-type settings: *Follow Terrain*, *Snap Distance* and *Search Radius*. A session switch *Update Foliage on Sculpt*.
+  `FoliageTile.SetRange` updates instances in place.
+- Gate:
+  - 200 random sculpt and cave operations on 50,000 instances leave every instance within 0.05 m of the surface
+    (limit 0.25 m), with 31,712 moves and 168 removals.
+  - A cave carved through a grass hillside leaves no floating or buried grass, and one undo or redo restores terrain
+    and foliage.
+  - 10,000 affected instances conform in 7.9 ms (limit 20 ms).
+
+**How to use:**
+1. Paint foliage, then sculpt, dig a cave or move a cliff through it. When you release the mouse, the foliage in the
+   edited area sits on the new surface. Plants with no surface within reach are removed.
+2. Ctrl+Z restores the terrain and the foliage in one step.
+3. To leave foliage where it is, untick *Update foliage on sculpt* in the Foliage overlay or under *Tools > Low Poly
+   Worldbuilder > Foliage*. To exclude one type, untick *Follow Terrain* on its Foliage Type asset. *Snap Distance* and
+   *Search Radius* there set how far an instance may move.
+4. Material painting keeps foliage and only updates the ground material stored with each instance.
+
 ### T-25 · Foliage painting tools
 - Six Scene view tools (FO-10, FO-11) on the shared brush (size, strength, falloff, shape):
   - **Paint Foliage** tops the selected types up to their density. Repeated passes add nothing, and the result does not
