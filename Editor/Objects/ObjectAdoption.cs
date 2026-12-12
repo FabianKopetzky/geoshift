@@ -171,7 +171,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
 
         private static void OnHierarchyChanged()
         {
-            if (!Enabled || EditorApplication.isPlayingOrWillChangePlaymode || PrefabStageUtility.GetCurrentPrefabStage() != null)
+            if (EditorApplication.isPlayingOrWillChangePlaymode || !Enabled || PrefabStageUtility.GetCurrentPrefabStage() != null)
             {
                 return;
             }

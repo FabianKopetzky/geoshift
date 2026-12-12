@@ -36,19 +36,44 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-29 | Placed objects: records, batching and instanced rendering | Done | EditMode ObjectPlacementTests 7/7 and 299 affected EditMode tests (Foliage, Wind, Bake, Build, Play Mode bridge, World, Streaming, Architecture, Documentation), filtered; full suite at the session end; 0 warnings. **A dropped rock is baked into chunk (1, 0) and loads and unloads with it** (renderer reused, collider follows). **200 copies of a two-LOD rock: 1 prototype, 1 group × 2 LODs, 200 drawn with 1 draw command.** A wall across a chunk edge is stored in both chunks and drawn exactly once in every load combination (reference count = loaded chunks), one collider, and stays while either chunk is loaded. 64 rocks, collision radius 70 m: proxies only for chunks inside the radius (9 at the end) while all 64 draw; 0 bytes GC over 90 streaming ticks. Collidable trees: 145 capsules within 60 m, grass none. The gate ran through collector, bake and streamer in EditMode; Play Mode in a real World Scene uses the same path (bake before Play, bootstrap) but was not driven by a test. Decisions T29-1 to T29-11 (prototypes by content, bake-generated registry asset, merged only where it can honour LODs, cull distance and CH-05, objects with the terrain view radius, shared collider pool, foliage colliders by the product owner). Manual: drag a prefab into a World Scene, press Play; World Object inspector; Foliage Type > Collision |
 
 ## Next session
-**T-24 to T-27 are done (awaiting product owner review).** Next: **T-28 (Foliage scatter rules, exclusion zones and ground
-colour; FO-14, FO-15, FO-35)**. FO-35 brings foliage colliders (the product owner noticed trees have none yet).
+**T-24 to T-29 are done (awaiting product owner review).** Full suite at the end of the 2026-12-12 session: EditMode
+299/299, PlayMode 45/45 (1 explicit benchmark skipped), 0 warnings. Next: **T-30 (GameObject-mode objects, asset
+provider and world elements; PO-05 GameObject, PO-09, PO-10, WE-01 to WE-08)**.
 
-1. **Read first for T-28:** the T-28 ticket, FO-14, FO-15, FO-35, DECISIONS T25-1 to T27-10, and:
-   - `Runtime/Foliage/FoliageScatter.cs` (scatter job and filters) and `FoliageConformer` (T-26), which rules must respect.
-   - `Runtime/Foliage/FoliageRenderSet.cs`: materials per type and wind setting (T27-2); ground colour would be another
-     per-instance or per-material input.
-2. **Ask the product owner before coding** about anything structural (rule stacking, exclusion zone shapes).
-3. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), flight-test GC margin in full-suite
-   runs (BACKLOG T-22), the T-09 sample `.bak` files (never commit their untracked `.meta` files; stage with
-   `git add -A -- . ':!Samples/Tickets/T-09'`).
+1. **Read first for T-30:** the T-30 ticket, PO-09, PO-10, WE-01 to WE-08, decision D-4, DECISIONS T29-1 to T29-11, and:
+   - `Runtime/Objects/WorldObjectRegistry.cs` and `Editor/Objects/ObjectCollector.cs`: GameObject records are already
+     baked (prefab, transform, layer, tag; `ObjectBatchMode.GameObject`) but nothing streams them, and their authoring
+     objects stay active in Play Mode and builds (T29-3, T29-10). T-30 streams them and then hides and strips them too.
+   - `Runtime/Objects/ObjectLayer.cs` and `ObjectCollisionLayer.cs`: the layer pattern (pooled slots, Burst decode,
+     budgeted activation, GUID reference counts for objects spanning chunks).
+2. **Ask the product owner before coding** about anything structural (prefab registry vs. the T-29 object registry,
+   element load rules, light budget defaults).
+3. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), the T-29 BACKLOG items (instanced
+   material fidelity, objects radius), the T-09 sample `.bak` files (never commit their untracked `.meta` files; stage
+   with `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
+- T-29:
+  - Placed objects: `WorldObject` (GUID, batch mode) → `ObjectCollector` → `WorldObjectRegistry` (prototypes by content
+    hash, records sorted by GUID key, merged materials) → `ObjectBakeStep` / `ObjectChunkBaker` (archive layer 3,
+    `ObjectBlob`) → `ObjectLayer` (instanced + merged) and `ObjectCollisionLayer` in `WorldInstance`.
+  - The registry asset is `<data folder>/Objects.asset`, written by `ObjectRegistryStore.Update` in
+    `BakeSource.CreateContext` only when its hash changes. Tests build registries in memory (`ObjectCollector.Collect`)
+    and bake with `BakeContext.Objects`.
+  - Blobs store prototype and merged-material indices into the registry: any change to the registry's order must
+    rebake (the chunk hash includes them).
+  - `ColliderProxyPool` (Streaming.Colliders) is shared by objects and foliage; `WorldInstance.ColliderPool` owns it.
+  - `InstanceAssetCache` (Streaming.Instancing) converts materials to `LPWFoliageLit` and bakes child transforms into
+    meshes; `FoliageRenderSet` uses its static helpers.
+  - Adoption (`Editor.Objects.ObjectAdoption`) runs only in saved scenes with a World Authoring; it is a no-op in Play
+    Mode (checked first: anything on `hierarchyChanged` runs in the GC-sensitive flight test).
+- T-28:
+  - `FoliagePainter.ScatterRegion` scatters a region in parallel 32 m blocks with `FoliageLineSolver`, the surface search
+    shared with painting. It removes the target types inside the region first (replace).
+  - Exclusion volumes are collected from the open scenes at stroke and scatter start (`FoliageScatterCommands`), not
+    kept in a registry.
+  - The ground palette index travels in the instance tint's alpha (`FoliageRenderSet.Convert`); strength and height are
+    material properties cached per `FoliageMaterialGround`.
 - T-27:
   - Wind is global shader data. The first world in `WorldManager.Instances` uploads it each frame; in Edit Mode only the
     Scene view preview does (`Editor.Core.WindPreview`), otherwise wind is cleared. Tests that render wind call
