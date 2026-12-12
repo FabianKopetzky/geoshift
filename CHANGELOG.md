@@ -4,6 +4,42 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-29 · Placed objects: records, batching and instanced rendering
+- `Objects.WorldObject` (PO-02): stable GUID, batch mode (Auto, Merged, Instanced, GameObject), cull distance and the
+  grounded flag. Dropping a GameObject with renderers anywhere in a World Scene adds it and moves the object under
+  `World/Objects`, with a notice in the Scene view and the Console (undoable). Duplicates get a new GUID.
+- Bake (PO-05, CH-05): `ObjectCollector` turns every active World Object into an `ObjectRecord`; objects with the same
+  content share an `ObjectPrototype` (meshes, LODs, colliders). The registry is written to `<data folder>/Objects.asset`
+  and referenced by the world asset. `ObjectBakeStep` writes one blob per chunk (archive layer 3): each object goes to
+  every chunk it overlaps, Merged objects are combined per material in a Burst job. Auto picks Instanced for repeated
+  prototypes, LOD groups and cull distances, Merged for unique pieces, and GameObject for anything with scripts.
+- Runtime (PO-06, PO-07): `ObjectLayer` streams Instanced objects through the batch renderer (one batch per prototype
+  and LOD, cull distances honoured) and merged meshes through pooled renderers; an object spanning chunks is drawn once
+  (`ObjectInstanceTable`). `ObjectCollisionLayer` creates pooled collider proxies (Box, Sphere, Capsule, Mesh) only
+  within the collision radius. GameObject-mode objects are baked and stream from T-30.
+- Foliage colliders (FO-12): Foliage Types with *Collision* Capsule, Box or Mesh get pooled proxies near the player
+  (`FoliageCollisionLayer`); grass never collides.
+- Play Mode hides the authoring copies of baked objects while the baked ones stream; builds strip them.
+- Shared: `Streaming.Colliders.ColliderTemplate`, `ColliderProxyPool`; `Streaming.Instancing.InstanceAssetCache`
+  (material conversion and mesh baking, now also used by foliage).
+- Gate:
+  - A dropped rock is stored in chunk (1, 0), shows when that chunk loads, unloads with it and comes back with the
+    pooled renderer reused; its collider follows the chunk.
+  - 200 copies of a two-LOD rock: 1 prototype, 1 draw group with 2 LODs, all 200 drawn with 1 draw command.
+  - A wall across a chunk edge is stored in both chunks and drawn exactly once whether one, the other or both are
+    loaded (reference count = loaded chunks), with one collider; it stays when the other chunk unloads.
+  - 64 rocks with colliders, collision radius 70 m: colliders exist only for chunks inside the radius (9 at the end)
+    while all 64 are drawn; streaming objects and colliders allocates 0 bytes over 90 ticks.
+  - Collidable trees: 145 capsules within 60 m, none for grass; all released when the chunks unload.
+
+**How to use:**
+1. Open a World Scene and drag a prefab (for example a rock) from the Project window onto the terrain. It moves under
+   *World > Objects* and gets a *World Object* component (a notice says so).
+2. Optional: in the *World Object* inspector pick a *Batch Mode* (Auto is right for most objects) or a *Cull Distance*.
+3. Press Play. The bake before Play Mode includes the objects; they appear and disappear with their chunks, and their
+   colliders exist only near the camera. Copies of one prefab draw as one instanced batch per LOD.
+4. For trees that should block the player, set *Collision* (Capsule, Box or Mesh) on the Foliage Type and bake.
+
 ### T-28 · Foliage scatter rules, exclusion zones and ground colour
 - Scatter by rules (FO-14): *Tools > Low Poly Worldbuilder > Foliage > Scatter by Rules* fills the whole world, a box
   or a polygon with a Foliage Type or Set. Rules: seed, density scale, slope, altitude and material filters (combined

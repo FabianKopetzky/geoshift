@@ -3,6 +3,7 @@ using System.IO;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Editor.Core;
+using LowPolyWorldbuilder.Editor.Objects;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -141,6 +142,19 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 {
                     bootstraps.Add(go.AddComponent<WorldBootstrap>());
                     bootstraps[bootstraps.Count - 1].World = world;
+                    streamed = true;
+                }
+
+                if (streamed && world != null)
+                {
+                    // Merged and Instanced objects come from the baked chunks (T-29); their authoring copies are not built.
+                    foreach (var o in ObjectRegistryStore.BakedObjectsIn(scene, ObjectRegistryStore.BakedGuids(world)))
+                    {
+                        if (o != null)
+                        {
+                            Object.DestroyImmediate(o.gameObject);
+                        }
+                    }
                 }
             }
 

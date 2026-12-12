@@ -4,6 +4,7 @@ using System.IO;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Editor.Core;
+using LowPolyWorldbuilder.Editor.Objects;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -47,6 +48,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
             else if (change == PlayModeStateChange.EnteredPlayMode && settings.StreamWorldScenes)
             {
                 AddBootstraps();
+                HideBakedObjects();
             }
         }
 
@@ -167,6 +169,34 @@ namespace LowPolyWorldbuilder.Editor.Baking
             }
 
             return added;
+        }
+
+        /// <summary>
+        /// Deactivates the authoring copies of placed objects that stream from the bake (Merged and Instanced, T-29) in the
+        /// worlds that stream in this Play Mode session, so they are not drawn twice. Play Mode changes are reverted on exit.
+        /// Returns how many were hidden.
+        /// </summary>
+        public static int HideBakedObjects()
+        {
+            int hidden = 0;
+            foreach (WorldAuthoring a in Object.FindObjectsByType<WorldAuthoring>(FindObjectsInactive.Exclude))
+            {
+                if (!a.isActiveAndEnabled || !StreamsInPlayMode(a.Asset))
+                {
+                    continue;
+                }
+
+                foreach (var o in ObjectRegistryStore.BakedObjectsIn(a.gameObject.scene, ObjectRegistryStore.BakedGuids(a.Asset)))
+                {
+                    if (o.gameObject.activeSelf)
+                    {
+                        o.gameObject.SetActive(false);
+                        hidden++;
+                    }
+                }
+            }
+
+            return hidden;
         }
 
         private static bool HasBootstrap(WorldBootstrap[] bootstraps, WorldAsset asset)

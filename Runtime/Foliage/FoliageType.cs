@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 
 namespace LowPolyWorldbuilder.Foliage
 {
-    /// <summary>Collider a foliage type creates near interest sources (FO-12, from T-46).</summary>
+    /// <summary>Collider a foliage type creates near interest sources (FO-12, runtime colliders from T-29).</summary>
     public enum FoliageCollisionMode
     {
         /// <summary>No collider (grass and small plants).</summary>
@@ -153,8 +153,12 @@ namespace LowPolyWorldbuilder.Foliage
         /// </summary>
         [Min(0f)] public float SearchRadius = 4f;
 
-        /// <summary>Collision mode (FO-12); used from T-46.</summary>
-        public FoliageCollisionMode Collision = FoliageCollisionMode.None;
+        /// <summary>
+        /// Collision mode (FO-12): pooled collider proxies near interest sources at runtime (T-29). Capsule and Box use the
+        /// prefab's own capsule or box collider if it has one, otherwise a trunk capsule or a box around the bounds. Types
+        /// with Grass wind never collide.
+        /// </summary>
+        [Header("Collision")] public FoliageCollisionMode Collision = FoliageCollisionMode.None;
 
         /// <summary>Incremented whenever the asset is edited in the editor or its meshes are re-extracted (views rebuild on change).</summary>
         public int Revision { get; private set; }

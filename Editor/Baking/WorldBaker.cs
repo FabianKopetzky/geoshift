@@ -37,6 +37,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
         /// <summary>Foliage instances of the rebaked chunks (T-23).</summary>
         public long FoliageInstances;
 
+        /// <summary>Placed objects of the rebaked chunks, counted once per chunk they overlap (T-29).</summary>
+        public long ObjectInstances;
+
         /// <summary>Uncompressed and compressed bytes of the rebaked chunks.</summary>
         public long RawBytes, CompressedBytes;
 
@@ -110,7 +113,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
 
         /// <summary>
         /// The standard pipeline: one terrain step per LOD level (T-16, T-19), the distant terrain proxy (T-20) and
-        /// foliage (T-23) when the context has any.
+        /// foliage (T-23) and placed objects (T-29) when the context has any.
         /// </summary>
         public static IReadOnlyList<IBakeStep> DefaultSteps(BakeContext context)
         {
@@ -130,6 +133,11 @@ namespace LowPolyWorldbuilder.Editor.Baking
             if (context.Foliage != null)
             {
                 steps.Add(new FoliageBakeStep());
+            }
+
+            if (context.Objects != null)
+            {
+                steps.Add(new ObjectBakeStep());
             }
 
             return steps;
@@ -454,7 +462,15 @@ namespace LowPolyWorldbuilder.Editor.Baking
             Statistics.Sections += stats.Sections;
             Statistics.Vertices += stats.Vertices;
             Statistics.Triangles += stats.Triangles;
-            Statistics.FoliageInstances += stats.Instances;
+            if (layer == BakeLayers.Objects)
+            {
+                Statistics.ObjectInstances += stats.Instances;
+            }
+            else
+            {
+                Statistics.FoliageInstances += stats.Instances;
+            }
+
             Statistics.RawBytes += stats.RawBytes;
             Statistics.CompressedBytes += stats.CompressedBytes;
             _done++;
@@ -655,8 +671,8 @@ namespace LowPolyWorldbuilder.Editor.Baking
             var sb = new StringBuilder();
             sb.AppendLine(s.ToString());
             sb.AppendLine(string.Format(ci, "Hash {0:F2} s, mesh {1:F2} s, archive {2:F2} s.", s.HashSeconds, s.MeshSeconds, s.AssembleSeconds));
-            sb.AppendLine(string.Format(ci, "Rebaked: {0:N0} sections, {1:N0} vertices, {2:N0} foliage instances, {3:N1} MB raw, {4:N1} MB compressed.",
-                s.Sections, s.Vertices, s.FoliageInstances, s.RawBytes / 1048576.0, s.CompressedBytes / 1048576.0));
+            sb.AppendLine(string.Format(ci, "Rebaked: {0:N0} sections, {1:N0} vertices, {2:N0} foliage instances, {3:N0} objects, {4:N1} MB raw, {5:N1} MB compressed.",
+                s.Sections, s.Vertices, s.FoliageInstances, s.ObjectInstances, s.RawBytes / 1048576.0, s.CompressedBytes / 1048576.0));
             return sb.ToString();
         }
     }

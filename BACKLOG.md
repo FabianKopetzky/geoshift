@@ -154,3 +154,15 @@ Things noticed outside the current ticket's scope. Each item names where it came
   non-plants (no foliage-like material, name) or default large static objects to None.
 - (T-27) Radial wind zones (fans, explosions; WI-01 Could) and the radial blend in `LPWWind.hlsl`.
 - (T-27) Wind moves vertices but not normals; bent grass keeps its lighting. Rotate normals by the bend if it shows.
+- (T-29) Instanced objects are drawn with `LPWFoliageLit`: vertex colours, normal maps and custom shaders of the source
+  materials are lost. Carry vertex colour, and keep materials whose shader already supports DOTS instancing (with the
+  T24 build variant setting) instead of converting them.
+- (T-29) Merged meshes keep position, normal, colour and UV0 only (no tangents, no UV1+ such as lightmap UVs).
+- (T-29) Objects load within the terrain visual radius. Add an objects radius to `LayerRadii` with a migration that
+  fills it for existing settings assets (a new field would read as 0).
+- (T-29) Mesh colliders of placed objects and foliage cook at runtime; in players the mesh needs Read/Write or prebaked
+  collision. The World Validator (UX-08) should flag non-readable collider meshes.
+- (T-29) Auto-generated far proxies for objects (PO-07 Could) and per-chunk merged LOD meshes, so merged objects could
+  honour LODs and cull distances instead of falling back to instancing.
+- (T-29) An option on the Project Settings page to turn automatic object adoption off (now `ObjectAdoption.Enabled`,
+  session only).

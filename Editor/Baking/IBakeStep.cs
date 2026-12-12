@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Foliage;
+using LowPolyWorldbuilder.Objects;
 using LowPolyWorldbuilder.Terrain.Fields;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -44,6 +45,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
         /// this list. Null keeps the grid's type IDs.
         /// </summary>
         public IReadOnlyList<FoliageType> FoliageTypes;
+
+        /// <summary>The world's placed objects (T-29); null bakes no objects.</summary>
+        public WorldObjectRegistry Objects;
     }
 
     /// <summary>

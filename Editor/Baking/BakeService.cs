@@ -3,6 +3,7 @@ using System.IO;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Data;
+using LowPolyWorldbuilder.Editor.Objects;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
 using Unity.Collections;
@@ -105,6 +106,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 FarTileChunks = Asset.FarTileChunks,
                 Foliage = Foliage,
                 FoliageTypes = Asset.FoliageTypes,
+                Objects = ObjectRegistryStore.Update(Asset),
             };
         }
 

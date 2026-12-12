@@ -41,17 +41,6 @@ namespace LowPolyWorldbuilder.Foliage
     /// </summary>
     public sealed class FoliageRenderSet : IDisposable
     {
-        private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
-        private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
-        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        private static readonly int ColorId = Shader.PropertyToID("_Color");
-        private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
-        private static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
-        private static readonly int MetallicId = Shader.PropertyToID("_Metallic");
-        private static readonly int CutoffId = Shader.PropertyToID("_Cutoff");
-        private static readonly int AlphaClipId = Shader.PropertyToID("_AlphaClip");
-        private static readonly int CullId = Shader.PropertyToID("_Cull");
-        private static readonly int SurfaceId = Shader.PropertyToID("_Surface");
         private static readonly int WindModeId = Shader.PropertyToID("_WindMode");
         private static readonly int WindMaskId = Shader.PropertyToID("_WindMask");
         private static readonly int WindHeightId = Shader.PropertyToID("_WindHeight");
@@ -269,7 +258,7 @@ namespace LowPolyWorldbuilder.Foliage
         {
             if (wind.Mode == WindMode.Custom && source != null)
             {
-                if (SupportsDotsInstancing(source.shader))
+                if (InstanceAssetCache.SupportsDotsInstancing(source.shader))
                 {
                     return source;
                 }
@@ -303,47 +292,7 @@ namespace LowPolyWorldbuilder.Foliage
             converted = new Material(_shader) { name = source.name + " (LPW Foliage)", hideFlags = HideFlags.HideAndDontSave };
             ApplyWind(converted, wind);
             ApplyGround(converted, ground);
-            int map = source.HasProperty(BaseMapId) ? BaseMapId : source.HasProperty(MainTexId) ? MainTexId : -1;
-            if (map != -1)
-            {
-                converted.SetTexture(BaseMapId, source.GetTexture(map));
-                converted.SetTextureScale(BaseMapId, source.GetTextureScale(map));
-                converted.SetTextureOffset(BaseMapId, source.GetTextureOffset(map));
-            }
-
-            int color = source.HasProperty(BaseColorId) ? BaseColorId : source.HasProperty(ColorId) ? ColorId : -1;
-            if (color != -1)
-            {
-                converted.SetColor(BaseColorId, source.GetColor(color));
-            }
-
-            int smooth = source.HasProperty(SmoothnessId) ? SmoothnessId : source.HasProperty(GlossinessId) ? GlossinessId : -1;
-            if (smooth != -1)
-            {
-                converted.SetFloat(SmoothnessId, source.GetFloat(smooth));
-            }
-
-            if (source.HasProperty(MetallicId))
-            {
-                converted.SetFloat(MetallicId, source.GetFloat(MetallicId));
-            }
-
-            if (source.HasProperty(CullId))
-            {
-                converted.SetFloat(CullId, source.GetFloat(CullId));
-            }
-
-            // The foliage shader is opaque: alpha-tested sources keep their cutoff, transparent ones (URP Surface Type
-            // Transparent, or a transparent queue) are drawn alpha-clipped at 0.5 instead of as opaque cards.
-            bool clip = source.IsKeywordEnabled("_ALPHATEST_ON") || (source.HasProperty(AlphaClipId) && source.GetFloat(AlphaClipId) > 0.5f);
-            bool transparent = (source.HasProperty(SurfaceId) && source.GetFloat(SurfaceId) > 0.5f) || source.renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast;
-            if (clip || transparent)
-            {
-                converted.EnableKeyword("_ALPHATEST_ON");
-                converted.SetFloat(AlphaClipId, 1f);
-                converted.SetFloat(CutoffId, clip && source.HasProperty(CutoffId) ? source.GetFloat(CutoffId) : 0.5f);
-            }
-
+            InstanceAssetCache.CopySurface(source, converted);
             _converted.Add(key, converted);
             return converted;
         }
@@ -358,24 +307,6 @@ namespace LowPolyWorldbuilder.Foliage
 
             float top = meshes != null ? meshes.Bounds.max.y : 1f;
             return new FoliageMaterialWind(type.WindMode, type.WindMask, top, type.WindResponse);
-        }
-
-        private static bool SupportsDotsInstancing(Shader shader)
-        {
-            if (shader == null)
-            {
-                return false;
-            }
-
-            foreach (string keyword in shader.keywordSpace.keywordNames)
-            {
-                if (keyword == "DOTS_INSTANCING_ON")
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         /// <summary>The ground colour settings of a type's variant (blend height from the variant's LOD0 bounds).</summary>
@@ -509,29 +440,7 @@ namespace LowPolyWorldbuilder.Foliage
                 return baked;
             }
 
-            baked = UnityEngine.Object.Instantiate(mesh);
-            baked.name = mesh.name + " (LPW Foliage)";
-            baked.hideFlags = HideFlags.HideAndDontSave;
-            Vector3[] vertices = baked.vertices;
-            Vector3[] normals = baked.normals;
-            Matrix4x4 normalMatrix = localToRoot.inverse.transpose;
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                vertices[i] = localToRoot.MultiplyPoint3x4(vertices[i]);
-            }
-
-            for (int i = 0; i < normals.Length; i++)
-            {
-                normals[i] = normalMatrix.MultiplyVector(normals[i]).normalized;
-            }
-
-            baked.vertices = vertices;
-            if (normals.Length > 0)
-            {
-                baked.normals = normals;
-            }
-
-            baked.RecalculateBounds();
+            baked = InstanceAssetCache.TransformMesh(mesh, localToRoot, " (LPW Foliage)");
             _baked.Add(key, baked);
             return baked;
         }

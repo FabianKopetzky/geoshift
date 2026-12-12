@@ -20,6 +20,9 @@ namespace LowPolyWorldbuilder.Baking
         /// <summary>Foliage instances per chunk (T-23, <c>Foliage.FoliageBlob</c>).</summary>
         public const int Foliage = 2;
 
+        /// <summary>Placed objects per chunk (T-29, <c>Objects.ObjectBlob</c>).</summary>
+        public const int Objects = 3;
+
         /// <summary>Highest LOD index a chunk can be baked at (TC-10: up to 6 levels, 0 to 5).</summary>
         public const int MaxLod = 5;
 

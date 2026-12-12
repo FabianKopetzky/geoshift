@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using LowPolyWorldbuilder.Baking;
+using LowPolyWorldbuilder.Editor.Objects;
 using UnityEditor;
 using UnityEngine;
 
@@ -34,6 +35,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
             // Plain text, hashed once: Hash128.Append has no long overload (a long would silently become a float).
             var text = new StringBuilder(4096);
             text.Append(EditorJsonUtility.ToJson(asset)).Append('|').Append(ChunkArchive.Version);
+            text.Append('|').Append(ObjectRegistryStore.SceneHash(asset) ?? (asset.ObjectRegistry != null ? asset.ObjectRegistry.Hash : "")); // placed objects live in the scene (T-29)
             var archiveInfo = new FileInfo(archive);
             text.Append('|').Append(archiveInfo.Length).Append('|').Append(archiveInfo.LastWriteTimeUtc.Ticks);
             if (Directory.Exists(folder))

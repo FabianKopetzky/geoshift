@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Foliage;
+using LowPolyWorldbuilder.Objects;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Terrain.Fields;
 using LowPolyWorldbuilder.Terrain.Materials;
@@ -47,6 +48,8 @@ namespace LowPolyWorldbuilder
         private WorldSettings _settings;
         [SerializeField, Tooltip("Foliage types used by this world. The index is the type ID stored with every instance: entries are only appended, never reordered.")]
         private List<FoliageType> _foliageTypes = new List<FoliageType>();
+        [SerializeField, Tooltip("Placed objects as last baked (written by the bake into the data folder).")]
+        private WorldObjectRegistry _objectRegistry;
 
         /// <summary>Stable identifier of the world.</summary>
         public string Guid => _guid;
@@ -116,6 +119,12 @@ namespace LowPolyWorldbuilder
         /// removed type leaves a null slot and IDs never change meaning.
         /// </summary>
         public IReadOnlyList<FoliageType> FoliageTypes => _foliageTypes;
+
+        /// <summary>
+        /// The placed objects as last baked (T-29): prototypes, records and merged materials. The bake writes it into the
+        /// data folder and sets it here, so builds include every mesh and material the baked chunks use.
+        /// </summary>
+        public WorldObjectRegistry ObjectRegistry { get => _objectRegistry; set => _objectRegistry = value; }
 
         /// <summary>The type ID of a foliage type, registering it at the end of <see cref="FoliageTypes"/> if needed.</summary>
         public int RegisterFoliageType(FoliageType type)

@@ -4,8 +4,10 @@ using System.Threading;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Foliage;
+using LowPolyWorldbuilder.Objects;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming;
+using LowPolyWorldbuilder.Streaming.Colliders;
 using LowPolyWorldbuilder.Streaming.Instancing;
 using LowPolyWorldbuilder.Streaming.Layers;
 using LowPolyWorldbuilder.Terrain.Materials;
@@ -30,6 +32,8 @@ namespace LowPolyWorldbuilder
         private PaletteBinder _palette;
         private InstanceBatchRenderer _foliageRenderer;
         private FoliageRenderSet _foliageSet;
+        private InstanceBatchRenderer _objectRenderer;
+        private ObjectRenderSet _objectSet;
         private AsyncOperation _containerUnload;
         private readonly List<AreaWatch> _watches = new List<AreaWatch>(4);
         private readonly List<IInterestSource> _ownSources = new List<IInterestSource>(2);
@@ -100,6 +104,8 @@ namespace LowPolyWorldbuilder
                 {
                     FoliageLayerIndex = Streamer.AddLayer(FoliageLayer);
                 }
+
+                CreateObjectLayers(archive, options);
 
                 Runner = Container.Root.AddComponent<WorldRunner>();
                 Runner.World = this;
@@ -173,6 +179,30 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Index of the foliage layer in the streamer, or -1.</summary>
         public int FoliageLayerIndex { get; } = -1;
+
+        /// <summary>
+        /// The placed-object layer (T-29): Instanced and Merged objects, or null if the world has no baked objects. Its
+        /// <see cref="ObjectLayer.Renderer"/> reports drawn instances and draw commands.
+        /// </summary>
+        public ObjectLayer ObjectLayer { get; private set; }
+
+        /// <summary>Index of the object layer in the streamer, or -1.</summary>
+        public int ObjectLayerIndex { get; private set; } = -1;
+
+        /// <summary>Collider proxies of placed objects within the collision radius (T-29, PO-06), or null.</summary>
+        public ObjectCollisionLayer ObjectCollisionLayer { get; private set; }
+
+        /// <summary>Index of the object collision layer in the streamer, or -1.</summary>
+        public int ObjectCollisionLayerIndex { get; private set; } = -1;
+
+        /// <summary>Collider proxies of collidable foliage types within the collision radius (T-29, FO-12), or null.</summary>
+        public FoliageCollisionLayer FoliageCollisionLayer { get; private set; }
+
+        /// <summary>Index of the foliage collision layer in the streamer, or -1.</summary>
+        public int FoliageCollisionLayerIndex { get; private set; } = -1;
+
+        /// <summary>The collider proxy pool shared by object and foliage collision (null if neither collides).</summary>
+        public ColliderProxyPool ColliderPool { get; private set; }
 
         /// <summary>The runtime root (RT-04).</summary>
         public RuntimeContainer Container { get; }
@@ -443,6 +473,12 @@ namespace LowPolyWorldbuilder
             _foliageSet = null;
             _foliageRenderer?.Dispose();
             _foliageRenderer = null;
+            _objectSet?.Dispose();
+            _objectSet = null;
+            _objectRenderer?.Dispose();
+            _objectRenderer = null;
+            ColliderPool?.Dispose();
+            ColliderPool = null;
             FarLayer?.Dispose();
             Source?.Dispose();
             if (_scope != null)
@@ -493,6 +529,53 @@ namespace LowPolyWorldbuilder
             return new FarTerrainLayer(Source, tiles, tileChunks, Container.Root.transform, _material, Settings.EffectiveFarDistance, reach, options.RenderLayer, _scope,
                 hideFlags: options.HideFlags);
         }
+
+        private void CreateObjectLayers(ChunkArchive archive, WorldLoadOptions options)
+        {
+            bool objects = false, foliage = false;
+            foreach (ChunkArchiveEntry e in archive.Entries)
+            {
+                objects |= e.Layer == BakeLayers.Objects;
+                foliage |= e.Layer == BakeLayers.Foliage;
+            }
+
+            WorldObjectRegistry registry = Asset != null ? Asset.ObjectRegistry : null;
+            if (objects && registry != null)
+            {
+                WorldResources resources = WorldResources.Load();
+                _objectRenderer = new InstanceBatchRenderer(4096, _scope);
+                _objectSet = new ObjectRenderSet(_objectRenderer, resources != null ? resources.FoliageShader : null);
+                _objectSet.Build(registry);
+                ObjectLayer = new ObjectLayer(Source, _objectSet, Container.Root.transform, _scope, options.HideFlags);
+                ObjectLayerIndex = Streamer.AddLayer(ObjectLayer);
+                var collision = new ObjectCollisionLayer(Source, registry, Pool(options), _scope);
+                if (collision.HasColliders)
+                {
+                    ObjectCollisionLayer = collision;
+                    ObjectCollisionLayerIndex = Streamer.AddLayer(collision);
+                }
+                else
+                {
+                    collision.Dispose();
+                }
+            }
+
+            if (foliage && Asset != null && Asset.FoliageTypes.Count > 0)
+            {
+                var layer = new FoliageCollisionLayer(Source, Asset.FoliageTypes, Pool(options), _scope);
+                if (layer.HasColliders)
+                {
+                    FoliageCollisionLayer = layer;
+                    FoliageCollisionLayerIndex = Streamer.AddLayer(layer);
+                }
+                else
+                {
+                    layer.Dispose();
+                }
+            }
+        }
+
+        private ColliderProxyPool Pool(WorldLoadOptions options) => ColliderPool ??= new ColliderProxyPool(Container.Root.transform, options.HideFlags);
 
         private FoliageLayer CreateFoliageLayer(ChunkArchive archive)
         {

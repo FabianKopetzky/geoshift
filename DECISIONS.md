@@ -1574,6 +1574,82 @@ Sorted transparency is not supported for foliage (BRG, thousands of instances).
 Product owner, 2026-12-12: foliage colliders (FO-12, scheduled in T-46) are built in T-29 together with the pooled
 collider proxies for placed objects. A note in the T-27 handoff named FO-35 for them by mistake.
 
+## T-29
+
+### T29-1 · Prototypes are found by content, not by prefab
+Objects whose meshes, materials, child transforms, LODs, colliders and render settings match share one
+`ObjectPrototype`, whether they are prefab instances, unpacked copies or plain GameObjects. Prefab overrides are
+therefore honoured without generated prefabs. The content hash rounds transform values to 1e-4 (rotated copies differ
+by float round-off, and −0 must equal 0) and identifies assets by GUID, file ID and import hash, so a reimported mesh
+rebakes its chunks. 200 copies of one rock give one prototype and one draw group.
+
+### T29-2 · A bake-generated registry asset holds prototypes and records (D-4)
+`Objects.WorldObjectRegistry` (`<data folder>/Objects.asset`, referenced from `WorldAsset.ObjectRegistry`) stores the
+prototypes with direct mesh and material references (resident, as D-4 says for the default provider), the records and
+the merged materials. Builds include it through the world asset. `ObjectRegistryStore.Update` collects the objects
+from the loaded scenes that hold the world before every bake; the asset is rewritten only when its hash changes and
+created only once the world has objects. Without an open World Scene (command-line bake) the last registry is baked
+again. The Play Mode fingerprint (T22) includes the scene's object hash, so moving an object rebakes before Play.
+T-30 adds the prefab registry and the provider interface for GameObject-mode objects.
+
+### T29-3 · The Auto heuristic
+PO-05: objects made only of Transform, MeshFilter, MeshRenderer, LODGroup, Box/Sphere/Capsule/Mesh colliders and World
+Object are batchable; anything else (scripts, rigidbodies, lights, missing scripts) is GameObject. A batchable Auto
+object is Instanced when its prototype is used at least 4 times (`ObjectCollector.InstancedThreshold`), has a LODGroup
+or a cull distance, or cannot be merged; otherwise Merged. GameObject records are baked (prefab, transform, layer,
+tag) but streamed only from T-30: until then their authoring objects stay active in Play Mode and in builds.
+
+### T29-4 · Merged meshes: per chunk and material, only what merging can honour
+The Merged objects of a chunk are combined in a Burst job into one mesh per material, layer and shadow setting
+(position, normal, colour, UV0; 32-bit indices; mirrored objects flip their winding). A merged mesh cannot cull single
+objects by distance, switch LODs per object, or belong to two chunks, so objects with a LODGroup, a cull distance or
+bounds over several chunks are drawn Instanced instead, even when Merged is requested (PO-07, CH-05). Merged meshes
+use the original materials through pooled standard renderers; tangents and UV1+ are dropped (BACKLOG).
+
+### T29-5 · Instanced objects use the foliage instancing path
+Each prototype is one `InstanceBatchRenderer` group with its LOD chain (a separate renderer from foliage). Materials
+are converted to `LPWFoliageLit` without wind or ground colour by `Streaming.Instancing.InstanceAssetCache`, which now
+also holds the surface copy and child-transform mesh baking that `FoliageRenderSet` used (no behaviour change for
+foliage). A LODGroup's last cull-off height becomes a draw distance at a 60° field of view; prototypes without a cull
+distance draw up to 1000 m. Vertex colours and custom DOTS shaders are not carried over (BACKLOG).
+
+### T29-6 · Objects spanning chunks: listed in each chunk, reference counted by GUID
+The bake lists an object in every chunk its XZ bounds overlap (a bounds ending exactly on an edge stays in one) and
+flags it shared. The visual layer draws shared objects from `ObjectInstanceTable` (one allocation, keyed by the GUID's
+64-bit key, a reference per active chunk, rewritten only when the set changes); the collision layer counts references
+the same way and keeps one set of proxies. Unshared instances stay in their chunk's own allocation.
+
+### T29-7 · Radii: objects with the terrain view, colliders with terrain collision
+Objects load within `LayerRadii.TerrainVisual` and are cut by each prototype's draw distance; collider proxies load
+within `LayerRadii.TerrainCollision`. A separate objects radius was not added: existing settings assets would read it
+as 0 and show no objects (BACKLOG).
+
+### T29-8 · Collider proxies are a shared pool in Streaming
+`Streaming.Colliders.ColliderTemplate` (Box, Sphere, Capsule, Mesh, relative to the root; shear is dropped) and
+`ColliderProxyPool` (one GameObject per collider, a free stack per kind) are shared by `ObjectCollisionLayer` and
+`FoliageCollisionLayer`, because content modules do not reference each other. Both apply templates over the frame
+budget. Mesh colliders cook when assigned; in players their meshes need Read/Write or prebaked collision (BACKLOG).
+Foliage (product owner, 2026-12-12): a type with *Collision* Capsule or Box uses the prefab's own capsule or box
+collider, otherwise a trunk capsule (radius 8 % of the crown width, 0.1 to 1 m) or a box around the bounds; Mesh uses
+the prefab's colliders. Types with Grass wind never collide.
+
+### T29-9 · Adoption in saved World Scenes, undoable
+Product owner, 2026-12-12: anything dropped anywhere is adopted and moved under `World/Objects`. On
+`hierarchyChanged`, scenes with a path and a World Authoring adopt root objects that have a renderer and no camera,
+light, reflection probe or Low Poly Worldbuilder component (managers, zones, exclusions), are not hidden and not
+EditorOnly. Children dropped straight under `Objects` get the component in place. Duplicated objects (same GUID) get a
+new GUID in hierarchy order, so the original keeps its own. Untitled scenes (tests, previews) are left alone.
+
+### T29-10 · Play Mode and builds
+When a world streams in Play Mode, the authoring copies of its Merged and Instanced objects are deactivated after the
+bootstraps are added (Play Mode reverts it), so nothing draws twice. Built scenes lose them (`WorldBuildProcessor`).
+Objects are matched by GUID against the registry's records.
+
+### T29-11 · Archive layer and statistics
+Objects use archive layer 3 (`BakeLayers.Objects`); `ObjectBlob` v1 holds instances (80 bytes, every mode so collision
+covers merged objects), merged sections, vertices and indices, LZ4-compressed. `BakeStatistics.ObjectInstances` counts
+records per chunk they overlap.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)
