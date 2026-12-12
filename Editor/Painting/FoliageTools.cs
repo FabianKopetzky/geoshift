@@ -109,6 +109,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
             _undo.BeginRecording();
             Painter.Recorder = _undo;
             Painter.WorldSeed = FoliagePainter.SeedOf(context.Asset);
+            FoliageScatterCommands.CollectExclusions(Painter.Exclusions);
             ActiveTypeIds(context, true, _typeIds);
         }
 

@@ -55,6 +55,8 @@ namespace LowPolyWorldbuilder.Foliage
         private static readonly int WindMaskId = Shader.PropertyToID("_WindMask");
         private static readonly int WindHeightId = Shader.PropertyToID("_WindHeight");
         private static readonly int WindResponseId = Shader.PropertyToID("_WindResponse");
+        private static readonly int GroundBlendId = Shader.PropertyToID("_GroundBlend");
+        private static readonly int GroundBlendTopId = Shader.PropertyToID("_GroundBlendTop");
 
         /// <summary>Culling bounds grow by this share for wind-animated types, so swaying tips are not culled early.</summary>
         public const float WindBoundsPadding = 0.2f;
@@ -93,18 +95,20 @@ namespace LowPolyWorldbuilder.Foliage
         {
             private readonly Material _source;
             private readonly FoliageMaterialWind _wind;
+            private readonly FoliageMaterialGround _ground;
 
-            public MaterialKey(Material source, FoliageMaterialWind wind)
+            public MaterialKey(Material source, FoliageMaterialWind wind, FoliageMaterialGround ground)
             {
                 _source = source;
                 _wind = wind;
+                _ground = ground;
             }
 
-            public bool Equals(MaterialKey other) => _source == other._source && _wind.Equals(other._wind);
+            public bool Equals(MaterialKey other) => _source == other._source && _wind.Equals(other._wind) && _ground.Equals(other._ground);
 
             public override bool Equals(object obj) => obj is MaterialKey other && Equals(other);
 
-            public override int GetHashCode() => (_source != null ? _source.GetHashCode() : 0) * 397 ^ _wind.GetHashCode();
+            public override int GetHashCode() => ((_source != null ? _source.GetHashCode() : 0) * 397 ^ _wind.GetHashCode()) * 31 ^ _ground.GetHashCode();
         }
 
         /// <summary>Creates the set for a renderer; <paramref name="shader"/> is normally <see cref="WorldResources.FoliageShader"/>.</summary>
@@ -254,7 +258,13 @@ namespace LowPolyWorldbuilder.Foliage
         /// The material drawn for a source material with the given wind settings (converted to the foliage shader on first
         /// use, once per source and wind setting). Custom wind keeps the source material.
         /// </summary>
-        public Material ConvertMaterial(Material source, FoliageMaterialWind wind)
+        public Material ConvertMaterial(Material source, FoliageMaterialWind wind) => ConvertMaterial(source, wind, default);
+
+        /// <summary>
+        /// The material drawn for a source material with the given wind and ground colour settings (FO-35, T-28), converted
+        /// once per source and setting. Custom wind keeps the source material and ignores ground blending.
+        /// </summary>
+        public Material ConvertMaterial(Material source, FoliageMaterialWind wind, FoliageMaterialGround ground)
         {
             if (wind.Mode == WindMode.Custom && source != null)
             {
@@ -268,12 +278,12 @@ namespace LowPolyWorldbuilder.Foliage
                 wind = default;
             }
 
-            if (source == null || _shader == null || (source.shader == _shader && wind.Mode == WindMode.None))
+            if (source == null || _shader == null || (source.shader == _shader && wind.Mode == WindMode.None && !ground.IsActive))
             {
                 return source;
             }
 
-            var key = new MaterialKey(source, wind);
+            var key = new MaterialKey(source, wind, ground);
             if (_converted.TryGetValue(key, out Material converted))
             {
                 return converted;
@@ -284,12 +294,14 @@ namespace LowPolyWorldbuilder.Foliage
                 // Already a foliage material: keep its settings and add the type's wind.
                 converted = new Material(source) { name = source.name + " (LPW Wind)", hideFlags = HideFlags.HideAndDontSave };
                 ApplyWind(converted, wind);
+                ApplyGround(converted, ground);
                 _converted.Add(key, converted);
                 return converted;
             }
 
             converted = new Material(_shader) { name = source.name + " (LPW Foliage)", hideFlags = HideFlags.HideAndDontSave };
             ApplyWind(converted, wind);
+            ApplyGround(converted, ground);
             int map = source.HasProperty(BaseMapId) ? BaseMapId : source.HasProperty(MainTexId) ? MainTexId : -1;
             if (map != -1)
             {
@@ -360,6 +372,24 @@ namespace LowPolyWorldbuilder.Foliage
             }
 
             return false;
+        }
+
+        /// <summary>The ground colour settings of a type's variant (blend height from the variant's LOD0 bounds).</summary>
+        public static FoliageMaterialGround GroundOf(FoliageType type, FoliageMeshSet meshes)
+        {
+            if (type == null || type.GroundBlend <= 0f)
+            {
+                return default;
+            }
+
+            float top = meshes != null ? math.max(0.01f, meshes.Bounds.max.y) : 1f;
+            return new FoliageMaterialGround(type.GroundBlend, top * math.saturate(type.GroundBlendHeight));
+        }
+
+        private static void ApplyGround(Material material, FoliageMaterialGround ground)
+        {
+            material.SetFloat(GroundBlendId, ground.Strength);
+            material.SetFloat(GroundBlendTopId, ground.Height);
         }
 
         private static void ApplyWind(Material material, FoliageMaterialWind wind)
@@ -436,6 +466,7 @@ namespace LowPolyWorldbuilder.Foliage
                 Layer = type.Layer,
             };
             FoliageMaterialWind wind = WindOf(type, meshes);
+            FoliageMaterialGround ground = GroundOf(type, meshes);
             int lods = math.min(meshes.Lods.Count, InstanceBatchRenderer.MaxLods);
             for (int l = 0; l < lods; l++)
             {
@@ -448,7 +479,7 @@ namespace LowPolyWorldbuilder.Foliage
 
                 foreach (FoliageMeshPart part in source.Parts)
                 {
-                    lod.Parts.Add(new InstanceDrawPart { Mesh = BakedMesh(part.Mesh, part.LocalToRoot), SubMesh = part.SubMesh, Material = ConvertMaterial(part.Material, wind) });
+                    lod.Parts.Add(new InstanceDrawPart { Mesh = BakedMesh(part.Mesh, part.LocalToRoot), SubMesh = part.SubMesh, Material = ConvertMaterial(part.Material, wind, ground) });
                 }
 
                 desc.Lods.Add(lod);
@@ -539,6 +570,7 @@ namespace LowPolyWorldbuilder.Foliage
             };
             float u = Hash.ToFloat01(Hash.Hash32(instance.Seed ^ 0xBB67AE85u));
             tint = info.BaseTint * math.lerp(new float4(1f), info.TintColor, u * info.TintVariation);
+            tint.w = instance.GroundMaterial; // ground palette index for ground colour blending (FO-35)
         }
     }
 

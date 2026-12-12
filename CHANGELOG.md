@@ -4,6 +4,44 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-28 · Foliage scatter rules, exclusion zones and ground colour
+- Scatter by rules (FO-14): *Tools > Low Poly Worldbuilder > Foliage > Scatter by Rules* fills the whole world, a box
+  or a polygon with a Foliage Type or Set. Rules: seed, density scale, slope, altitude and material filters (combined
+  with each type's own), clumping and clump size. Running it again replaces the target's instances in the region; the
+  same seed gives the same result. One undo step. `FoliagePainter.ScatterRegion` runs in parallel 32 m blocks.
+- `FoliageExclusion` component (FO-15): a box or polygon prism where painting and scatter place nothing. *Clear Foliage
+  Inside* in its inspector removes what is already there (one undo step). Handles edit the box and the corners.
+- Ground colour blending (FO-35): Foliage Types get *Ground Blend* and *Ground Blend Height*. The base of each plant
+  takes the palette colour of the ground it stands on (with the average of a textured entry). Repainting the ground
+  re-tints the plants after the stroke. New grass types start at 0.6.
+- `Foliage.FoliageVolumeShape`, `FoliageVolume`, `FoliageVolumeBuffer` (box and polygon volumes for jobs);
+  `FoliageScatterRules`, `FoliageRegionScatterJob`, `FoliageLineSolver` (the shared surface search),
+  `FoliageVolumeSelectJob`; `Editor.Painting.FoliageScatterCommands`, `FoliageScatterWindow`, `FoliageExclusionEditor`.
+- Gate:
+  - The *Forest Floor* set (pack grass and three plants, 4 : 1 : 1 : 1) over a 1 km² hilly region with clumping:
+    2,109,404 instances in 3.4 s. The rerun replaces them in 3.1 s with an identical hash (30DEAF16877B1D89), and a
+    fresh grid and a second test run give the same hash. Seed 8 gives a different layout of the same density
+    (2,104,974).
+  - A rotated box and a polygon exclusion keep 0 instances inside (6,743 in a ring around the box). Painting over a
+    volume leaves it empty; *Clear Inside* removes both types inside it.
+  - Grass on red soil renders red at the base (mean chroma r 0.63, b 0.15). After the ground is repainted blue, the
+    stroke-end refresh re-tints it (r 0.17, b 0.59) (Logs/LPW/Screens/T-28_Ground_*.png). Scatter, re-scatter and
+    clear undo and redo exactly.
+
+**How to use:**
+1. Open a World Scene. Open *Tools > Low Poly Worldbuilder > Foliage > Scatter by Rules*.
+2. Choose a *Foliage Set* (for example a Forest Floor set made with *Create > Low Poly Worldbuilder > Foliage Set*) or a
+   single *Foliage Type*.
+3. Pick the region: *Whole World*, *Box* (drag the green box handles in the Scene view, or *Centre on Scene View*) or
+   *Polygon* (drag the corners; Shift+click on the terrain adds a corner).
+4. Set the rules: seed, density scale, slope, altitude, allowed materials, clumping (0 even, 1 patchy) and clump size.
+   Press *Scatter*. Press it again with another seed for a new layout; Ctrl+Z undoes it.
+5. Keep foliage off roads and buildings: *Add Component > Low Poly Worldbuilder > Foliage Exclusion* on any
+   GameObject, choose Box or Polygon and size it with the handles. Painting and scatter skip it. *Clear Foliage Inside*
+   removes plants already there.
+6. Ground colour: on a Foliage Type, raise *Ground Blend* (0.4 to 0.8 suits grass) and set how far up it reaches with
+   *Ground Blend Height*. Paint the terrain under the grass and watch the base colour follow after the stroke.
+
 ### T-27 · Wind system
 - `Wind.WindSystem` (WI-01, WI-02): global wind (direction, strength, gust speed, turbulence, gusts, gust frequency,
   gust size) plus up to 16 zones, written as global shader data. Time and global wind go up every frame; the zone array

@@ -116,6 +116,12 @@ namespace LowPolyWorldbuilder.Editor.Painting
         private NativeList<float3> _tilePositions;
         private NativeList<FoliageInstance> _tileInstances;
         private readonly List<int2> _tiles = new List<int2>();
+        private readonly Dictionary<int2, int> _tileBucket = new Dictionary<int2, int>();
+        private readonly List<int> _bucketCounts = new List<int>();
+        private readonly FoliageVolumeBuffer _exclusions;
+        private readonly FoliageVolumeBuffer _region;
+        private NativeList<int3> _bricks;
+        private NativeList<FoliageScatterBlock> _blocks;
 
         /// <summary>Creates a painter with its own native memory.</summary>
         public FoliagePainter()
@@ -135,7 +141,26 @@ namespace LowPolyWorldbuilder.Editor.Painting
             _instances = new NativeList<FoliageInstance>(1024, Allocator.Persistent);
             _tilePositions = new NativeList<float3>(1024, Allocator.Persistent);
             _tileInstances = new NativeList<FoliageInstance>(1024, Allocator.Persistent);
+            _bricks = new NativeList<int3>(256, Allocator.Persistent);
+            _blocks = new NativeList<FoliageScatterBlock>(64, Allocator.Persistent);
+            _exclusions = new FoliageVolumeBuffer(_scope);
+            _region = new FoliageVolumeBuffer(_scope);
         }
+
+        /// <summary>
+        /// Exclusion volumes (FO-15, T-28): painting and scatter place nothing inside them. Callers fill it (usually from
+        /// the scene's <see cref="FoliageExclusion"/> components, <see cref="Editor.Painting.FoliageScatterCommands.CollectExclusions"/>) before an operation.
+        /// </summary>
+        public FoliageVolumeBuffer Exclusions => _exclusions;
+
+        /// <summary>Edge length in metres of the parallel blocks of <see cref="ScatterRegion"/>.</summary>
+        public const float ScatterBlockSize = 32f;
+
+        /// <summary>Instances removed by the replace step of the last <see cref="ScatterRegion"/>.</summary>
+        public int LastScatterRemoved { get; private set; }
+
+        /// <summary>Milliseconds of the last <see cref="ScatterRegion"/>.</summary>
+        public float LastScatterMilliseconds { get; private set; }
 
         /// <summary>Told before a tile changes (undo); may be null.</summary>
         public IFoliageEditRecorder Recorder { get; set; }
@@ -188,7 +213,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
                 new FoliageScatterJob
                 {
                     Field = field.Snapshot, Shape = shape, Density = bt.Density, Strength = strength, Salt = TypeSalt(WorldSeed, bt.Type),
-                    Filter = FoliageScatterFilter.For(bt.Type), ExistingSeeds = _seeds, Candidates = _candidates,
+                    Filter = FoliageScatterFilter.For(bt.Type), ExistingSeeds = _seeds, Candidates = _candidates, Exclusions = _exclusions.AsSet(),
                 }.Run();
                 scatter += clock.Elapsed.TotalMilliseconds;
                 clock.Restart();
@@ -209,6 +234,248 @@ namespace LowPolyWorldbuilder.Editor.Painting
             LastPaintMilliseconds = new float3((float)scatter, (float)occupancy, (float)place);
             UpdateTracking();
             return added;
+        }
+
+        /// <summary>
+        /// Scatter by rules (FO-14, T-28) over a region: first removes the instances of <paramref name="types"/> inside it,
+        /// then places each type at its density × <see cref="FoliageScatterRules.DensityScale"/> (× its share for sets,
+        /// already in <see cref="FoliageBrushType.Density"/>), with the rules' filters, clumping and seed, outside every
+        /// <see cref="Exclusions"/> volume. The same rules over the same terrain give the same instances, so running it
+        /// again changes nothing. Instances of other types stay.
+        /// </summary>
+        /// <param name="field">The terrain.</param>
+        /// <param name="grid">The foliage.</param>
+        /// <param name="region">The region shape and its placement; null scatters over <paramref name="worldBounds"/>.</param>
+        /// <param name="regionToWorld">Local to world matrix of <paramref name="region"/>.</param>
+        /// <param name="worldBounds">The world's bounds (limits every scatter).</param>
+        /// <param name="extent">The world's tiles: blocks outside them are skipped (implicit ground continues beyond the
+        /// tiles). A default (not created) extent skips nothing.</param>
+        /// <param name="types">The types and their densities.</param>
+        /// <param name="rules">Filters, density scale, clumping and seed.</param>
+        /// <returns>Instances added.</returns>
+        public int ScatterRegion(TerrainField field, FoliageGrid grid, FoliageVolumeShape region, Matrix4x4 regionToWorld, Aabb worldBounds,
+            in TileExtent extent, IReadOnlyList<FoliageBrushType> types, FoliageScatterRules rules)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            rules ??= new FoliageScatterRules();
+            _region.Clear();
+            if (region != null)
+            {
+                _region.Add(region, regionToWorld);
+            }
+            else
+            {
+                _region.AddBox(worldBounds);
+            }
+
+            if (_region.Count == 0)
+            {
+                LastScatterRemoved = 0;
+                return 0;
+            }
+
+            Aabb bounds = _region[0].WorldBounds;
+            bounds = new Aabb(math.max(bounds.Min, worldBounds.Min), math.min(bounds.Max, worldBounds.Max));
+            if (!bounds.IsValid)
+            {
+                LastScatterRemoved = 0;
+                return 0;
+            }
+
+            // Replace: the types' instances inside the region go first (FO-14 re-runnable, product owner 2026-12-12).
+            var ids = new HashSet<int>();
+            foreach (FoliageBrushType bt in types)
+            {
+                if (bt.Type != null)
+                {
+                    ids.Add(bt.TypeId);
+                }
+            }
+
+            LastScatterRemoved = RemoveInside(grid, _region.AsSet(), 0, bounds, ids);
+            BuildBlocks(field, bounds, extent);
+            uint rulesSeed = Hash.Hash32(new int2(rules.Seed, 0x5CA7), 0x7E57u);
+            int added = 0;
+            foreach (FoliageBrushType bt in types)
+            {
+                float density = bt.Density * math.max(0f, rules.DensityScale);
+                if (bt.Type == null || density <= 0f || bt.Type.Variants.Count == 0 || _blocks.Length == 0)
+                {
+                    continue;
+                }
+
+                float radius = math.max(FoliageScatterJob.OccupancyRadius(density), bt.Type.MinSpacing);
+                Gather(grid, bounds.Min - radius - 1f, bounds.Max + radius + 1f, bt.TypeId);
+                var stream = new NativeStream(_blocks.Length, Allocator.TempJob);
+                try
+                {
+                    new FoliageRegionScatterJob
+                    {
+                        Field = field.Snapshot, Blocks = _blocks.AsArray(), Density = density, Salt = Hash.Combine(TypeSalt(WorldSeed, bt.Type), rulesSeed),
+                        Filter = rules.FilterFor(bt.Type), Region = _region.AsSet(), Exclusions = _exclusions.AsSet(), Clumping = rules.Clumping,
+                        ClumpSize = rules.ClumpSize, ClumpSeed = rules.ClumpSeed, Output = stream.AsWriter(),
+                    }.Schedule(_blocks.Length, 1).Complete();
+
+                    _candidates.Clear();
+                    NativeStream.Reader reader = stream.AsReader();
+                    for (int b = 0; b < _blocks.Length; b++)
+                    {
+                        int n = reader.BeginForEachIndex(b);
+                        for (int i = 0; i < n; i++)
+                        {
+                            _candidates.Add(reader.Read<FoliageCandidate>());
+                        }
+
+                        reader.EndForEachIndex();
+                    }
+                }
+                finally
+                {
+                    stream.Dispose();
+                }
+
+                if (_candidates.Length == 0)
+                {
+                    continue;
+                }
+
+                _accepted.Clear();
+                new FoliageOccupancyJob { Existing = _existing.AsArray(), ExistingSeeds = _seeds, Candidates = _candidates.AsArray(), Radius = radius, Accepted = _accepted }.Run();
+                FoliageBrushType placed = bt;
+                placed.Density = density;
+                added += Place(grid, placed);
+            }
+
+            UpdateTracking();
+            LastScatterMilliseconds = (float)clock.Elapsed.TotalMilliseconds;
+            return added;
+        }
+
+        /// <summary>
+        /// Removes the instances of <paramref name="types"/> (null: every type) inside volume <paramref name="index"/> of
+        /// <paramref name="volumes"/> (-1: inside any), for example under an exclusion volume (FO-15 <i>Clear</i>).
+        /// </summary>
+        /// <param name="grid">The foliage.</param>
+        /// <param name="volumes">The volumes.</param>
+        /// <param name="index">The volume, or -1 for all.</param>
+        /// <param name="bounds">World box enclosing the volumes tested (limits the tiles visited).</param>
+        /// <param name="types">Type IDs to remove; null removes every type.</param>
+        /// <returns>Instances removed.</returns>
+        public int RemoveInside(FoliageGrid grid, FoliageVolumeSet volumes, int index, Aabb bounds, ICollection<int> types)
+        {
+            if (!BuildMask(types) || volumes.Count == 0)
+            {
+                return 0;
+            }
+
+            int removed = 0;
+            int2 min = grid.WorldToTile(bounds.Min), max = grid.WorldToTile(bounds.Max);
+            for (int z = min.y; z <= max.y; z++)
+            {
+                for (int x = min.x; x <= max.x; x++)
+                {
+                    var coord = new int2(x, z);
+                    FoliageTile tile = grid.GetTile(coord);
+                    if (tile == null || tile.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    _selected.Clear();
+                    new FoliageVolumeSelectJob { Instances = tile.Instances, Quantizer = tile.Quantizer, Volumes = volumes, Index = index, TypeMask = _mask.AsArray(), Indices = _selected }.Run();
+                    if (_selected.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    Recorder?.BeforeTileWrite(grid, coord);
+                    tile.RemoveRange(_selected.AsArray());
+                    grid.MarkDirty(coord);
+                    removed += _selected.Length;
+                }
+            }
+
+            return removed;
+        }
+
+        // Blocks of ScatterBlockSize over the region's XZ; each spans the stored bricks of its column (plus the implicit
+        // ground level), so empty sky and deep rock are not scanned.
+        private void BuildBlocks(TerrainField field, Aabb bounds, in TileExtent extent)
+        {
+            _blocks.Clear();
+            float s = ScatterBlockSize;
+            var bmin = (int2)math.floor(bounds.Min.xz / s);
+            var bmax = (int2)math.floor(bounds.Max.xz / s);
+            int2 size = bmax - bmin + 1;
+            int count = size.x * size.y;
+            if (count <= 0 || count > 1 << 22)
+            {
+                return;
+            }
+
+            var low = new int[count];
+            var high = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                low[i] = int.MaxValue;
+                high[i] = int.MinValue;
+            }
+
+            float brick = field.BrickSize * field.VoxelSize;
+            _bricks.Clear();
+            field.GetBrickCoords(_bricks);
+            for (int i = 0; i < _bricks.Length; i++)
+            {
+                int3 b = _bricks[i];
+                float2 lo = new float2(b.x, b.z) * brick, hi = lo + brick;
+                var first = (int2)math.floor(lo / s) - bmin;
+                var last = (int2)math.floor((hi - 1e-4f) / s) - bmin;
+                first = math.max(first, 0);
+                last = math.min(last, size - 1);
+                for (int z = first.y; z <= last.y; z++)
+                {
+                    for (int x = first.x; x <= last.x; x++)
+                    {
+                        int k = z * size.x + x;
+                        low[k] = math.min(low[k], b.y);
+                        high[k] = math.max(high[k], b.y);
+                    }
+                }
+            }
+
+            bool ground = field.GroundBrickY != FieldConstants.NoGround;
+            for (int z = 0; z < size.y; z++)
+            {
+                for (int x = 0; x < size.x; x++)
+                {
+                    int k = z * size.x + x;
+                    int lo = low[k], hi = high[k];
+                    if (ground)
+                    {
+                        lo = math.min(lo, field.GroundBrickY - 1);
+                        hi = math.max(hi, field.GroundBrickY);
+                    }
+
+                    if (lo > hi)
+                    {
+                        continue; // nothing stored and no ground: all air
+                    }
+
+                    float2 xz0 = (new float2(x, z) + bmin) * s, xz1 = xz0 + s;
+                    if (extent.IsCreated && !extent.ContainsColumn((int2)math.floor((xz0 + 0.5f * s) / field.VoxelSize), field.BrickShift))
+                    {
+                        continue;
+                    }
+
+                    float y0 = (lo - 1) * brick, y1 = (hi + 2) * brick;
+                    var min = new float3(math.max(xz0.x, bounds.Min.x), math.max(y0, bounds.Min.y), math.max(xz0.y, bounds.Min.z));
+                    var max = new float3(math.min(xz1.x, bounds.Max.x), math.min(y1, bounds.Max.y), math.min(xz1.y, bounds.Max.z));
+                    if (math.all(min < max))
+                    {
+                        _blocks.Add(new FoliageScatterBlock { Min = min, Max = max });
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -747,6 +1014,10 @@ namespace LowPolyWorldbuilder.Editor.Painting
             _instances.Dispose();
             _tilePositions.Dispose();
             _tileInstances.Dispose();
+            _bricks.Dispose();
+            _blocks.Dispose();
+            _exclusions.Dispose();
+            _region.Dispose();
             _raycaster.Dispose();
             _scope.UntrackContainer(_token);
             _scope.Dispose();
@@ -832,29 +1103,49 @@ namespace LowPolyWorldbuilder.Editor.Painting
                 variations.Dispose();
             }
 
-            // Bulk add per tile (a dab touches a few tiles).
+            // Bulk add per tile: bucket the outputs by tile (a dab touches a few tiles, a region scatter many).
             int added = 0;
             _tiles.Clear();
+            _tileBucket.Clear();
+            _bucketCounts.Clear();
+            var bucketOf = new int[_positions.Length];
             for (int i = 0; i < _positions.Length; i++)
             {
                 int2 t = grid.WorldToTile(_positions[i]);
-                if (!_tiles.Contains(t))
+                if (!_tileBucket.TryGetValue(t, out int b))
                 {
+                    b = _tiles.Count;
+                    _tileBucket.Add(t, b);
                     _tiles.Add(t);
+                    _bucketCounts.Add(0);
                 }
+
+                bucketOf[i] = b;
+                _bucketCounts[b]++;
             }
 
-            foreach (int2 t in _tiles)
+            var order = new int[_positions.Length];
+            var start = new int[_tiles.Count + 1];
+            for (int b = 0; b < _tiles.Count; b++)
             {
+                start[b + 1] = start[b] + _bucketCounts[b];
+            }
+
+            var fill = (int[])start.Clone();
+            for (int i = 0; i < _positions.Length; i++)
+            {
+                order[fill[bucketOf[i]]++] = i;
+            }
+
+            for (int b = 0; b < _tiles.Count; b++)
+            {
+                int2 t = _tiles[b];
                 _tilePositions.Clear();
                 _tileInstances.Clear();
-                for (int i = 0; i < _positions.Length; i++)
+                for (int j = start[b]; j < start[b + 1]; j++)
                 {
-                    if (grid.WorldToTile(_positions[i]).Equals(t))
-                    {
-                        _tilePositions.Add(_positions[i]);
-                        _tileInstances.Add(_instances[i]);
-                    }
+                    _tilePositions.Add(_positions[order[j]]);
+                    _tileInstances.Add(_instances[order[j]]);
                 }
 
                 Recorder?.BeforeTileWrite(grid, t);

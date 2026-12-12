@@ -2,7 +2,9 @@
 // Streaming.Instancing can draw it. Per-instance data: unity_ObjectToWorld and _LPWInstanceTint. Normals come from the
 // object-to-world matrix (no inverse matrix is uploaded). Ambient light comes from _LPW_SH* globals set by the renderer,
 // because BRG draws have no per-object probe data. Wind (T-27): Shaders/Include/LPWWind.hlsl moves vertices in every pass
-// when _WindMode is not None (a uniform branch; types without wind skip the wind code).
+// when _WindMode is not None (a uniform branch; types without wind skip the wind code). Ground colour (T-28, FO-35): with
+// _GroundBlend above 0 the base of the mesh blends toward the palette colour of the ground material, whose index the
+// renderer stores in the alpha of _LPWInstanceTint.
 Shader "LowPolyWorldbuilder/FoliageLit"
 {
     Properties
@@ -20,6 +22,9 @@ Shader "LowPolyWorldbuilder/FoliageLit"
         [Enum(HeightAbovePivot, 0, VertexColor, 1)] _WindMask("Wind Mask", Float) = 0
         _WindHeight("Wind Mask Height", Float) = 1
         _WindResponse("Wind Response", Range(0, 2)) = 1
+        [Header(Ground Colour)]
+        _GroundBlend("Ground Blend", Range(0, 1)) = 0
+        _GroundBlendTop("Ground Blend Top", Float) = 0.5
     }
 
     SubShader
@@ -42,6 +47,8 @@ Shader "LowPolyWorldbuilder/FoliageLit"
             float _WindMask;
             float _WindHeight;
             float _WindResponse;
+            float _GroundBlend;
+            float _GroundBlendTop;
         CBUFFER_END
 
         #ifdef UNITY_DOTS_INSTANCING_ENABLED
@@ -55,6 +62,21 @@ Shader "LowPolyWorldbuilder/FoliageLit"
         SAMPLER(sampler_BaseMap);
 
         #include "../Include/LPWWind.hlsl"
+        #include "../Include/LPWCommon.hlsl"
+
+        // Ground colour of an instance (rgb) and its blend weight at this vertex (a): the palette top colour of the
+        // ground material, times the mean of its albedo texture (the smallest mip).
+        half4 LPW_FoliageGround(float3 positionOS, float groundIndex)
+        {
+            if (_GroundBlend <= 0.0)
+                return half4(0, 0, 0, 0);
+            float weight = _GroundBlend * (1.0 - smoothstep(0.0, max(_GroundBlendTop, 1e-3), positionOS.y));
+            float4 top = LPW_PaletteParam(clamp(round(groundIndex), 0.0, LPW_PALETTE_SIZE - 1.0), 2);
+            float3 color = top.rgb;
+            if (top.a >= 0.0)
+                color *= SAMPLE_TEXTURE2D_ARRAY_LOD(_LPW_AlbedoArray, sampler_LPW_AlbedoArray, float2(0.5, 0.5), top.a, 16).rgb;
+            return half4(color, weight);
+        }
 
         // World position of a vertex with the material's wind applied.
         float3 LPW_FoliageWindWS(float3 positionOS, float4 color)
@@ -153,6 +175,7 @@ Shader "LowPolyWorldbuilder/FoliageLit"
                 half4 tint : TEXCOORD3;
                 half3 ambient : TEXCOORD4;
                 float fogFactor : TEXCOORD5;
+                half4 ground : TEXCOORD6;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -167,6 +190,7 @@ Shader "LowPolyWorldbuilder/FoliageLit"
                 output.normalWS = LPW_FoliageNormalWS(input.normalOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.tint = (half4)_LPWInstanceTint;
+                output.ground = LPW_FoliageGround(input.positionOS.xyz, _LPWInstanceTint.a);
                 output.ambient = LPW_FoliageAmbient(output.normalWS);
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);
                 return output;
@@ -190,7 +214,7 @@ Shader "LowPolyWorldbuilder/FoliageLit"
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
                 SurfaceData surface = (SurfaceData)0;
-                surface.albedo = albedo.rgb * input.tint.rgb;
+                surface.albedo = lerp(albedo.rgb * input.tint.rgb, input.ground.rgb, input.ground.a);
                 surface.metallic = _Metallic;
                 surface.smoothness = _Smoothness;
                 surface.occlusion = 1;

@@ -110,6 +110,9 @@ namespace LowPolyWorldbuilder.Foliage
         /// <summary>Seeds already placed for this type near the brush: their candidates are skipped before refining.</summary>
         [ReadOnly] public NativeParallelHashSet<uint> ExistingSeeds;
 
+        /// <summary>Exclusion volumes (FO-15): no candidate inside any of them. May be empty, but must be created.</summary>
+        public FoliageVolumeSet Exclusions;
+
         /// <summary>Output, appended in a fixed order (axis, then cell).</summary>
         public NativeList<FoliageCandidate> Candidates;
 
@@ -131,6 +134,7 @@ namespace LowPolyWorldbuilder.Foliage
             float g = GridSpacing(Density);
             float voxel = Field.VoxelSize;
             var sampler = new FieldSampler(Field);
+            var solver = new FoliageLineSolver { Voxel = voxel, Filter = Filter, Exclusions = Exclusions };
             float3 centre = Shape.Center;
             float r2 = Shape.BoundingRadius * Shape.BoundingRadius;
             var crossings = new NativeList<int>(1024, Allocator.Temp);
@@ -182,7 +186,7 @@ namespace LowPolyWorldbuilder.Foliage
                         int2 range = columnStart[c];
                         if (range.x < 0)
                         {
-                            range = Scan(ref sampler, ref crossings, axis, u, v, col + vmin, k0, k1);
+                            range = FoliageLineSolver.Scan(ref sampler, ref crossings, axis, u, v, col + vmin, k0, k1);
                             columnStart[c] = range;
                         }
 
@@ -211,7 +215,7 @@ namespace LowPolyWorldbuilder.Foliage
                                 continue;
                             }
 
-                            lastCell = Solve(ref sampler, p, axis, u, v, k, lastCell, seed);
+                            lastCell = solver.Solve(ref sampler, p, axis, u, v, k, lastCell, seed, ref Candidates);
                         }
                     }
                 }
@@ -220,9 +224,29 @@ namespace LowPolyWorldbuilder.Foliage
             crossings.Dispose();
             columnStart.Dispose();
         }
+    }
 
-        // Sign changes along one voxel column: appended to crossings; returns (start, count).
-        private static int2 Scan(ref FieldSampler sampler, ref NativeList<int> crossings, int axis, int u, int v, int2 column, int k0, int k1)
+    /// <summary>
+    /// The surface search shared by the brush scatter (<see cref="FoliageScatterJob"/>) and the region scatter
+    /// (<see cref="FoliageRegionScatterJob"/>): column scans for sign changes and the exact crossing of a grid line, with
+    /// the placement filters, the optional region and the exclusion volumes applied to the final point.
+    /// </summary>
+    public struct FoliageLineSolver
+    {
+        /// <summary>Voxel size of the field.</summary>
+        public float Voxel;
+
+        /// <summary>Placement filters.</summary>
+        public FoliageScatterFilter Filter;
+
+        /// <summary>Exclusion volumes: no candidate inside any of them.</summary>
+        public FoliageVolumeSet Exclusions;
+
+        /// <summary>Region: when it holds a volume, candidates must lie inside volume 0. Default (empty) means anywhere.</summary>
+        public FoliageVolumeSet Region;
+
+        /// <summary>Sign changes along one voxel column: appended to <paramref name="crossings"/>; returns (start, count).</summary>
+        public static int2 Scan(ref FieldSampler sampler, ref NativeList<int> crossings, int axis, int u, int v, int2 column, int k0, int k1)
         {
             int start = crossings.Length;
             int3 c = int3.zero;
@@ -245,11 +269,15 @@ namespace LowPolyWorldbuilder.Foliage
             return new int2(start, crossings.Length - start);
         }
 
-        // Along an axis-aligned line, trilinear interpolation is linear inside each cell: with the line's bilinear
-        // values at the cell layers k - 1 .. k + 2 the crossing is exact. Returns the cell of the crossing handled.
-        private int Solve(ref FieldSampler sampler, float3 p, int axis, int u, int v, int k, int lastCell, uint seed)
+        /// <summary>
+        /// Solves the crossing of a grid line near column crossing <paramref name="k"/> and appends a candidate to
+        /// <paramref name="output"/> if it passes. Along an axis-aligned line, trilinear interpolation is linear inside each
+        /// cell: with the line's bilinear values at the cell layers k - 1 .. k + 2 the crossing is exact.
+        /// </summary>
+        /// <returns>The cell of the crossing handled (pass it back as <paramref name="lastCell"/> for the same line).</returns>
+        public int Solve(ref FieldSampler sampler, float3 p, int axis, int u, int v, int k, int lastCell, uint seed, ref NativeList<FoliageCandidate> output)
         {
-            float voxel = Field.VoxelSize;
+            float voxel = Voxel;
             float fu = p[u] / voxel, fv = p[v] / voxel;
             int iu = (int)math.floor(fu), iv = (int)math.floor(fv);
             fu -= iu;
@@ -293,15 +321,15 @@ namespace LowPolyWorldbuilder.Foliage
             float3 normal = CellNormal(ref sampler, axis, u, v, iu, iv, cell, fu, fv, s);
             float3 n = math.abs(normal);
             int dominant = n.x >= n.y && n.x >= n.z ? 0 : n.y >= n.z ? 1 : 2;
-            if (dominant != axis || Hash.ToFloat01(seed) >= 1f / (Oversample * n[axis]))
+            if (dominant != axis || Hash.ToFloat01(seed) >= 1f / (FoliageScatterJob.Oversample * n[axis]))
             {
                 return cell;
             }
 
             Voxel inside = sampler.GetVoxel((int3)math.floor((p - normal * (0.5f * voxel)) / voxel));
-            if (Filter.Accepts(p, normal, inside.MatA))
+            if (Filter.Accepts(p, normal, inside.MatA) && (Region.Count == 0 || Region.Contains(0, p)) && !Exclusions.ContainsAnyNear(p, FoliageOccupancyJob.QuantizationTolerance))
             {
-                Candidates.Add(new FoliageCandidate { Position = p, Normal = normal, Seed = seed, Material = inside.MatA });
+                output.Add(new FoliageCandidate { Position = p, Normal = normal, Seed = seed, Material = inside.MatA });
             }
 
             return cell;

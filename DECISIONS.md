@@ -1512,6 +1512,62 @@ and a still camera. `WindBenchmarkRecorder` switches the wind quality between Hi
 after each switch, and compares `FrameTiming.cpuMainThreadFrameTime` medians. Interleaving cancels thermal and
 background drift.
 
+## T-28
+
+### T28-1 · Scatter by rules replaces the target's instances in the region
+Product owner, 2026-12-12: running a scatter again *replaces*. `FoliagePainter.ScatterRegion` first removes the
+instances of the target types inside the region (`FoliageVolumeSelectJob`), then places new ones; other types and
+hand-painted instances of other types stay. The same rules give the same instances, so a rerun changes nothing.
+Persistent rule assets (a scene component that remembers region, filters and seed) were not chosen; the window keeps
+its last settings for the session.
+
+### T28-2 · The region scatter shares the painting grid and runs in parallel blocks
+The ticket asks for a Burst job over surface-band voxels with a hashed jitter per voxel. Instead the region scatter reuses
+the painting candidate grid (T25-1): one jittered point per grid cell and axis, its seed fixed by the cell. Painting and
+scatter therefore place the same plants at the same density, and a scatter is a deterministic function of the world
+position, not of thread order. The region is split into 32 m XZ blocks (`FoliagePainter.ScatterBlockSize`); each block
+spans the stored bricks of its column plus the implicit ground level, so sky and deep rock are not scanned. A block
+owns the candidates whose coarse point lies in its half-open box, and writes them to its own `NativeStream` index; the
+output is read back in block order. `FoliageLineSolver` holds the surface search both jobs use. Blocks outside the
+world's tiles are skipped (implicit ground continues beyond them).
+
+### T28-3 · Rules combine with each type's own filters
+`FoliageScatterRules` (seed, density scale, slope, altitude, material mask, clumping, clump size) intersect with the
+type's filters: a rule can narrow a type's range but not widen it. The rules seed is mixed into the grid salt
+(world seed, type GUID, rules seed), so another seed gives another layout of the same density. For a Foliage Set, each
+type scatters at its density × its share of the set (FO-03).
+
+### T28-4 · Clumping is a noise weight on the thinning hash
+Each candidate is kept when its seed hash is below `1 − clumping × (1 − smoothstep(0.4, 0.6, n))`, with `n` 3D Perlin
+noise at the candidate over the clump size. Full clumping leaves bare ground where the noise is low and the full
+density where it is high (about half the mean density). The same hash thins brush strength, so scatter and paint layouts
+nest.
+
+### T28-5 · Exclusion volumes: box or polygon prism, cleared on demand
+Product owner, 2026-12-12: `FoliageExclusion` (box, rotated with its transform, or a polygon in local XZ with a height
+range) blocks painting and scatter at all times. Instances already inside are removed only by *Clear Foliage Inside*
+(inspector button, one undo step). Spline shapes for roads are left to the road and zone tickets. The test uses the final
+position with a 2 cm margin in X and Z (`ContainsAnyNear`), so quantising a stored position never moves an instance
+inside. Volumes are collected from the open scenes at stroke or scatter start (no static registry).
+
+### T28-6 · Ground colour: index in the instance tint, settings on the material
+FO-35 and the ticket: the base of grass and small plants blends toward the palette colour of the ground material
+(`FoliageInstance.GroundMaterial`, T-23). The renderer's per-instance `_LPWInstanceTint` has an unused alpha; it now
+carries the ground index, so no new per-instance data is uploaded. Strength (`FoliageType.GroundBlend`, 0 = off) and
+fade height (`GroundBlendHeight`, share of the variant's LOD0 height) are material properties, cached per source
+material, wind and ground setting (`FoliageMaterialGround`), like wind (T27-2). The vertex shader reads the palette's
+top colour (row 2 of `_LPW_PaletteParams`) times the mean of its albedo slice (smallest mip), so textured entries blend
+toward their average colour. New grass types get `GroundBlend = 0.6`. Per-voxel terrain tint (T-14) is not included.
+
+### T28-7 · Repainting re-tints through the T-26 stroke hook
+Painting terrain materials already ends with `FieldUndoStack.StrokeRecorded`, and `FoliageConformService` refreshes the
+ground material of every instance in the stroke's bounds (T-26, product owner 2026-12-11). Changed tiles re-upload, and
+the new index changes the tint. No new hook was needed.
+
+### T28-8 · Tree colliders move to T-29
+Product owner, 2026-12-12: foliage colliders (FO-12, scheduled in T-46) are built in T-29 together with the pooled
+collider proxies for placed objects. A note in the T-27 handoff named FO-35 for them by mistake.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

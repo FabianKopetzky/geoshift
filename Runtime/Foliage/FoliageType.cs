@@ -115,6 +115,15 @@ namespace LowPolyWorldbuilder.Foliage
         [Range(0f, 1f)] public float TintVariation;
 
         /// <summary>
+        /// Ground colour blending (FO-35, T-28): how strongly the base of each instance takes the palette colour of the
+        /// ground it stands on (0 = off). Repainting the ground re-tints the plants after the stroke.
+        /// </summary>
+        [Header("Ground colour"), Range(0f, 1f)] public float GroundBlend;
+
+        /// <summary>Share of the mesh height (from the pivot up) over which the ground colour fades out.</summary>
+        [Range(0.05f, 1f)] public float GroundBlendHeight = 0.5f;
+
+        /// <summary>
         /// Wind mode (WI-03, T-27): how the foliage shader animates the type. None never moves; Custom draws the prefab's own
         /// material unchanged (its shader adds wind with the LPW Wind subgraph and must support DOTS instancing).
         /// </summary>

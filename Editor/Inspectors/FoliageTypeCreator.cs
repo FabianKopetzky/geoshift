@@ -71,6 +71,7 @@ namespace LowPolyWorldbuilder.Editor.Inspectors
                 type.Variation.AlignToNormal = 0.8f;
                 type.DrawDistance = 120f;
                 type.CastShadows = UnityEngine.Rendering.ShadowCastingMode.Off;
+                type.GroundBlend = 0.6f;
             }
         }
 
