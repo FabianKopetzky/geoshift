@@ -194,6 +194,31 @@ namespace LowPolyWorldbuilder.Tests
         }
 
         [Test]
+        public void TransparentSourceMaterialsAreDrawnAlphaClipped()
+        {
+            var renderer = new InstanceBatchRenderer(16, _scope);
+            _dispose.Add(renderer);
+            var set = new FoliageRenderSet(renderer, WorldResources.Load().FoliageShader);
+            _dispose.Add(set);
+            var opaque = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            var transparent = new Material(opaque);
+            transparent.SetFloat("_Surface", 1f);
+            transparent.renderQueue = 3000;
+            var cutout = new Material(opaque);
+            cutout.SetFloat("_AlphaClip", 1f);
+            cutout.SetFloat("_Cutoff", 0.3f);
+            _destroy.Add(opaque);
+            _destroy.Add(transparent);
+            _destroy.Add(cutout);
+
+            Assert.That(set.ConvertMaterial(opaque).IsKeywordEnabled("_ALPHATEST_ON"), Is.False, "opaque stays opaque");
+            Material t = set.ConvertMaterial(transparent);
+            Assert.That(t.IsKeywordEnabled("_ALPHATEST_ON"), Is.True, "transparent cards are clipped instead of drawn as opaque quads");
+            Assert.That(t.GetFloat("_Cutoff"), Is.EqualTo(0.5f));
+            Assert.That(set.ConvertMaterial(cutout).GetFloat("_Cutoff"), Is.EqualTo(0.3f).Within(1e-5f), "alpha-tested sources keep their cutoff");
+        }
+
+        [Test]
         public void PackFoliageDrawsThroughTheBatchRendererGroup()
         {
             if (!FoliagePackAssets.Available)
@@ -313,7 +338,8 @@ namespace LowPolyWorldbuilder.Tests
                 changed += math.abs(full[i].r - empty[i].r) + math.abs(full[i].g - empty[i].g) + math.abs(full[i].b - empty[i].b) > 30 ? 1 : 0;
             }
 
-            Assert.That(changed, Is.GreaterThan(full.Length / 10), "foliage covers part of the image");
+            // Grass cards are alpha-clipped (transparent source material), so the blades cover about 5 % of the image.
+            Assert.That(changed, Is.GreaterThan(full.Length / 40), "foliage covers part of the image");
             Debug.Log($"T-24 pack render: {renderer.LastCameraVisible} instances drawn with {renderer.LastCameraDrawCommands} draw commands, shadows {renderer.LastShadowVisible}, {changed * 100f / full.Length:F0}% of pixels changed.");
         }
 

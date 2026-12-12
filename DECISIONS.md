@@ -1564,6 +1564,12 @@ Painting terrain materials already ends with `FieldUndoStack.StrokeRecorded`, an
 ground material of every instance in the stroke's bounds (T-26, product owner 2026-12-11). Changed tiles re-upload, and
 the new index changes the tint. No new hook was needed.
 
+### T28-9 · Transparent foliage materials are converted to alpha clip (T-24 fix)
+`LPWFoliageLit` is opaque. A source material with URP Surface Type Transparent (or a queue above 2500) was converted
+without clipping, so the pack's grass cards drew their transparent texels as a dark square (visible in the T-24 and
+T-28 captures). It is now converted with `_ALPHATEST_ON` and a cutoff of 0.5; alpha-tested sources keep their cutoff.
+Sorted transparency is not supported for foliage (BRG, thousands of instances).
+
 ### T28-8 · Tree colliders move to T-29
 Product owner, 2026-12-12: foliage colliders (FO-12, scheduled in T-46) are built in T-29 together with the pooled
 collider proxies for placed objects. A note in the T-27 handoff named FO-35 for them by mistake.

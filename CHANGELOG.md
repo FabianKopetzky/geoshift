@@ -14,6 +14,8 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 - Ground colour blending (FO-35): Foliage Types get *Ground Blend* and *Ground Blend Height*. The base of each plant
   takes the palette colour of the ground it stands on (with the average of a textured entry). Repainting the ground
   re-tints the plants after the stroke. New grass types start at 0.6.
+- Fix (T-24): foliage source materials with URP Surface Type *Transparent* (the pack grass) were drawn as opaque cards
+  with a dark background. They are now drawn alpha-clipped at 0.5.
 - `Foliage.FoliageVolumeShape`, `FoliageVolume`, `FoliageVolumeBuffer` (box and polygon volumes for jobs);
   `FoliageScatterRules`, `FoliageRegionScatterJob`, `FoliageLineSolver` (the shared surface search),
   `FoliageVolumeSelectJob`; `Editor.Painting.FoliageScatterCommands`, `FoliageScatterWindow`, `FoliageExclusionEditor`.
@@ -24,8 +26,8 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
     (2,104,974).
   - A rotated box and a polygon exclusion keep 0 instances inside (6,743 in a ring around the box). Painting over a
     volume leaves it empty; *Clear Inside* removes both types inside it.
-  - Grass on red soil renders red at the base (mean chroma r 0.63, b 0.15). After the ground is repainted blue, the
-    stroke-end refresh re-tints it (r 0.17, b 0.59) (Logs/LPW/Screens/T-28_Ground_*.png). Scatter, re-scatter and
+  - Grass on red soil renders red at the base (mean chroma r 0.57, b 0.13). After the ground is repainted blue, the
+    stroke-end refresh re-tints it (r 0.19, b 0.52) (Logs/LPW/Screens/T-28_Ground_*.png). Scatter, re-scatter and
     clear undo and redo exactly.
 
 **How to use:**

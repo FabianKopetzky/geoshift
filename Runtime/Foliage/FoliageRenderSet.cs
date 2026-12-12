@@ -51,6 +51,7 @@ namespace LowPolyWorldbuilder.Foliage
         private static readonly int CutoffId = Shader.PropertyToID("_Cutoff");
         private static readonly int AlphaClipId = Shader.PropertyToID("_AlphaClip");
         private static readonly int CullId = Shader.PropertyToID("_Cull");
+        private static readonly int SurfaceId = Shader.PropertyToID("_Surface");
         private static readonly int WindModeId = Shader.PropertyToID("_WindMode");
         private static readonly int WindMaskId = Shader.PropertyToID("_WindMask");
         private static readonly int WindHeightId = Shader.PropertyToID("_WindHeight");
@@ -332,12 +333,15 @@ namespace LowPolyWorldbuilder.Foliage
                 converted.SetFloat(CullId, source.GetFloat(CullId));
             }
 
+            // The foliage shader is opaque: alpha-tested sources keep their cutoff, transparent ones (URP Surface Type
+            // Transparent, or a transparent queue) are drawn alpha-clipped at 0.5 instead of as opaque cards.
             bool clip = source.IsKeywordEnabled("_ALPHATEST_ON") || (source.HasProperty(AlphaClipId) && source.GetFloat(AlphaClipId) > 0.5f);
-            if (clip)
+            bool transparent = (source.HasProperty(SurfaceId) && source.GetFloat(SurfaceId) > 0.5f) || source.renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast;
+            if (clip || transparent)
             {
                 converted.EnableKeyword("_ALPHATEST_ON");
                 converted.SetFloat(AlphaClipId, 1f);
-                converted.SetFloat(CutoffId, source.HasProperty(CutoffId) ? source.GetFloat(CutoffId) : 0.5f);
+                converted.SetFloat(CutoffId, clip && source.HasProperty(CutoffId) ? source.GetFloat(CutoffId) : 0.5f);
             }
 
             _converted.Add(key, converted);
