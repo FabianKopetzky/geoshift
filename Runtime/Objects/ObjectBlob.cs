@@ -14,7 +14,7 @@ namespace LowPolyWorldbuilder.Objects
         public const uint MagicValue = 0x4F57504C;
 
         /// <summary>Format version.</summary>
-        public const ushort CurrentVersion = 1;
+        public const ushort CurrentVersion = 2;
 
         /// <summary>Size in bytes.</summary>
         public const int Size = 64;
@@ -55,14 +55,20 @@ namespace LowPolyWorldbuilder.Objects
     {
         /// <summary>The object overlaps several chunks: it is reference counted across them (CH-05).</summary>
         public const byte Shared = 1;
+
+        /// <summary>GameObject mode: the root is inactive.</summary>
+        public const byte Inactive = 2;
     }
 
-    /// <summary>One placed object in a chunk blob (80 bytes): every mode is listed, so collision covers merged objects too.</summary>
+    /// <summary>
+    /// One placed object in a chunk blob (96 bytes): every mode is listed, so collision covers merged objects too.
+    /// GameObject-mode objects (T-30) also carry their prefab index, layer and tag.
+    /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct ObjectInstanceData
     {
         /// <summary>Size in bytes.</summary>
-        public const int Size = 80;
+        public const int Size = 96;
 
         /// <summary>GUID key (<see cref="WorldObject.KeyOf"/>).</summary>
         public ulong Key;
@@ -76,8 +82,11 @@ namespace LowPolyWorldbuilder.Objects
         /// <summary><see cref="ObjectInstanceFlags"/>.</summary>
         public byte Flags;
 
+        /// <summary>GameObject layer (GameObject mode).</summary>
+        public byte Layer;
+
         /// <summary>Reserved (0).</summary>
-        public ushort Reserved;
+        public byte Reserved;
 
         /// <summary>Root transform.</summary>
         public PackedMatrix Matrix;
@@ -87,6 +96,15 @@ namespace LowPolyWorldbuilder.Objects
 
         /// <summary>World bounding sphere radius.</summary>
         public float Radius;
+
+        /// <summary>GameObject mode: prefab index in the world's prefab registry (-1 otherwise).</summary>
+        public int Prefab;
+
+        /// <summary>GameObject mode: tag index in the prefab registry (-1 for untagged).</summary>
+        public int Tag;
+
+        /// <summary>Reserved (0).</summary>
+        public int2 Reserved2;
 
         /// <summary>True if the object spans several chunks.</summary>
         public bool IsShared => (Flags & ObjectInstanceFlags.Shared) != 0;

@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Threading;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Elements;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Objects;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming;
+using LowPolyWorldbuilder.Streaming.Assets;
 using LowPolyWorldbuilder.Streaming.Colliders;
 using LowPolyWorldbuilder.Streaming.Instancing;
 using LowPolyWorldbuilder.Streaming.Layers;
@@ -200,6 +202,21 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Index of the foliage collision layer in the streamer, or -1.</summary>
         public int FoliageCollisionLayerIndex { get; private set; } = -1;
+
+        /// <summary>GameObject-mode objects and With chunk elements (T-30), or null if the world has none.</summary>
+        public ObjectGameObjectLayer GameObjectLayer { get; private set; }
+
+        /// <summary>Index of the GameObject layer in the streamer, or -1.</summary>
+        public int GameObjectLayerIndex { get; private set; } = -1;
+
+        /// <summary>By distance and Always elements, particle culling and the light budget (T-30), or null.</summary>
+        public ElementLayer ElementLayer { get; private set; }
+
+        /// <summary>The prefab provider of streamed GameObjects (T-30, D-4), or null.</summary>
+        public IWorldAssetProvider AssetProvider { get; private set; }
+
+        /// <summary>Pool of streamed GameObject instances (T-30), or null.</summary>
+        public PrefabInstancePool PrefabPool { get; private set; }
 
         /// <summary>The collider proxy pool shared by object and foliage collision (null if neither collides).</summary>
         public ColliderProxyPool ColliderPool { get; private set; }
@@ -430,6 +447,11 @@ namespace LowPolyWorldbuilder
 
             Streamer?.Tick();
             FarLayer?.Tick(Interests, TerrainLayer);
+            if (ElementLayer != null)
+            {
+                Camera camera = Camera.main;
+                ElementLayer.Tick(camera != null ? (float3)camera.transform.position : Interests.Count > 0 ? Interests[0].Position : float3.zero, Settings.Elements);
+            }
             if (Streamer == null || _watches.Count == 0)
             {
                 return;
@@ -479,6 +501,10 @@ namespace LowPolyWorldbuilder
             _objectRenderer = null;
             ColliderPool?.Dispose();
             ColliderPool = null;
+            ElementLayer?.Dispose();
+            ElementLayer = null;
+            PrefabPool?.Dispose();
+            PrefabPool = null;
             FarLayer?.Dispose();
             Source?.Dispose();
             if (_scope != null)
@@ -558,6 +584,20 @@ namespace LowPolyWorldbuilder
                 {
                     collision.Dispose();
                 }
+            }
+
+            WorldPrefabRegistry prefabs = Asset != null ? Asset.PrefabRegistry : null;
+            if (prefabs != null || options.AssetProvider != null)
+            {
+                AssetProvider = options.AssetProvider ?? new RegistryAssetProvider(prefabs);
+                PrefabPool = new PrefabInstancePool(AssetProvider, prefabs != null ? prefabs.Tags : null, Container.Root.transform, options.HideFlags);
+                if (objects)
+                {
+                    GameObjectLayer = new ObjectGameObjectLayer(Source, PrefabPool, _scope);
+                    GameObjectLayerIndex = Streamer.AddLayer(GameObjectLayer);
+                }
+
+                ElementLayer = new ElementLayer(prefabs, PrefabPool, Interests);
             }
 
             if (foliage && Asset != null && Asset.FoliageTypes.Count > 0)

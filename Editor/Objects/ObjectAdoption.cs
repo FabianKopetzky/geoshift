@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using LowPolyWorldbuilder.Elements;
 using LowPolyWorldbuilder.Objects;
+using LowPolyWorldbuilder.Streaming.Assets;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -77,6 +79,8 @@ namespace LowPolyWorldbuilder.Editor.Objects
                     Undo.AddComponent<WorldObject>(root).EnsureGuid();
                 }
 
+                AddElement(root);
+
                 Undo.SetTransformParent(root.transform, objectsRoot, UndoName);
                 adopted++;
                 notices?.Add("'" + root.name + "' is now a placed object (moved under " + world.name + "/" + ObjectsRootName + ").");
@@ -93,6 +97,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
                     }
 
                     Undo.AddComponent<WorldObject>(child).EnsureGuid();
+                    AddElement(child);
                     adopted++;
                     notices?.Add("'" + child.name + "' is now a placed object.");
                 }
@@ -103,21 +108,30 @@ namespace LowPolyWorldbuilder.Editor.Objects
         }
 
         /// <summary>
-        /// True if a root object should be adopted: it has a renderer, no camera or light, no Low Poly Worldbuilder
-        /// component other than World Object, and is a normal saved object.
+        /// True if a root object should be adopted: it has a renderer or is a world element (T-30, <see cref="IsElement"/>),
+        /// has no camera or directional light, no Low Poly Worldbuilder component other than World Object and World Element,
+        /// and is a normal saved object.
         /// </summary>
         public static bool IsCandidate(GameObject root)
         {
-            if (root == null || root.hideFlags != HideFlags.None || root.CompareTag("EditorOnly") || root.GetComponentInChildren<Renderer>(true) == null ||
-                root.GetComponentInChildren<Camera>(true) != null || root.GetComponentInChildren<Light>(true) != null ||
-                root.GetComponentInChildren<ReflectionProbe>(true) != null)
+            if (root == null || root.hideFlags != HideFlags.None || root.CompareTag("EditorOnly") || root.GetComponentInChildren<Camera>(true) != null ||
+                (root.GetComponentInChildren<Renderer>(true) == null && !IsElement(root)))
             {
                 return false;
             }
 
+            foreach (Light light in root.GetComponentsInChildren<Light>(true))
+            {
+                if (light.type == LightType.Directional)
+                {
+                    return false; // the sun stays a scene-wide object
+                }
+            }
+
             foreach (MonoBehaviour b in root.GetComponentsInChildren<MonoBehaviour>(true))
             {
-                if (b != null && !(b is WorldObject) && b.GetType().Namespace != null && b.GetType().Namespace.StartsWith("LowPolyWorldbuilder", System.StringComparison.Ordinal))
+                if (b != null && !(b is WorldObject) && !(b is WorldElement) && b.GetType().Namespace != null &&
+                    b.GetType().Namespace.StartsWith("LowPolyWorldbuilder", System.StringComparison.Ordinal))
                 {
                     return false;
                 }
@@ -125,6 +139,59 @@ namespace LowPolyWorldbuilder.Editor.Objects
 
             return true;
         }
+
+        /// <summary>
+        /// True if an object holds a world element (WE-01): a point, spot or area light, particle system, VFX graph,
+        /// volume, audio source or reverb zone, reflection or light probe, or decal projector.
+        /// </summary>
+        public static bool IsElement(GameObject root)
+        {
+            foreach (Component c in root.GetComponentsInChildren<Component>(true))
+            {
+                if (c is Light light ? light.type != LightType.Directional : c != null && s_ElementTypes.Contains(c.GetType().FullName))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Gives an element its World Element with rule defaults: a global volume loads Always, looping ambient audio loads
+        /// By distance at its audible range; everything else loads With chunk. Returns false if the object is no element.
+        /// </summary>
+        public static bool AddElement(GameObject root)
+        {
+            if (root.GetComponent<WorldElement>() != null || !IsElement(root))
+            {
+                return false;
+            }
+
+            var element = Undo.AddComponent<WorldElement>(root);
+            foreach (Component c in root.GetComponentsInChildren<Component>(true))
+            {
+                if (c != null && c.GetType().FullName == "UnityEngine.Rendering.Volume" && c.GetType().GetProperty("isGlobal")?.GetValue(c) is bool global && global)
+                {
+                    element.LoadRule = ElementLoadRule.Always;
+                    return true;
+                }
+
+                if (c is AudioSource audio && audio.loop)
+                {
+                    element.LoadRule = ElementLoadRule.ByDistance;
+                    element.LoadDistance = audio.maxDistance;
+                }
+            }
+
+            return true;
+        }
+
+        private static readonly HashSet<string> s_ElementTypes = new HashSet<string>
+        {
+            "UnityEngine.ParticleSystem", "UnityEngine.AudioSource", "UnityEngine.AudioReverbZone", "UnityEngine.ReflectionProbe", "UnityEngine.LightProbeGroup",
+            "UnityEngine.Rendering.Volume", "UnityEngine.Rendering.Universal.DecalProjector", "UnityEngine.VFX.VisualEffect",
+        };
 
         /// <summary>Gives every World Object after the first with the same GUID (in hierarchy order) a new one.</summary>
         public static int FixDuplicateGuids(Scene scene)

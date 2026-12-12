@@ -70,6 +70,13 @@ namespace LowPolyWorldbuilder
         /// <summary>GameObject layer of the terrain colliders (TC-32). Default 0 (Default).</summary>
         public int CollisionLayer;
 
+        /// <summary>
+        /// Supplies the prefabs of GameObject-mode objects and elements (T-30, D-4). Null uses the world's
+        /// <c>WorldPrefabRegistry</c> through a <see cref="Streaming.Assets.RegistryAssetProvider"/>; plug in Addressables or
+        /// bundles here.
+        /// </summary>
+        public Streaming.Assets.IWorldAssetProvider AssetProvider;
+
         /// <summary>Tag of the terrain colliders (TC-32). Must exist in the project's tags. Default "Untagged".</summary>
         public string CollisionTag = "Untagged";
 

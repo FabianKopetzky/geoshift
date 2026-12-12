@@ -166,3 +166,11 @@ Things noticed outside the current ticket's scope. Each item names where it came
   honour LODs and cull distances instead of falling back to instancing.
 - (T-29) An option on the Project Settings page to turn automatic object adoption off (now `ObjectAdoption.Enabled`,
   session only).
+- (T-30) By distance and Always placements are checked linearly every tick; add a spatial index (or chunk-bucketed
+  lists) if worlds carry thousands of global elements.
+- (T-30) Prefab instances that get a `WorldElement` through adoption become variants (T30-4). Offer "Apply World
+  Element to prefab" in the inspector, or store element settings in the record instead of the instance.
+- (T-30) Asynchronous providers: `ObjectGameObjectLayer` waits for `IsReady` but has no timeout or error reporting for
+  prefabs that never load; add both with the Addressables sample provider.
+- (T-30) VFX Graph distance culling and a reverb-zone-specific load radius (now the element load distance).
+- (T-30) Light budget in the editor (Scene view) is not applied; lights in the World Scene render as authored.

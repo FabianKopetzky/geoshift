@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using LowPolyWorldbuilder.Streaming.Assets;
 using LowPolyWorldbuilder.Streaming.Colliders;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -84,7 +85,7 @@ namespace LowPolyWorldbuilder.Objects
 
     /// <summary>
     /// A placed object as baked (T-29, PO-02): GUID, prototype, transform, world bounds and the resolved batch mode.
-    /// GameObject-mode records also carry what T-30 needs to instantiate them.
+    /// GameObject-mode records also carry the prefab index, active state, layer, tag and load rule (T-30).
     /// </summary>
     [Serializable]
     public struct ObjectRecord
@@ -104,8 +105,23 @@ namespace LowPolyWorldbuilder.Objects
         /// <summary>World bounds of the renderers (chunk assignment, CH-05).</summary>
         public Bounds Bounds;
 
-        /// <summary>Source prefab, if the object is a prefab instance.</summary>
-        public GameObject Prefab;
+        /// <summary>
+        /// GameObject mode: index of the prefab (or generated variant or one-off prefab) in the world's
+        /// <c>WorldPrefabRegistry</c>; -1 otherwise (T-30, decision D-4: no direct prefab reference here).
+        /// </summary>
+        public int PrefabIndex;
+
+        /// <summary>GameObject mode: index of <see cref="Tag"/> in the prefab registry's tags (-1 for untagged).</summary>
+        public int TagIndex;
+
+        /// <summary>Active state of the root (GameObject mode).</summary>
+        public bool Active;
+
+        /// <summary>When a GameObject-mode object is loaded: with its chunks, by distance or always (WE-02).</summary>
+        public ElementLoadRule LoadRule;
+
+        /// <summary>Load distance in metres for <see cref="ElementLoadRule.ByDistance"/>.</summary>
+        public float LoadDistance;
 
         /// <summary>GameObject layer.</summary>
         public int Layer;

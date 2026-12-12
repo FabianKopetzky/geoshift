@@ -34,25 +34,29 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-27 | Wind system | Done | EditMode WindTests 8/8, Settings, Foliage, Architecture, filtered; full suite at the session end; 0 warnings. **Player 1920 × 1080: 560,884 wind-animated grass instances, wind High vs. Off: +0.050 ms main-thread CPU median, +0.060 ms mean** (gate ±0.1 ms; interleaved 1 s segments, Docs/Benchmarks/T-27_Wind.md). Rock (Wind Mode None) and tree in one strong zone rendered calm and windy: 0 rock pixels change, 2,423 tree pixels (Logs/LPW/Screens/T-27_Wind_*.png). Zone border: no jump (< 0.007 per cm over a 5 m falloff). CPU sampler inside, outside, falloff, rotated box, additive, override, priority and zone limit as expected; Tick, Upload and Sample allocate 0 bytes; zones upload only when changed. Decisions T27-1 to T27-10 (mask derived in the shader, uniform branch instead of keywords, zones as a global vector array, first world drives the globals). Manual: Tools > Low Poly Worldbuilder > Wind > Preview Wind in Scene View; Add Component > World Wind Zone; Project Settings > Wind |
 | T-28 | Foliage scatter rules, exclusion zones and ground colour | Done | EditMode FoliageScatterTests 5/5, Foliage, Wind, Architecture, WorldScene, filtered; full suite at the session end; 0 warnings. **Forest Floor set over 1 km² of hills: 2,109,404 instances in 3.4 s; rerun (replace) and a fresh grid give the identical hash 30DEAF16877B1D89, also in a second test run**; another seed gives another layout of the same density. Rotated box and polygon exclusions keep 0 instances inside; painting skips them; Clear Inside removes both types. Grass on red soil renders red at the base, blue after the ground is repainted (Logs/LPW/Screens/T-28_Ground_*.png). Scatter, rescatter and clear undo and redo. Fix: transparent pack grass was drawn as opaque cards (T28-9). Decisions T28-1 to T28-9 (replace in region, painting grid in 32 m blocks, exclusions on demand, ground index in the tint alpha; tree colliders moved to T-29 by the product owner). Manual: Tools > Low Poly Worldbuilder > Foliage > Scatter by Rules; Add Component > Foliage Exclusion; Ground Blend on a Foliage Type |
 | T-29 | Placed objects: records, batching and instanced rendering | Done | EditMode ObjectPlacementTests 7/7 and 299 affected EditMode tests (Foliage, Wind, Bake, Build, Play Mode bridge, World, Streaming, Architecture, Documentation), filtered; full suite at the session end; 0 warnings. **A dropped rock is baked into chunk (1, 0) and loads and unloads with it** (renderer reused, collider follows). **200 copies of a two-LOD rock: 1 prototype, 1 group × 2 LODs, 200 drawn with 1 draw command.** A wall across a chunk edge is stored in both chunks and drawn exactly once in every load combination (reference count = loaded chunks), one collider, and stays while either chunk is loaded. 64 rocks, collision radius 70 m: proxies only for chunks inside the radius (9 at the end) while all 64 draw; 0 bytes GC over 90 streaming ticks. Collidable trees: 145 capsules within 60 m, grass none. The gate ran through collector, bake and streamer in EditMode; Play Mode in a real World Scene uses the same path (bake before Play, bootstrap) but was not driven by a test. Decisions T29-1 to T29-11 (prototypes by content, bake-generated registry asset, merged only where it can honour LODs, cull distance and CH-05, objects with the terrain view radius, shared collider pool, foliage colliders by the product owner). Manual: drag a prefab into a World Scene, press Play; World Object inspector; Foliage Type > Collision |
+| T-30 | GameObject-mode objects, asset provider and world elements | Done | EditMode WorldElementTests 4/4; full suite EditMode 303/303, PlayMode 45/45 (1 benchmark skipped); 0 warnings. **A point light, particle system, local volume and audio source appear with their chunks and disappear when the player leaves (pool back to 0).** **A By distance light (150 m) loads 122 m from its bounds while its chunk is outside the 50 m radius, unloads far away, hysteresis 10 m.** **Light budget: 4 of 10 shadowed lights keep shadows (a priority-5 light first although farthest, then the nearest); realtime cap 6 disables the rest; removed lights are restored.** **Pooled streaming: 4 instances created, 0 bytes GC over 60 ticks after warm-up.** Overrides: moved/rotated/scaled/renamed instance uses the base prefab; two identical colour overrides share one variant, an intensity override gets another. Gate ran in EditMode through collector, bake, streamer and element layer; a real World Scene in Play Mode was not driven by a test. Decisions T30-0 (product owner) to T30-10. Manual: drop a light into a World Scene, World Element inspector, World Settings light budget |
 
 ## Next session
-**T-24 to T-29 are done (awaiting product owner review).** Full suite at the end of the 2026-12-12 session: EditMode
-299/299, PlayMode 45/45 (1 explicit benchmark skipped), 0 warnings. Next: **T-30 (GameObject-mode objects, asset
-provider and world elements; PO-05 GameObject, PO-09, PO-10, WE-01 to WE-08)**.
+**T-24 to T-30 are done (awaiting product owner review).** Full suite at the end of the 2026-12-12 session: EditMode
+303/303, PlayMode 45/45 (1 explicit benchmark skipped), 0 warnings. Next: **T-31 (Object placement tool; PO-01, PO-03,
+PO-04, PO-08, FO-15)**.
 
-1. **Read first for T-30:** the T-30 ticket, PO-09, PO-10, WE-01 to WE-08, decision D-4, DECISIONS T29-1 to T29-11, and:
-   - `Runtime/Objects/WorldObjectRegistry.cs` and `Editor/Objects/ObjectCollector.cs`: GameObject records are already
-     baked (prefab, transform, layer, tag; `ObjectBatchMode.GameObject`) but nothing streams them, and their authoring
-     objects stay active in Play Mode and builds (T29-3, T29-10). T-30 streams them and then hides and strips them too.
-   - `Runtime/Objects/ObjectLayer.cs` and `ObjectCollisionLayer.cs`: the layer pattern (pooled slots, Burst decode,
-     budgeted activation, GUID reference counts for objects spanning chunks).
-2. **Ask the product owner before coding** about anything structural (prefab registry vs. the T-29 object registry,
-   element load rules, light budget defaults).
-3. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), the T-29 BACKLOG items (instanced
-   material fidelity, objects radius), the T-09 sample `.bak` files (never commit their untracked `.meta` files; stage
-   with `git add -A -- . ':!Samples/Tickets/T-09'`).
+1. **Read first for T-31:** the T-31 ticket, PO-01, PO-03, PO-04, PO-08, FO-15, DECISIONS T29-x and T30-x, and
+   `Editor/Objects/ObjectAdoption.cs` (placing objects already adopts them under `World/Objects`).
+2. Ask the product owner before coding about anything structural.
+3. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), the T-29 and T-30 BACKLOG items, the
+   T-09 sample `.bak` files (never commit their untracked `.meta` files; stage with
+   `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
+- T-30:
+  - Streamed GameObjects: `ObjectCollector.Collect(..., PrefabResolver, globals)` → `ObjectRecord.PrefabIndex` and
+    `WorldPrefabRegistry` (`<data folder>/Prefabs.asset`, written by `ObjectRegistryStore.Update`; generated prefabs in
+    `<data folder>/Prefabs`, stale ones deleted). With chunk records are in the chunk blobs (v2); By distance and Always
+    are `WorldPrefabRegistry.Globals`.
+  - Runtime: `WorldInstance` creates `AssetProvider`, `PrefabPool`, `GameObjectLayer` (streamer layer) and
+    `ElementLayer` (ticked after the streamer; light budget and particle culling over every pooled instance).
+  - Elements: `Elements.WorldElement`; adoption adds it (`ObjectAdoption.IsElement`, `AddElement`).
 - T-29:
   - Placed objects: `WorldObject` (GUID, batch mode) → `ObjectCollector` → `WorldObjectRegistry` (prototypes by content
     hash, records sorted by GUID key, merged materials) → `ObjectBakeStep` / `ObjectChunkBaker` (archive layer 3,

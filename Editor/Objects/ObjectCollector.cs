@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Elements;
 using LowPolyWorldbuilder.Objects;
+using LowPolyWorldbuilder.Streaming.Assets;
 using LowPolyWorldbuilder.Streaming.Colliders;
 using UnityEditor;
 using UnityEngine;
@@ -71,7 +73,12 @@ namespace LowPolyWorldbuilder.Editor.Objects
         /// <param name="objects">The placed objects.</param>
         /// <param name="grid">The world's chunk grid (objects spanning chunks are never merged).</param>
         /// <param name="target">The registry to fill.</param>
-        public static void Collect(IReadOnlyList<WorldObject> objects, ChunkGrid grid, WorldObjectRegistry target)
+        /// <param name="prefabs">
+        /// Resolves the prefabs of GameObject-mode objects and elements (T-30); null leaves them unstreamed.
+        /// </param>
+        /// <param name="globals">Receives the By distance and Always placements (T-30); may be null.</param>
+        public static void Collect(IReadOnlyList<WorldObject> objects, ChunkGrid grid, WorldObjectRegistry target, PrefabResolver prefabs = null,
+            List<GlobalPlacement> globals = null)
         {
             if (target == null)
             {
@@ -85,7 +92,8 @@ namespace LowPolyWorldbuilder.Editor.Objects
             var seen = new HashSet<string>();
             foreach (WorldObject obj in objects)
             {
-                if (obj == null || !obj.isActiveAndEnabled)
+                // Inactive roots are kept as inactive GameObject-mode objects (T-30); objects under an inactive parent are not.
+                if (obj == null || !obj.enabled || (obj.transform.parent != null && !obj.transform.parent.gameObject.activeInHierarchy))
                 {
                     continue;
                 }
@@ -125,19 +133,45 @@ namespace LowPolyWorldbuilder.Editor.Objects
                     Mode = obj.BatchMode,
                     LocalToWorld = go.transform.localToWorldMatrix,
                     Bounds = WorldBounds(go),
-                    Prefab = PrefabUtility.GetCorrespondingObjectFromSource(go),
+                    PrefabIndex = -1,
+                    TagIndex = -1,
+                    Active = go.activeSelf,
                     Layer = go.layer,
                     Tag = go.tag,
                 }, IsPlain(go)));
             }
 
             var records = new List<ObjectRecord>(pending.Count);
-            foreach ((WorldObject _, ObjectRecord record, bool plain) in pending)
+            foreach ((WorldObject obj, ObjectRecord record, bool plain) in pending)
             {
                 ObjectRecord r = record;
-                r.Mode = Resolve(r.Mode, r.Prototype >= 0 ? prototypes[r.Prototype] : null, r.Prototype >= 0 ? uses[r.Prototype] : 0, plain, Spans(grid, r.Bounds));
+                var element = obj.GetComponent<WorldElement>();
+                r.Mode = element != null || !r.Active ? ObjectBatchMode.GameObject
+                    : Resolve(r.Mode, r.Prototype >= 0 ? prototypes[r.Prototype] : null, r.Prototype >= 0 ? uses[r.Prototype] : 0, plain, Spans(grid, r.Bounds));
+                if (r.Mode == ObjectBatchMode.GameObject)
+                {
+                    r.LoadRule = element != null ? element.LoadRule : ElementLoadRule.WithChunk;
+                    r.LoadDistance = element != null ? element.LoadDistance : 0f;
+                    if (prefabs != null)
+                    {
+                        r.PrefabIndex = prefabs.Resolve(obj.gameObject);
+                        r.TagIndex = prefabs.TagIndex(r.Tag);
+                    }
+
+                    if (r.LoadRule != ElementLoadRule.WithChunk && r.PrefabIndex >= 0)
+                    {
+                        globals?.Add(new GlobalPlacement
+                        {
+                            Key = r.Key, Prefab = r.PrefabIndex, LocalToWorld = r.LocalToWorld, Bounds = r.Bounds, Rule = r.LoadRule, LoadDistance = r.LoadDistance,
+                            Layer = r.Layer, Tag = r.TagIndex, Active = r.Active,
+                        });
+                    }
+                }
+
                 records.Add(r);
             }
+
+            globals?.Sort((a, b) => a.Key.CompareTo(b.Key));
 
             records.Sort((a, b) => a.Key != b.Key ? a.Key.CompareTo(b.Key) : string.CompareOrdinal(a.Guid, b.Guid));
             var materials = new List<Material>();
@@ -307,6 +341,22 @@ namespace LowPolyWorldbuilder.Editor.Objects
                 }
             }
 
+            // Elements (T-30): a light's range and a reflection probe's box belong to the chunks they reach.
+            foreach (Light light in root.GetComponentsInChildren<Light>(false))
+            {
+                if (light.type == LightType.Point || light.type == LightType.Spot)
+                {
+                    bounds.Encapsulate(new Bounds(light.transform.position, Vector3.one * (2f * light.range)));
+                    any = true;
+                }
+            }
+
+            foreach (ReflectionProbe probe in root.GetComponentsInChildren<ReflectionProbe>(false))
+            {
+                bounds.Encapsulate(probe.bounds);
+                any = true;
+            }
+
             if (any)
             {
                 return bounds;
@@ -440,7 +490,11 @@ namespace LowPolyWorldbuilder.Editor.Objects
                 hash.Append(r.Bounds.size.z);
                 hash.Append(r.Layer);
                 hash.Append(r.Tag ?? "");
-                hash.Append(IdentityOf(r.Prefab));
+                hash.Append(r.PrefabIndex);
+                hash.Append(r.TagIndex);
+                hash.Append(r.Active ? 1 : 0);
+                hash.Append((int)r.LoadRule);
+                hash.Append(r.LoadDistance);
             }
 
             foreach (Material m in materials)

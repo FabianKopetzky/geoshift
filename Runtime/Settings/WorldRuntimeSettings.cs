@@ -158,6 +158,17 @@ namespace LowPolyWorldbuilder.Settings
             }
         }
 
+        /// <summary>Light budget of world elements (T-30).</summary>
+        public ElementSettings Elements
+        {
+            get => Values.Elements;
+            set
+            {
+                Values.Elements = value;
+                NotifyChanged();
+            }
+        }
+
         /// <summary>Foliage density, 0 to 1 (FO-34): a shortcut for <see cref="Foliage"/>.Density.</summary>
         public float FoliageDensity
         {

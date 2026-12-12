@@ -4,6 +4,7 @@ using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Objects;
 using LowPolyWorldbuilder.Settings;
+using LowPolyWorldbuilder.Streaming.Assets;
 using LowPolyWorldbuilder.Terrain.Fields;
 using LowPolyWorldbuilder.Terrain.Materials;
 using Unity.Mathematics;
@@ -50,6 +51,8 @@ namespace LowPolyWorldbuilder
         private List<FoliageType> _foliageTypes = new List<FoliageType>();
         [SerializeField, Tooltip("Placed objects as last baked (written by the bake into the data folder).")]
         private WorldObjectRegistry _objectRegistry;
+        [SerializeField, Tooltip("Prefabs of GameObject-mode objects and elements as last baked (written by the bake into the data folder).")]
+        private WorldPrefabRegistry _prefabRegistry;
 
         /// <summary>Stable identifier of the world.</summary>
         public string Guid => _guid;
@@ -125,6 +128,12 @@ namespace LowPolyWorldbuilder
         /// data folder and sets it here, so builds include every mesh and material the baked chunks use.
         /// </summary>
         public WorldObjectRegistry ObjectRegistry { get => _objectRegistry; set => _objectRegistry = value; }
+
+        /// <summary>
+        /// Prefabs of GameObject-mode objects and elements, their tags and the placements loaded by distance or always, as
+        /// last baked (T-30, D-4). Read at runtime through the default <see cref="RegistryAssetProvider"/>.
+        /// </summary>
+        public WorldPrefabRegistry PrefabRegistry { get => _prefabRegistry; set => _prefabRegistry = value; }
 
         /// <summary>The type ID of a foliage type, registering it at the end of <see cref="FoliageTypes"/> if needed.</summary>
         public int RegisterFoliageType(FoliageType type)

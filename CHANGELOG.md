@@ -4,6 +4,34 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-30 · GameObject-mode objects, asset provider and world elements
+- Asset provider (D-4): the bake writes `<data folder>/Prefabs.asset` (`WorldPrefabRegistry`): the prefabs of
+  GameObject-mode objects and elements, their tags, and the placements loaded by distance or always. The runtime reads it
+  only through `IWorldAssetProvider` (default `RegistryAssetProvider`); set `WorldLoadOptions.AssetProvider` to load
+  prefabs from Addressables or bundles instead.
+- GameObject mode (PO-05, PO-09, PO-10): prefab instances stream as their prefab with transform, active state, layer and
+  tag. Instances with content overrides get a generated prefab variant under `<data folder>/Prefabs`, shared by every
+  copy with the same changes; one-off GameObjects get a generated prefab. Moving, rotating, scaling, renaming or
+  retagging never creates a variant. `ObjectGameObjectLayer` places them from a per-prefab pool when their chunk loads.
+- World elements (WE-01 to WE-08): `Elements.WorldElement` with the load rule With chunk, By distance or Always,
+  light priority, particle prewarm and effect distance. Lights, particle systems, VFX, volumes, audio sources, reverb
+  zones, probes and decals dropped into a World Scene get it automatically and move under `World/Objects`; global
+  volumes load Always, looping audio By distance. `ElementLayer` handles By distance and Always placements, pauses far
+  particle systems and runs the light budget (`World Settings > Max realtime lights` 32, `Max shadow-casting lights` 4).
+- Play Mode hides and builds strip the authoring copies of streamed GameObject-mode objects too. Elements stay real
+  objects in the editor.
+- Chunk blob v2 (object revision 2): existing bakes rebake once.
+- Gate: a light, particle system, local volume and audio source appear and disappear with their chunks; a By distance
+  light loads 122 m away with its chunk outside the radius; 4 of 10 lights keep shadows (priority first); pooled
+  streaming creates 4 instances and allocates 0 bytes over 60 ticks; overrides become 2 shared variants.
+
+**How to use:** Drop a point light, particle system, audio source or local Volume into a World Scene: it moves under
+*World/Objects* and gets a *World Element* component. In its inspector pick *Load Rule* (*With Chunk*, *By Distance*
+with a *Load Distance*, or *Always*), a light *Priority*, *Prewarm* and the particle *Effect Distance*. Prefab instances
+keep streaming as their prefab; change a material or a child and the next bake generates a variant in
+`<data folder>/Prefabs`. Press Play: elements load with the player. Tune the light budget in *World Settings* (*Max
+realtime lights*, *Max shadow-casting lights*) or at runtime through `WorldRuntimeSettings.Elements`.
+
 ### T-29 · Placed objects: records, batching and instanced rendering
 - `Objects.WorldObject` (PO-02): stable GUID, batch mode (Auto, Merged, Instanced, GameObject), cull distance and the
   grounded flag. Dropping a GameObject with renderers anywhere in a World Scene adds it and moves the object under

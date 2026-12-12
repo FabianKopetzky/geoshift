@@ -1650,6 +1650,80 @@ Objects use archive layer 3 (`BakeLayers.Objects`); `ObjectBlob` v1 holds instan
 covers merged objects), merged sections, vertices and indices, LZ4-compressed. `BakeStatistics.ObjectInstances` counts
 records per chunk they overlap.
 
+## T-30
+
+### T30-0 · Product owner answers (2026-12-12)
+1. **Overrides (PO-09 Should): generated variants.** Root position, rotation, scale, name, active state, layer and tag
+   are per-object record data and never create variants. Real content overrides (materials, child transforms, component
+   values, added or removed components) produce one generated prefab variant under `_WorldData` per distinct override
+   set, shared by every copy with the same changes.
+2. **Prefab registry: a separate asset.** A bake-generated `WorldPrefabRegistry` (`<data folder>/Prefabs.asset`), read
+   only through `IWorldAssetProvider` (default `RegistryAssetProvider`), so an Addressables provider can replace it.
+   The T-29 object registry keeps prefab indices instead of direct prefab references.
+3. **Element adoption: add and move under Objects.** Lights, particle systems, VFX, audio sources and reverb zones,
+   volumes, probes and decals dropped into a World Scene get `WorldElement` (and `WorldObject`) and move under
+   `World/Objects` with a notice, like T-29 objects. Global volumes get the Always rule. The main camera, the directional
+   sun and managers stay where they are.
+4. **Light budget defaults: 32 realtime lights, 4 shadow-casting**, runtime settings in the World Settings (per
+   quality preset); priority first, then distance.
+
+### T30-1 · Shared asset pieces live in Streaming
+`IWorldAssetProvider`, `RegistryAssetProvider`, `WorldPrefabRegistry`, `GlobalPlacement`, `ElementLoadRule` and
+`PrefabInstancePool` are in `Runtime/Streaming/Assets`: Objects (GameObject layer) and Elements (element layer, light
+budget) both use them and must not reference each other (T00-2). `WorldInstance` owns the provider and the pool.
+
+### T30-2 · The object registry keeps prefab indices
+`ObjectRecord.Prefab` (a direct reference) became `PrefabIndex` into the prefab registry, plus `TagIndex`, `Active`,
+`LoadRule` and `LoadDistance`. The chunk blob is v2 (96-byte instances with prefab, tag, layer and an Inactive flag);
+`ObjectChunkBaker.Revision` 2 rebakes old caches.
+
+### T30-3 · Load rules: With chunk in chunk blobs, the rest as global placements
+With chunk objects go into the chunk blobs and stream with `ObjectGameObjectLayer` (terrain visual radius, GUID reference
+counts for objects spanning chunks, CH-05/WE-03). By distance and Always placements go to `WorldPrefabRegistry.Globals`
+and are handled by `ElementLayer`, which checks each placement's bounds against every interest source each tick and
+unloads 10 m past the load distance (hysteresis). The list is linear; a spatial index is BACKLOG if worlds get thousands.
+
+### T30-4 · Override detection and generated prefabs
+Root position, rotation, scale (and the Euler hint), name, active state, layer, tag, static flags and sibling order are
+record data. Everything else is a content override: property modifications (with their object references), added
+components (JSON; `WorldObject` ignored), removed components, added and removed GameObjects. The sorted text, hashed
+with the source prefab's GUID, names the variant `<data>/Prefabs/v_<name>_<hash8>.prefab`, saved with
+`PrefabUtility.SaveAsPrefabAsset` on the instance root (Unity makes it a variant). One-off objects become
+`o_<name>_<hash8>.prefab`, hashed from the JSON of every component below the root, so identical one-offs share a prefab.
+File names carry the hash, so an existing file is reused and files no longer used are deleted on the next bake.
+Consequence: a `WorldElement` added to a prefab instance (adoption does this) is an override, so an element prefab gets
+one variant per distinct element settings. Put `WorldElement` on the prefab asset to avoid the variant.
+
+### T30-5 · Scene hash covers prefab identity
+`ObjectRegistryStore.SceneHash` (the Play Mode fingerprint) is now the object hash plus the prefab registry hash (keys,
+tags, global placements), computed in a dry run that generates nothing.
+
+### T30-6 · Inactive objects
+An inactive root World Object is kept as an inactive GameObject-mode object (it may be activated by game code); objects
+below an inactive parent are skipped as before.
+
+### T30-7 · Pool and events
+`PrefabInstancePool` instantiates inactive instances once, then reuses them (transform, layer, tag and active state set
+on acquire). Its `Activated` and `Releasing` events let `ElementLayer` track lights and particle systems of every
+streamed instance, whether placed by chunk or globally. Lookups use preallocated lists: 0 bytes GC after warm-up.
+
+### T30-8 · Light budget
+`LightBudget` ranks non-directional element lights by `WorldElement.Priority` (higher first), then distance to the camera
+(`Camera.main`, else the first interest source), enables the first `MaxRealtimeLights` and lets the first
+`MaxShadowLights` keep their authored shadow mode; the rest render without shadows or are disabled. Lights are restored
+when their instance returns to the pool. Defaults 32 and 4 (T30-0), in `WorldSettingsValues.Elements`. Baked lights are
+not supported (WE-05).
+
+### T30-9 · Particle culling and prewarm
+Particle systems of an element pause beyond `WorldElement.EffectDistance` (default 120 m, 0 never) and resume when the
+camera comes back; with `Prewarm`, looping systems simulate one duration on load. VFX Graph components are adopted as
+elements and stream, but culling them is left to VFX Graph's own bounds culling (no package reference).
+
+### T30-10 · Element types by name
+Adoption recognises Volume, DecalProjector and VisualEffect by type name, so the Editor assembly needs no reference to
+the Core RP, URP or VFX packages. Global volumes get Always, looping audio sources By distance at their max distance.
+Cameras and directional lights are never adopted.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

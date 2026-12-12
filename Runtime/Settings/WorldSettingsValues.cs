@@ -41,6 +41,9 @@ namespace LowPolyWorldbuilder.Settings
         /// <summary>Global wind and wind quality (T-27, WI-01, WI-07).</summary>
         public WindSettings Wind = WindSettings.Default;
 
+        /// <summary>Light budget of world elements (T-30, WE-05).</summary>
+        public ElementSettings Elements = ElementSettings.Default;
+
         /// <summary>A copy.</summary>
         public WorldSettingsValues Clone()
         {
@@ -64,6 +67,7 @@ namespace LowPolyWorldbuilder.Settings
             Lod = other.Lod;
             Foliage = other.Foliage;
             Wind = other.Wind;
+            Elements = other.Elements;
         }
 
         /// <summary>Clamps values into their valid ranges (after JSON import or code edits).</summary>
@@ -76,6 +80,7 @@ namespace LowPolyWorldbuilder.Settings
             Radii.Foliage = Mathf.Max(0f, Radii.Foliage);
             Foliage.Sanitize();
             Wind.Sanitize();
+            Elements.Sanitize();
             Streaming.FrameBudgetMilliseconds = Mathf.Max(0.1f, Streaming.FrameBudgetMilliseconds);
             Streaming.MaxConcurrentLoads = Mathf.Max(1, Streaming.MaxConcurrentLoads);
             Streaming.UnloadMargin = Mathf.Max(0f, Streaming.UnloadMargin);

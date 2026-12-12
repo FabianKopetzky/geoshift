@@ -20,7 +20,7 @@ namespace LowPolyWorldbuilder.Objects
     public sealed class ObjectChunkBaker : IDisposable
     {
         /// <summary>Bumped when the blob content changes for the same input.</summary>
-        public const int Revision = 1;
+        public const int Revision = 2; // 2: blob v2 with GameObject-mode prefab, layer and tag (T-30)
 
         private readonly ChunkGrid _grid;
         private readonly Dictionary<ChunkCoord, List<int>> _chunkRecords = new Dictionary<ChunkCoord, List<int>>();
@@ -69,6 +69,11 @@ namespace LowPolyWorldbuilder.Objects
             {
                 ChunkRange(_grid, records[r].Bounds, out int2 min, out int2 max);
                 _shared.Add(math.any(max != min));
+                if (records[r].Mode == ObjectBatchMode.GameObject && records[r].LoadRule != Streaming.Assets.ElementLoadRule.WithChunk)
+                {
+                    continue; // by distance and always: the prefab registry's global placements (T-30)
+                }
+
                 for (int z = min.y; z <= max.y; z++)
                 {
                     for (int x = min.x; x <= max.x; x++)
@@ -147,7 +152,10 @@ namespace LowPolyWorldbuilder.Objects
                         Key = record.Key,
                         Prototype = record.Prototype,
                         Mode = (byte)mode,
-                        Flags = shared ? ObjectInstanceFlags.Shared : (byte)0,
+                        Flags = (byte)((shared ? ObjectInstanceFlags.Shared : 0) | (mode == ObjectBatchMode.GameObject && !record.Active ? ObjectInstanceFlags.Inactive : 0)),
+                        Layer = (byte)math.clamp(record.Layer, 0, 31),
+                        Prefab = mode == ObjectBatchMode.GameObject ? record.PrefabIndex : -1,
+                        Tag = mode == ObjectBatchMode.GameObject ? record.TagIndex : -1,
                         Matrix = new PackedMatrix { C0 = ((float4)m.GetColumn(0)).xyz, C1 = ((float4)m.GetColumn(1)).xyz, C2 = ((float4)m.GetColumn(2)).xyz, C3 = ((float4)m.GetColumn(3)).xyz },
                         Center = b.center,
                         Radius = math.max(0.01f, b.extents.magnitude),
@@ -291,6 +299,10 @@ namespace LowPolyWorldbuilder.Objects
                 hash.Append(record.Prototype >= 0 ? _registry.Prototypes[record.Prototype].Hash : "");
                 hash.Append((int)record.Mode);
                 hash.Append(_shared[r] ? 1 : 0);
+                hash.Append(record.PrefabIndex);
+                hash.Append(record.TagIndex);
+                hash.Append(record.Layer);
+                hash.Append(record.Active ? 1 : 0);
                 for (int i = 0; i < 16; i++)
                 {
                     hash.Append(record.LocalToWorld[i]);
