@@ -32,6 +32,12 @@ namespace LowPolyWorldbuilder.Baking
         /// </summary>
         public const int Zones = 5;
 
+        /// <summary>
+        /// The markers authored in the World Scene (T-37): one always-resident blob stored under chunk (0, 0), LZ4-compressed
+        /// <c>Maps.MapMarkerSet</c> bytes.
+        /// </summary>
+        public const int Markers = 6;
+
         /// <summary>Highest LOD index a chunk can be baked at (TC-10: up to 6 levels, 0 to 5).</summary>
         public const int MaxLod = 5;
 

@@ -6,6 +6,7 @@ using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
 using LowPolyWorldbuilder.Terrain.Materials;
 using LowPolyWorldbuilder.Terrain.Meshing;
+using LowPolyWorldbuilder.Maps;
 using LowPolyWorldbuilder.Zones;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -193,7 +194,7 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Writes changed terrain and foliage tiles to the data folder.</summary>
         /// <returns>Number of tile files written or deleted.</returns>
-        public int Save() => Storage.SaveDirty() + Storage.SaveFoliage(Foliage) + Storage.SaveZones(Zones);
+        public int Save() => Storage.SaveDirty() + Storage.SaveFoliage(Foliage) + Storage.SaveZones(Zones) + Storage.SaveMarkers(MapMarker.CollectScene());
 
         /// <summary>Stops meshing, destroys the renderers and frees native memory. Unsaved changes are lost.</summary>
         public void Dispose()

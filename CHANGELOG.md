@@ -4,6 +4,27 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-37 · Map markers, runtime API and UI
+- `Maps.MapMarkerType` assets (Assets > Create > Low Poly Worldbuilder > Map Marker Type): icon, colour, label style, category,
+  min and max zoom, scale with zoom, clamp to edge, rotate with owner. List them on the map asset (`MapAsset.MarkerTypes`).
+- `MapMarker` component (Add Component > Low Poly Worldbuilder > Map Marker) for markers and text labels in the World Scene,
+  saved to `markers.lpwm` and baked into the archive.
+- `world.Map`: `AddMarker`, `Remove`, `Move`, `Follow`, `SetVisible`, `SetDiscovered`, `SetText`, `WorldToMap`, `MapToWorld`,
+  `GetMarkersInRect`, events. `WorldAsset.Map` is the captured map.
+- UI Toolkit `MapView` and `MinimapView` (square or round, north-up or rotating), uGUI `MapViewUGUI`: pan, zoom, rotate,
+  follow, click to world, markers, zone overlay with names.
+- Gate: a marker added at runtime lands at the position the view maths gives, follows its transform and hides outside its zoom
+  range; the UI Toolkit and uGUI controls put every marker at the same pixel; a 200-follower update and a view refresh allocate
+  0 bytes per frame (tested).
+
+**How to use:**
+- Capture a map (T-36), create marker types, assign the map asset to the world asset (*Map*) and list the types on the map asset.
+- Place `MapMarker` objects in the scene and save the world; or in code: `world.Map.AddMarker(type, player.transform, "You")`.
+- UI Toolkit: `var map = new MapView { }; map.Map = world.Map; map.Fit(); root.Add(map);` for a minimap use
+  `new MinimapView { Circular = true, Rotating = true, FollowTarget = player }`.
+- uGUI: add *Map View (uGUI)* to a UI object, call `SetMap(world.Map)` and `Fit()`; set `FollowTarget`/`Circular` for a minimap.
+- Click: subscribe to `MapClicked` (world x, z).
+
 ### T-36 · Map capture and Map asset
 - Window > Low Poly Worldbuilder > **Map Capture**: pick the whole world or a rectangle, pixels per metre, tile size, one or
   more styles (Shaded, Material colours, Flat, Custom material), optional contour lines and light direction; the result is a

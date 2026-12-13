@@ -4,6 +4,7 @@ using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Data;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
+using LowPolyWorldbuilder.Maps;
 using LowPolyWorldbuilder.Zones;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -101,6 +102,58 @@ namespace LowPolyWorldbuilder
             }
 
             zones.MarkSaved();
+            return 1;
+        }
+
+        /// <summary>Loads the markers authored in the World Scene (T-37) from <c>markers.lpwm</c>; a missing or damaged file gives an empty set.</summary>
+        public MapMarkerSet LoadMarkers()
+        {
+            string path = System.IO.Path.Combine(Store.Folder, MapMarkerSet.FileName);
+            if (System.IO.File.Exists(path))
+            {
+                try
+                {
+                    return MapMarkerSet.FromBytes(System.IO.File.ReadAllBytes(path));
+                }
+                catch (System.IO.InvalidDataException e)
+                {
+                    UnityEngine.Debug.LogError("[LPW] Could not read " + path + ": " + e.Message);
+                }
+            }
+
+            return new MapMarkerSet();
+        }
+
+        /// <summary>Writes the authored markers if they differ from the file (an empty set deletes it).</summary>
+        /// <returns>1 if a file was written or deleted, otherwise 0.</returns>
+        public int SaveMarkers(MapMarkerSet markers)
+        {
+            if (markers == null)
+            {
+                return 0;
+            }
+
+            string path = System.IO.Path.Combine(Store.Folder, MapMarkerSet.FileName);
+            bool exists = System.IO.File.Exists(path);
+            if (markers.Markers.Count == 0)
+            {
+                if (!exists)
+                {
+                    return 0;
+                }
+
+                AtomicFile.Delete(path);
+                return 1;
+            }
+
+            byte[] bytes = markers.ToBytes();
+            if (exists && System.Linq.Enumerable.SequenceEqual(System.IO.File.ReadAllBytes(path), bytes))
+            {
+                return 0;
+            }
+
+            System.IO.Directory.CreateDirectory(Store.Folder);
+            AtomicFile.Write(path, bytes);
             return 1;
         }
 

@@ -203,3 +203,6 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-35) Scatter by zone uses bounding boxes for spheres and hulls; a convex-volume region type would make them exact.
 - (T-35) `ZoneVolumeBlender` blends Volume weights; blending two profiles into one runtime Volume would need a profile
   interpolation helper.
+- (T-37) A Map editor window to place and list markers (MapMarker components are the authoring surface today), marker clustering
+  (MM-10), fog of war (MM-08, reveal mask in snapshots), multi-level maps (MM-09), height-sliced captures (MM-01 Could).
+- (T-37) The UI controls draw tiles as UI elements; a single-texture path (virtual texturing) for huge maps would cut element counts.

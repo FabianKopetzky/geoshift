@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Objects;
+using LowPolyWorldbuilder.Maps;
 using LowPolyWorldbuilder.Zones;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming.Assets;
@@ -56,6 +57,12 @@ namespace LowPolyWorldbuilder
         private WorldPrefabRegistry _prefabRegistry;
         [SerializeField, Tooltip("Properties zones of this world can carry (ZN-02). Empty: zones have no properties.")]
         private ZoneSchema _zoneSchema;
+
+        [SerializeField, Tooltip("The captured map of this world (T-36), shown by the map UI and used by world.Map.")]
+        private MapAsset _map;
+
+        /// <summary>The captured map (T-36); null means <c>world.Map</c> has markers but no map coordinates.</summary>
+        public MapAsset Map { get => _map; set => _map = value; }
 
         /// <summary>The zone schema (T-34, ZN-02); null means zones carry no properties.</summary>
         public ZoneSchema ZoneSchema { get => _zoneSchema; set => _zoneSchema = value; }

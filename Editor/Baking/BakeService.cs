@@ -6,6 +6,7 @@ using LowPolyWorldbuilder.Data;
 using LowPolyWorldbuilder.Editor.Objects;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
+using LowPolyWorldbuilder.Maps;
 using LowPolyWorldbuilder.Zones;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -26,10 +27,11 @@ namespace LowPolyWorldbuilder.Editor.Baking
         private TileExtent _ownedExtent;
 
         private BakeSource(WorldAsset asset, AuthoringContext context, NativeScope scope, WorldStorage storage, TerrainField field, TileExtent ownedExtent,
-            FoliageGrid foliage, ZoneSet zones)
+            FoliageGrid foliage, ZoneSet zones, MapMarkerSet markers)
         {
             Foliage = foliage;
             Zones = zones;
+            Markers = markers;
             Asset = asset;
             _context = context;
             _scope = scope;
@@ -54,6 +56,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
         /// <summary>The zones to bake (T-34), schema snapshot included.</summary>
         public ZoneSet Zones { get; }
 
+        /// <summary>The markers authored in the World Scene (T-37).</summary>
+        public MapMarkerSet Markers { get; }
+
         /// <summary>True if the bake reads the open world's authoring field.</summary>
         public bool UsesOpenWorld => _context != null;
 
@@ -71,7 +76,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 {
                     world.Context.Field.CommitEdits();
                     world.Context.BeginBusy();
-                    return new BakeSource(asset, world.Context, null, null, world.Context.Field, default, world.Context.Foliage, world.Context.Zones);
+                    return new BakeSource(asset, world.Context, null, null, world.Context.Field, default, world.Context.Foliage, world.Context.Zones, MapMarker.CollectScene());
                 }
             }
 
@@ -93,7 +98,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 extent.Tiles.Add(new int2(t.x, t.y));
             }
 
-            return new BakeSource(asset, null, scope, storage, field, extent, foliage, storage.LoadZones());
+            return new BakeSource(asset, null, scope, storage, field, extent, foliage, storage.LoadZones(), storage.LoadMarkers());
         }
 
         /// <summary>The bake inputs for this source.</summary>
@@ -111,6 +116,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 FarTileChunks = Asset.FarTileChunks,
                 Foliage = Foliage,
                 Zones = Zones,
+                Markers = Markers,
                 FoliageTypes = Asset.FoliageTypes,
                 Objects = ObjectRegistryStore.Update(Asset),
             };

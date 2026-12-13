@@ -5,6 +5,7 @@ using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Objects;
 using LowPolyWorldbuilder.Terrain.Fields;
+using LowPolyWorldbuilder.Maps;
 using LowPolyWorldbuilder.Zones;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -49,6 +50,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
 
         /// <summary>The world's zones (T-34); null or empty bakes no zone section.</summary>
         public ZoneSet Zones;
+
+        /// <summary>The markers authored in the World Scene (T-37); null or empty bakes no marker section.</summary>
+        public MapMarkerSet Markers;
 
         /// <summary>The world's placed objects (T-29); null bakes no objects.</summary>
         public WorldObjectRegistry Objects;

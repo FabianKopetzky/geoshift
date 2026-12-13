@@ -52,7 +52,8 @@ Section 2.3 leaves some modules unplaced. The enforced table (see `Tests/EditMod
 | Data | Core |
 | Terrain | Core, Data |
 | Baking | Core, Data, Terrain |
-| Settings, Wind, Zones, Maps | Core, Data |
+| Settings, Wind, Zones | Core, Data |
+| Maps | Core, Data, Zones (T37-1) |
 | Streaming | Core, Data, Terrain, Baking, Settings |
 | Foliage, Objects, Dynamics, Elements | Core, Data, Terrain, Baking, Streaming, Settings, Wind, Zones |
 | Debugging | all runtime modules and the root API (T21-5) |
@@ -2013,6 +2014,47 @@ south (index = y × TilesX + x); the last row and column hold transparent paddin
 `MapAsset`. Recapturing under the same name keeps the asset (references stay valid). The zone overlay and marker types are
 fields on the asset for T-37 (`ShowZoneOverlay`, `MarkerTypes`). Height-sliced captures for caves (MM-01 Could) are not done.
 
+## T-37
+
+### T37-1 · Maps may read Zones (resolves O-4; product owner 2026-12-13)
+The zone overlay and area labels need `ZoneIndex.MapEntries`, so the dependency table now reads *Maps → Core, Data, Zones*
+(both are leaf modules; `ArchitectureRules` updated). `Runtime.asmdef` also references `Unity.ugui` for the uGUI control
+(no new asmdef; product owner 2026-12-13).
+
+### T37-2 · Authored markers: `MapMarker` components, `markers.lpwm`, one archive section
+Markers authored in the World Scene are `MapMarker` components (type, text, discovered flag; position and heading come from the
+transform). Saving the world (`AuthoringContext.Save`) collects them into **`markers.lpwm`** (a derived snapshot, kept in the
+world data like `zones.lpwz`, so a bake from storage without the scene still sees them); a bake from the open world collects
+them straight from the scene. The bake writes them as one always-resident LZ4 section (`BakeLayers.Markers` = 6, chunk
+(0, 0)), `MarkerBakeStep`, loaded in `WorldInstance.CreateQueries` into `world.Map`. Types are stored by **name** and resolved
+against `MapAsset.MarkerTypes` at load (a marker whose type is not listed there is skipped). The scene components stay the
+source of truth; a Map editor window and a stand-alone marker list were not built (BACKLOG).
+
+### T37-3 · Runtime `world.Map` (`Maps.WorldMap`)
+`AddMarker(type, position | transform, text)` returns a `MarkerHandle` (slot and generation: a removed marker's handle stays
+invalid when its slot is reused), `Remove`, `Move`, `Follow`, `SetVisible`, `SetDiscovered`, `SetText`, `TryGetPosition`,
+`WorldToMap` and `MapToWorld` (normalised 0 to 1, south-west origin, from the `MapAsset`), `GetMarkersInRect(worldRect,
+list)` (adds to a caller-owned list, skips hidden and undiscovered unless asked) and `MarkerAdded`, `MarkerRemoved`,
+`MarkerChanged`. All markers live in one `MapMarkerRecord[]`; UI controls read it through `GetRecord(slot)` (`ref readonly`)
+and `Version`, and `Tick()` (every frame, from the world) refreshes follower positions in one pass. A follower that moves
+bumps `Version` but raises no event (moving markers would spam). A follower whose owner is destroyed stays where it was.
+`WorldAsset.Map` holds the captured map.
+
+### T37-4 · One view model, two controls
+`MapViewModel` (centre, zoom, rotation, follow, world to screen and back, tile visibility, marker placement with zoom range,
+clamp-to-edge (rectangle or circle), scale-with-zoom and rotate-with-owner) is shared by the UI Toolkit `MapView` /
+`MinimapView` and the uGUI `MapViewUGUI`, so they place markers, tiles and clicks identically (tested to 1e-3 px). **Zoom is
+screen pixels per map pixel** (1 = the capture at its own resolution). The map shows north-up; `RotationDegrees` turns it
+clockwise; following a target with *Rotate with target* puts its heading up. The whole map is one content block (tiles and
+zone overlay in map pixels) moved by a single translate, scale and rotate; off-screen tiles are hidden. Mips come from the GPU
+sampling of the imported mip chains. Both controls pool their marker objects, skip work when nothing changed and allocate
+nothing per frame once pooled (tested). The UI Toolkit controls are built in code (no UXML element registration); they
+carry USS class names. The uGUI control builds its children itself and uses the legacy `Text` with the built-in font (no
+TextMeshPro dependency). The zone overlay draws filled outlines (UI Toolkit `Painter2D`, uGUI an ear-clipped mesh) and the
+zone names as labels (the automatic area labels, MM-04/05); markers are interactive-free (pointer ignore).
+Not done: marker clustering (MM-10), fog of war (MM-08), multi-level maps (MM-09), tests that drive pointer events
+through a real panel (the maths and `OnPointerClick` are tested).
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)
@@ -2057,8 +2099,7 @@ Changes WA-03, WA-04 and ST-22 (the Requirements Specification is annotated):
 - **O-2 (resolved in T-17, T17-2):** `LayerRadii` is defined in Settings; Streaming consumes it.
 - **O-3 (resolved in T-13, T13-1):** MP-03 asks for up to four blended materials per surface point, the voxel format
   stores two (MatA, MatB, Blend). Decision: two per voxel and two per triangle; slots 3 and 4 stay reserved.
-- **O-4 (T-35/T-37):** the map's zone overlay needs Maps to read Zones, which 2.3 forbids. Proposal: allow
-  Maps → Zones (both are leaf modules) or route it through the root API.
+- **O-4 (resolved in T-37, T37-1):** the map's zone overlay needs Maps to read Zones: allowed (Maps → Core, Data, Zones).
 - **O-6 (T-07, resolved by P-6):** "Flat ground at a chosen height" and "the world has no bounds" (WA-03, WA-04) do not say how far the
   flat ground extends, or how deep the solid goes. The field treats absent space as air, so a start state is a finite
   slab: its sides and underside are surfaces that cost triangles. To ask before T-07: a finite flat area of a chosen

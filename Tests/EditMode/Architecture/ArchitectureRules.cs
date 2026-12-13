@@ -65,7 +65,7 @@ namespace LowPolyWorldbuilder.Tests
                 ["Settings"] = baseOnly,
                 ["Wind"] = baseOnly,
                 ["Zones"] = baseOnly,
-                ["Maps"] = baseOnly,
+                ["Maps"] = new[] { "Core", "Data", "Zones" },
                 ["Streaming"] = new[] { "Core", "Data", "Terrain", "Baking", "Settings" },
                 ["Foliage"] = content,
                 ["Objects"] = content,

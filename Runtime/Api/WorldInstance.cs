@@ -16,6 +16,7 @@ using LowPolyWorldbuilder.Streaming.Layers;
 using LowPolyWorldbuilder.Terrain.Materials;
 using LowPolyWorldbuilder.Terrain.Meshing;
 using LowPolyWorldbuilder.Wind;
+using LowPolyWorldbuilder.Maps;
 using LowPolyWorldbuilder.Zones;
 using Unity.Mathematics;
 using UnityEngine;
@@ -160,6 +161,13 @@ namespace LowPolyWorldbuilder
         /// <c>GetZoneByName</c>. Always available, whatever chunks are streamed; empty if the world has no zones.
         /// </summary>
         public ZoneIndex Zones { get; private set; }
+
+        /// <summary>
+        /// The world's map (T-37, MM-06): runtime markers (<c>AddMarker</c>, <c>Remove</c>, <c>Move</c>, <c>SetVisible</c>,
+        /// <c>SetDiscovered</c>), <c>WorldToMap</c> and <c>MapToWorld</c>, <c>GetMarkersInRect</c> and marker events. Markers
+        /// authored in the World Scene are present at load. Always available.
+        /// </summary>
+        public WorldMap Map { get; private set; }
 
         /// <summary>Runtime state deltas, snapshots and restore (T-33, RT-60).</summary>
         public WorldState State { get; private set; }
@@ -497,6 +505,7 @@ namespace LowPolyWorldbuilder
             }
 
             Dynamics?.Tick(UnityEngine.Time.time);
+            Map?.Tick();
             if (Streamer == null || _watches.Count == 0)
             {
                 return;
@@ -652,6 +661,8 @@ namespace LowPolyWorldbuilder
         {
             var deltas = new WorldStateDeltas();
             Zones = new ZoneIndex(ZoneArchive.Load(archive), options.ZoneTypes);
+            Map = new WorldMap(Asset != null ? Asset.Map : null, Zones);
+            Map.AddAuthored(MarkerArchive.Load(archive));
             if (ObjectLayer != null)
             {
                 ObjectLayer.Overrides = deltas.Objects;
