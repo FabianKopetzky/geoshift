@@ -141,6 +141,11 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 steps.Add(new ObjectBakeStep());
             }
 
+            if (context.Zones != null && context.Zones.Zones.Count > 0)
+            {
+                steps.Add(new ZoneBakeStep());
+            }
+
             return steps;
         }
 

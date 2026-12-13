@@ -191,3 +191,10 @@ Things noticed outside the current ticket's scope. Each item names where it came
   editor-side lookup by position would let tools remove foliage anywhere.
 - (T-33) Coarse values on the outermost cells of a world follow the field's cut-off edge; clamp corners to the extent
   when painting world borders.
+- (T-34) The overlay's terrain heights are sampled when a zone changes; after big terrain edits toggle the overlay or
+  edit a zone (`ZoneOverlayDrawer.InvalidateHeights()`); hooking `FieldUndoStack.StrokeRecorded` would do it
+  automatically.
+- (T-34) Painted 2D mask shapes (ZN-03 Could) and a polygon top-face fill in the overlay.
+- (T-34) Zone-tool picking uses the terrain hit, so a cave zone is selected from the list or its handles, not by
+  clicking in the air; a ray test against 3D shapes would fix that.
+- (T-34) Custom property types are edited as a number in the window; an `IZonePropertyDrawer` would give them UI.

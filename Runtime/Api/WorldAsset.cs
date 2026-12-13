@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Objects;
+using LowPolyWorldbuilder.Zones;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming.Assets;
 using LowPolyWorldbuilder.Terrain.Fields;
@@ -53,6 +54,11 @@ namespace LowPolyWorldbuilder
         private WorldObjectRegistry _objectRegistry;
         [SerializeField, Tooltip("Prefabs of GameObject-mode objects and elements as last baked (written by the bake into the data folder).")]
         private WorldPrefabRegistry _prefabRegistry;
+        [SerializeField, Tooltip("Properties zones of this world can carry (ZN-02). Empty: zones have no properties.")]
+        private ZoneSchema _zoneSchema;
+
+        /// <summary>The zone schema (T-34, ZN-02); null means zones carry no properties.</summary>
+        public ZoneSchema ZoneSchema { get => _zoneSchema; set => _zoneSchema = value; }
 
         /// <summary>Stable identifier of the world.</summary>
         public string Guid => _guid;

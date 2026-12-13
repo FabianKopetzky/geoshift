@@ -26,6 +26,12 @@ namespace LowPolyWorldbuilder.Baking
         /// <summary>Coarse surface lookup: top height and dominant material on a 4 m grid (T-33, TC-40).</summary>
         public const int Coarse = 4;
 
+        /// <summary>
+        /// The world's zones (T-34): one always-resident blob stored under chunk (0, 0), LZ4-compressed <c>Zones.ZoneSet</c>
+        /// bytes. It is not tied to any terrain chunk and is loaded with the world.
+        /// </summary>
+        public const int Zones = 5;
+
         /// <summary>Highest LOD index a chunk can be baked at (TC-10: up to 6 levels, 0 to 5).</summary>
         public const int MaxLod = 5;
 

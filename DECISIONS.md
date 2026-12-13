@@ -1879,6 +1879,72 @@ hit only where terrain collision is not loaded (`IsPrecise = false`), so loaded 
 real holes such as cave entrances.
 
 
+## T-34
+
+### T34-0 · Product owner answers (2026-12-13)
+1. **Numeric blending: priority stack plus feather.** Covering zones sort by priority (a child beats its parent at equal
+   priority); a numeric property starts at the schema default and blends towards each zone from the lowest priority to
+   the highest by that zone's weight. Categorical properties take the highest-priority covering zone's value.
+2. **Storage: a world data file.** All zones live in `zones.lpwz` in the world's data folder, edited only with the Zone
+   tool and zone window. No scene objects.
+3. **Editor scope: full** (tool, overlay and labels, list window with filter, isolate and multi-select, schema-driven
+   UI Toolkit inspector).
+
+### T34-1 · Zone weight and containment
+Shapes report a **signed distance** (negative inside; exact for spheres and boxes, a close bound for polygons with a Y
+range and for hulls). A point is inside a zone when the distance is at most 0. The zone's **weight** is
+`saturate(-distance / feather)`: 0 on the border and 1 one feather inside (1 everywhere without a feather). The feather
+band lies **inside** the border, so zones never reach beyond their drawn outline, and it applies to the Y range as well
+(a polygon with a thin Y range feathers vertically). A zone with several shapes uses the smallest distance (union).
+Monotonic and continuous across the border by construction (tested to 0.25 m steps).
+
+### T34-2 · Inheritance
+A zone's value for a property is its own, else its parent's (up the chain), else none; a zone with no value at all
+leaves the property alone (it neither pulls the number towards the default nor wins a categorical lookup). Nesting is
+by `ParentId` and does not imply geometric containment. `ZoneEditing.SetParent` refuses loops.
+
+### T34-3 · Query index
+`ZoneIndex` is a snapshot built from a copy of a `ZoneSet`: a 64 m grid (`Dictionary<long, ShapeRef[]>`) of shapes, each
+registered in every cell its bounds touch (plus 16 m for `GetZonesNear`). A query takes one cell, rejects shapes by
+bounding box, computes distances, and keeps the covering zones in a stack buffer of 32 (insertion-sorted); extra
+overlap beyond 32 drops the lowest priorities. `GetProperty<T>` reinterprets the typed result with
+`UnsafeUtility.As` (no boxing). Measured in the editor (Mono, no Burst) with 200 random zones of 12-corner polygons:
+about 3.5 µs per `GetFloat` or `GetString`/`GetZoneAt`, zero GC collections over 400,000 queries (gate 5 µs).
+`ZoneIndex` is the public API (`world.Zones`), not a wrapper: `GetZoneAt`, `GetZonesAt`, `GetZoneStackAt` (zone, distance,
+weight), `GetZonesNear` (margin, for hysteresis), `GetProperty<T>`, `GetFloat/Int/Bool/String/Color/EnumIndex`,
+`GetZoneById`, `GetZoneByName`, `SignedDistance`, `GetWeight`.
+
+### T34-4 · Data and archive
+- `ZoneSet` (zones plus a **snapshot of the schema**) serialises to a small versioned binary (`LPWZ`), values sorted by
+  key, so the bytes are stable (write, read, write is identical) and the content hash is meaningful. Values are stored by
+  property **key**, so adding, removing or reordering schema properties keeps every value (a value whose property is
+  gone stays in the file, unused).
+- The archive holds the set as **one entry** under the new `BakeLayers.Zones` (5) at chunk (0, 0), LZ4-compressed, written
+  by `ZoneBakeStep` only when the world has zones. It is unrelated to terrain chunks (always resident, read when the world
+  loads in `WorldInstance.CreateQueries`, `world.Zones`; an archive without zones gives an empty index). The runtime needs
+  no schema asset (the snapshot travels with the zones). The bake hash is the set's content hash, so an unchanged set
+  rebakes nothing. `SourceFingerprint` already covers `zones.lpwz` (every file of the data folder).
+- `WorldAsset.ZoneSchema` references the schema; the authoring context syncs the snapshot at load. A damaged
+  `zones.lpwz` is logged and replaced by an empty set (the file stays until the next save).
+- Custom property types: `IZonePropertyType` (id, blendable, blend) registered in an instance `ZoneTypeRegistry` passed
+  to `new ZoneIndex(set, types)` or `WorldLoadOptions.ZoneTypes` (no static registry, PK-04). Without a registered type
+  the value is categorical. The window edits a custom value as a number.
+
+### T34-5 · Editor
+- **Undo:** zones are small, so `ZoneUndoStack` keeps the serialised set before and after each step (100 steps) and
+  records a `WorldUndoProxy` revision with Unity's undo (the proxy pattern of section 3.7). Edits with the same merge key
+  within a second, with nothing undone in between, share one step (handle drags, typing).
+- **Tool:** `ZoneTool` has Edit mode (click selects the zone under the cursor with a pick through the zone index;
+  vertex, insert ("+"), delete, Y-range, box centre, size and yaw, sphere radius and hull point handles) and Draw mode
+  (click points on the terrain, Enter creates a zone, Shift+Enter adds a shape to the selected zone). Polygon points are
+  2D; the Y range defaults to the clicked heights widened by 50 m below and 200 m above (settings in the overlay).
+- **Overlay:** `ZoneOverlayDrawer` draws a translucent 6 m fence along each polygon border draped on the terrain (heights
+  sampled every 8 m, cached per zone version), wire volumes for boxes, spheres and hulls, and name labels; it is a layer
+  toggle ("Zones") in the View overlay. A top-face fill was left out: a polygon over hills has no single height.
+- **Window:** `ZoneWindow` (Window > Low Poly Worldbuilder > Zones): filter (name, tag, text values), tree-ordered
+  multi-select list, isolate, overlay and label toggles, duplicate, delete, frame, and a schema-driven inspector. Each
+  property row has a "set" toggle: off means inherited. Several selected zones are edited together.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

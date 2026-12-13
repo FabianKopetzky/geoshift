@@ -4,6 +4,31 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-34 · Zones: data, authoring and runtime queries
+- `ZoneSchema` asset (Assets > Create > Low Poly Worldbuilder > Zone Schema; starter template Temperature, Humidity,
+  Danger Level, Ambient Audio) with float, int, bool, string, colour and enum properties, defaults, ranges and units.
+  Custom types through `IZonePropertyType` and `ZoneTypeRegistry`. `WorldAsset.ZoneSchema` assigns it.
+- `ZoneSet` / `ZoneDefinition` / `ZoneShape`: GUID, name, colour, priority, tags, parent, feather, several shapes per
+  zone (polygon with a Y range, box, sphere, convex hull). Stored in `zones.lpwz`, saved with the scene.
+- Bake: `ZoneBakeStep` copies the zones into the archive as one always-resident section (`BakeLayers.Zones`).
+- Runtime: `world.Zones` (`ZoneIndex`): `GetZoneAt`, `GetZonesAt`, `GetZoneStackAt`, `GetProperty<T>`,
+  `GetZoneById`, `GetZoneByName`; allocation-free, 64 m grid.
+- Editor: Zone tool (draw and edit with handles), overlay with labels (View layer "Zones"), Zones window (filter,
+  isolate, multi-select, duplicate, delete, frame, schema-driven properties), full undo.
+- Gate: nested zones and a 3D cave zone under a mountain answer correctly (cave inside, mountain above); a feathered
+  temperature changes smoothly and monotonically across a border; 200 zones answer in about 3.5 µs with no allocation;
+  adding a schema property keeps existing values; the archive section round-trips and rebakes only on change.
+
+**How to use:**
+- Tools > Low Poly Worldbuilder > Zones > Zone Tool (or Window > Low Poly Worldbuilder > Zones for the list).
+- Pick **Polygon**, click the border points on the terrain, press **Enter**: a zone appears with the next free colour.
+  **Box**, **Sphere** and **Hull** work the same way (Box and Sphere place one shape per click; air placement from the
+  brush overlay lets you place in the air). **Shift+Enter** adds the drawn shape to the selected zone.
+- **Edit** mode: click a zone on the terrain to select it, drag its handles (yellow dots, "+" inserts, Delete removes; the
+  cyan sliders move the Y range). The Zones window sets name, colour, priority, feather, parent, tags and properties.
+  "Create Zone Schema" in the window gives a world the starter template.
+- Ctrl+Z undoes every change as one step. In game code: `world.Zones.GetProperty<float>(position, "Temperature")`.
+
 ### T-33 · Queries, state deltas and snapshots
 - Coarse lookup (RT-50): a new bake step writes a 4 m grid of top-surface heights and dominant materials per chunk
   (`BakeLayers.Coarse`), loaded with the world (about 1.4 KiB per chunk).

@@ -6,6 +6,7 @@ using LowPolyWorldbuilder.Data;
 using LowPolyWorldbuilder.Editor.Objects;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
+using LowPolyWorldbuilder.Zones;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEditor;
@@ -25,9 +26,10 @@ namespace LowPolyWorldbuilder.Editor.Baking
         private TileExtent _ownedExtent;
 
         private BakeSource(WorldAsset asset, AuthoringContext context, NativeScope scope, WorldStorage storage, TerrainField field, TileExtent ownedExtent,
-            FoliageGrid foliage)
+            FoliageGrid foliage, ZoneSet zones)
         {
             Foliage = foliage;
+            Zones = zones;
             Asset = asset;
             _context = context;
             _scope = scope;
@@ -49,6 +51,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
         /// <summary>The foliage to bake.</summary>
         public FoliageGrid Foliage { get; }
 
+        /// <summary>The zones to bake (T-34), schema snapshot included.</summary>
+        public ZoneSet Zones { get; }
+
         /// <summary>True if the bake reads the open world's authoring field.</summary>
         public bool UsesOpenWorld => _context != null;
 
@@ -66,7 +71,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 {
                     world.Context.Field.CommitEdits();
                     world.Context.BeginBusy();
-                    return new BakeSource(asset, world.Context, null, null, world.Context.Field, default, world.Context.Foliage);
+                    return new BakeSource(asset, world.Context, null, null, world.Context.Field, default, world.Context.Foliage, world.Context.Zones);
                 }
             }
 
@@ -88,7 +93,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 extent.Tiles.Add(new int2(t.x, t.y));
             }
 
-            return new BakeSource(asset, null, scope, storage, field, extent, foliage);
+            return new BakeSource(asset, null, scope, storage, field, extent, foliage, storage.LoadZones());
         }
 
         /// <summary>The bake inputs for this source.</summary>
@@ -105,6 +110,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 LodLevels = Asset.LodLevels,
                 FarTileChunks = Asset.FarTileChunks,
                 Foliage = Foliage,
+                Zones = Zones,
                 FoliageTypes = Asset.FoliageTypes,
                 Objects = ObjectRegistryStore.Update(Asset),
             };

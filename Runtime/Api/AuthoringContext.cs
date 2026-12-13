@@ -6,6 +6,7 @@ using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
 using LowPolyWorldbuilder.Terrain.Materials;
 using LowPolyWorldbuilder.Terrain.Meshing;
+using LowPolyWorldbuilder.Zones;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
@@ -41,6 +42,7 @@ namespace LowPolyWorldbuilder
             Storage.Attach(Field);
             Foliage = Storage.CreateFoliage(_scope);
             Storage.LoadFoliage(Foliage);
+            Zones = Storage.LoadZones();
 
             _extent = TileExtent.Create(asset.TileSizeBricks, Allocator.Persistent, math.max(16, asset.Tiles.Count * 2));
             foreach (Vector2Int t in asset.Tiles)
@@ -71,6 +73,9 @@ namespace LowPolyWorldbuilder
         /// <summary>The world's foliage instances (T-23): edited by the foliage tools, saved with <see cref="Save"/>.</summary>
         public FoliageGrid Foliage { get; }
 
+        /// <summary>The world's zones (T-34): edited by the Zone tool, saved with <see cref="Save"/>.</summary>
+        public ZoneSet Zones { get; }
+
         /// <summary>Loads and saves the field.</summary>
         public WorldStorage Storage { get; }
 
@@ -89,7 +94,7 @@ namespace LowPolyWorldbuilder
             get
             {
                 Storage.CollectChanges();
-                return Store.DirtyTiles.Count > 0 || Foliage.DirtyTiles.Count > 0;
+                return Store.DirtyTiles.Count > 0 || Foliage.DirtyTiles.Count > 0 || Zones.IsDirty;
             }
         }
 
@@ -188,7 +193,7 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Writes changed terrain and foliage tiles to the data folder.</summary>
         /// <returns>Number of tile files written or deleted.</returns>
-        public int Save() => Storage.SaveDirty() + Storage.SaveFoliage(Foliage);
+        public int Save() => Storage.SaveDirty() + Storage.SaveFoliage(Foliage) + Storage.SaveZones(Zones);
 
         /// <summary>Stops meshing, destroys the renderers and frees native memory. Unsaved changes are lost.</summary>
         public void Dispose()

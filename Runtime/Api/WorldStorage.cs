@@ -4,6 +4,7 @@ using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Data;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
+using LowPolyWorldbuilder.Zones;
 using Unity.Collections;
 using Unity.Mathematics;
 
@@ -52,6 +53,56 @@ namespace LowPolyWorldbuilder
         /// <summary>Writes every changed foliage tile.</summary>
         /// <returns>Number of tiles written or deleted.</returns>
         public int SaveFoliage(FoliageGrid foliage) => FoliageTileSerializer.SaveDirty(Store, foliage);
+
+        /// <summary>
+        /// Loads the world's zones (T-34) from <c>zones.lpwz</c> and syncs the schema snapshot. A missing file gives an empty
+        /// set; a damaged one is reported and replaced by an empty set (the file is kept until the next save).
+        /// </summary>
+        public ZoneSet LoadZones()
+        {
+            ZoneSet set = null;
+            string path = System.IO.Path.Combine(Store.Folder, ZoneSet.FileName);
+            if (System.IO.File.Exists(path))
+            {
+                try
+                {
+                    set = ZoneSet.FromBytes(System.IO.File.ReadAllBytes(path));
+                }
+                catch (System.IO.InvalidDataException e)
+                {
+                    UnityEngine.Debug.LogError("[LPW] Could not read " + path + ": " + e.Message);
+                }
+            }
+
+            set ??= new ZoneSet();
+            set.SyncSchema(Asset.ZoneSchema);
+            set.MarkSaved();
+            return set;
+        }
+
+        /// <summary>Writes the zones atomically if they changed (an empty set deletes the file).</summary>
+        /// <returns>1 if a file was written or deleted, otherwise 0.</returns>
+        public int SaveZones(ZoneSet zones)
+        {
+            if (zones == null || !zones.IsDirty)
+            {
+                return 0;
+            }
+
+            string path = System.IO.Path.Combine(Store.Folder, ZoneSet.FileName);
+            if (zones.Zones.Count == 0)
+            {
+                AtomicFile.Delete(path);
+            }
+            else
+            {
+                System.IO.Directory.CreateDirectory(Store.Folder);
+                AtomicFile.Write(path, zones.ToBytes());
+            }
+
+            zones.MarkSaved();
+            return 1;
+        }
 
         /// <summary>Starts tracking edits of a field (one field per storage).</summary>
         public void Attach(TerrainField field)

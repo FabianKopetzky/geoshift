@@ -16,6 +16,7 @@ using LowPolyWorldbuilder.Streaming.Layers;
 using LowPolyWorldbuilder.Terrain.Materials;
 using LowPolyWorldbuilder.Terrain.Meshing;
 using LowPolyWorldbuilder.Wind;
+using LowPolyWorldbuilder.Zones;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -153,6 +154,12 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Foliage queries and runtime removal (T-33, RT-51, FO-36).</summary>
         public WorldFoliage Foliage { get; private set; }
+
+        /// <summary>
+        /// Zone queries (T-34, ZN-06): <c>GetZoneAt</c>, <c>GetZonesAt</c>, <c>GetProperty&lt;T&gt;</c>, <c>GetZoneById</c>,
+        /// <c>GetZoneByName</c>. Always available, whatever chunks are streamed; empty if the world has no zones.
+        /// </summary>
+        public ZoneIndex Zones { get; private set; }
 
         /// <summary>Runtime state deltas, snapshots and restore (T-33, RT-60).</summary>
         public WorldState State { get; private set; }
@@ -644,6 +651,7 @@ namespace LowPolyWorldbuilder
         private void CreateQueries(ChunkArchive archive, CoarseTerrainMap coarse, WorldLoadOptions options)
         {
             var deltas = new WorldStateDeltas();
+            Zones = new ZoneIndex(ZoneArchive.Load(archive), options.ZoneTypes);
             if (ObjectLayer != null)
             {
                 ObjectLayer.Overrides = deltas.Objects;

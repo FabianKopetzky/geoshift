@@ -1,6 +1,7 @@
 using System;
 using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming;
+using LowPolyWorldbuilder.Zones;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -88,6 +89,9 @@ namespace LowPolyWorldbuilder
         /// never appear. Null for none.
         /// </summary>
         public WorldStateSnapshot State;
+
+        /// <summary>Custom zone property types (T-34, ZN-02); null knows none.</summary>
+        public ZoneTypeRegistry ZoneTypes;
 
         /// <summary>Tag of the terrain colliders (TC-32). Must exist in the project's tags. Default "Untagged".</summary>
         public string CollisionTag = "Untagged";
