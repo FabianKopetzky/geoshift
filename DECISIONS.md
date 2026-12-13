@@ -1988,6 +1988,31 @@ largest step 1/120). Silent sounds are stopped. Reverb zones driven by zones (th
   outline in world (x, z), label position and priority, sorted low to high priority (draw order). A box is its rotated
   rectangle, a sphere a 24-gon, a hull its horizontal bounding rectangle.
 
+## T-36
+
+### T36-1 · Capture by Burst ray casts, not by camera (deviation from the ticket's Architecture note)
+The ticket meshes the field and renders it with an orthographic camera and a replacement shader (`LPWMapStyle`). Instead every
+map pixel is one `FieldRaycast.Cast` straight down from above the terrain, in a parallel Burst job per tile. Reasons: pixel
+positions are exact (no camera or projection error, pillars land within a fraction of a pixel), it needs no GPU and no
+temporary meshes, it honours the world's tile extent exactly like the picking does, it runs in batch tests, and every pixel
+depends only on its own world position, so tiles stitch exactly (tested: 48 px tiles and one 256 px tile give identical
+pixels). A 4 × 4 km world at 1 px/m (16 M rays, 16 tiles) takes 4.6 s, 8.2 s with PNG export and import
+(`Docs/Benchmarks/T-36_MapCapture.md`). The styles are Burst shading jobs over the hit data (height, normal, palette
+material), not a shader: *Shaded* (three-colour height tint, range from a 256 × 256 pre-scan, with hillshade from a
+configurable light), *Material colours* (palette tint of the surface voxel, light hillshade), *Flat* (one colour).
+**Custom** keeps the ticket's custom-material option: the tile's colours and a data texture (RGB normal, A height 0 to 1) are
+blitted through the user's material (`_LPW_Color`, `_LPW_Data`, `_LPW_HeightRange`). Contour lines are drawn per pixel from
+the height and slope (about one pixel wide, seamless across tiles).
+
+### T36-2 · Map layout
+`Maps.MapAsset` covers a world rectangle from `WorldMin` by `WorldSize`; pixel (0, 0) is its south-west corner, x grows east, y
+grows north (+z), so a tile's bottom row is its south edge. Tiles are `TilePixels` squared (16 to 4096), row by row from the
+south (index = y × TilesX + x); the last row and column hold transparent padding. Pixels without terrain are transparent.
+`WorldToMap` gives normalised 0 to 1 coordinates, `WorldToPixel` pixels with centres at half integers. Tiles are PNG assets
+(sRGB, clamped, bilinear, mips, compressed), one set per style layer, named `<Name>_<Style>_<x>_<y>.png`, next to the
+`MapAsset`. Recapturing under the same name keeps the asset (references stay valid). The zone overlay and marker types are
+fields on the asset for T-37 (`ShowZoneOverlay`, `MarkerTypes`). Height-sliced captures for caves (MM-01 Could) are not done.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

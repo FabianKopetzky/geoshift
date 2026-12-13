@@ -4,6 +4,21 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-36 · Map capture and Map asset
+- Window > Low Poly Worldbuilder > **Map Capture**: pick the whole world or a rectangle, pixels per metre, tile size, one or
+  more styles (Shaded, Material colours, Flat, Custom material), optional contour lines and light direction; the result is a
+  folder of tiled PNGs (with mips) and a `MapAsset` (`Maps.MapAsset`) holding the layers and the world-to-map transform.
+- `MapCapture.Render` / `CaptureToAssets` for scripts. `MapAsset.WorldToMap`, `MapToWorld`, `WorldToPixel`, `PixelToWorld`.
+- Gate: a 4 × 4 km world at 1 px/m in 16 tiles: 4.6 s (8.2 s with PNG export and import). Pillars at known positions land
+  within one pixel (tested at 1 and 2 px/m); tiles stitch exactly; styles differ; the custom material sees the palette colours.
+
+**How to use:**
+- Open a scene with a loaded world, choose Window > Low Poly Worldbuilder > Map Capture.
+- Leave *Whole world* on (or enter a rectangle), set Pixels per metre (1 is a good start), tick the styles you need and press
+  Capture. The map asset appears in the folder (default `Assets/_WorldData/Maps`).
+- For your own look, tick *Custom material* and assign a material whose shader reads `_LPW_Color` (palette colours) and
+  `_LPW_Data` (normal and height).
+
 ### T-35 · Zone hooks: tracker, volume blender and ambience
 - `ZoneTracker` (Add Component > Low Poly Worldbuilder > Zone Tracker): `OnZoneEntered`, `OnZoneExited`,
   `OnZoneChanged` as C# events and UnityEvents (zone names), throttled (0.1 s) and with a hysteresis band (1 m).
