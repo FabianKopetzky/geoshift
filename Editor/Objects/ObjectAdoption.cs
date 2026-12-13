@@ -63,16 +63,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
                     continue;
                 }
 
-                if (objectsRoot == null)
-                {
-                    var go = new GameObject(ObjectsRootName);
-                    Undo.RegisterCreatedObjectUndo(go, UndoName);
-                    Undo.SetTransformParent(go.transform, world.transform, UndoName);
-                    go.transform.localPosition = Vector3.zero;
-                    go.transform.localRotation = Quaternion.identity;
-                    go.transform.localScale = Vector3.one;
-                    objectsRoot = go.transform;
-                }
+                objectsRoot ??= ObjectsRoot(world, true);
 
                 if (root.GetComponent<WorldObject>() == null)
                 {
@@ -105,6 +96,24 @@ namespace LowPolyWorldbuilder.Editor.Objects
 
             FixDuplicateGuids(scene);
             return adopted;
+        }
+
+        /// <summary>The world's <c>Objects</c> child, created (undoably) if <paramref name="create"/> is set; else null if missing.</summary>
+        public static Transform ObjectsRoot(WorldAuthoring world, bool create)
+        {
+            Transform root = world != null ? world.transform.Find(ObjectsRootName) : null;
+            if (root != null || !create || world == null)
+            {
+                return root;
+            }
+
+            var go = new GameObject(ObjectsRootName);
+            Undo.RegisterCreatedObjectUndo(go, UndoName);
+            Undo.SetTransformParent(go.transform, world.transform, UndoName);
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one;
+            return go.transform;
         }
 
         /// <summary>

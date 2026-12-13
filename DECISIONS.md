@@ -1724,6 +1724,55 @@ Adoption recognises Volume, DecalProjector and VisualEffect by type name, so the
 the Core RP, URP or VFX packages. Global volumes get Always, looping audio sources By distance at their max distance.
 Cameras and directional lights are never adopted.
 
+## T-31
+
+### T31-0 · Product owner answers (2026-12-13)
+1. **Palette: Object Set assets.** A new Object Set asset (prefabs, weights, transform variation), made with
+   *Create > Low Poly Worldbuilder > Object Set*, like the T-28 Foliage Set. The palette overlay lists sets and single
+   prefabs; a prefab dragged onto the palette is added to the current set.
+2. **Grounded check after each stroke.** When a sculpt stroke or fill ends, grounded objects in the edited area are
+   checked; floating or buried ones raise a Scene view notice and are listed in a *Grounding* window with Snap to ground
+   per object and for all. Nothing moves on its own.
+3. **Clear under object: a persistent toggle.** *Clear foliage under* on World Object (on for objects placed with the
+   tool): the footprint is an exclusion volume; existing foliage under it is removed when placed or moved (undoable),
+   and later painting and scatter skip it.
+
+### T31-1 · Placement core is a static, testable class
+`Editor.Objects.ObjectPlacement` holds surface search, snapping, placing, brush scatter, Snap to ground and clearing;
+`ObjectPlacementTool` (a `WorldTool`, so brush size and strokes work like every other tool) and the tests call it. Session
+settings are a `ScriptableSingleton` in the preferences folder (`ObjectPlacementSettings`), like the brush session.
+
+### T31-2 · Surface search
+The terrain is hit with `FieldRaycaster`; other placed objects with `Physics.RaycastAll` against colliders of World
+Objects only (the ghost has none). Brush scatter rays start 500 m above the field's top. Grid snap re-searches the ground
+below the grid point; vertex snap moves to the nearest vertex of the placed object under the mouse (readable meshes).
+
+### T31-3 · Ghost preview without a GameObject
+The ghost is drawn with `Graphics.RenderMesh` from the next prefab's meshes and materials at the transform the next click
+will use (same seed), so it cannot be hit by raycasts, saved, or picked.
+
+### T31-4 · Grounded check compares ground heights, not object heights
+`WorldObject` stores the terrain height under it and the XZ position it was measured at (placement, Snap to ground,
+moves, Ignore). After a stroke (`FieldUndoStack.StrokeRecorded`) `GroundingService` re-measures grounded objects in the
+stroke bounds; a change beyond 5 cm lists the object (floating if the ground went down). Fix moves it by the change, so a
+deliberate sink depth is kept; Snap to ground puts the pivot on the ground. Objects whose reference was taken at another
+XZ are re-baselined, not reported. Grounded is set only when the tool places on the terrain (not on other objects).
+Moves are followed through `Undo.postprocessModifications`, processed when the drag ends, and never during undo/redo.
+
+### T31-5 · Footprint = mesh bounds box
+Clear foliage under uses the box of the object's meshes in its local space (colliders if it has no meshes), extended 1 m
+up and down, added to the exclusion buffer next to `FoliageExclusion` components. Clearing joins the placement's (or
+move's) undo group.
+
+
+## T-32
+
+### T32-0 · Product owner answers (2026-12-13)
+1. **Freeze: generic freeze plus callbacks.** Rigidbodies become kinematic with saved velocities; renderers, colliders,
+   animators and the object's MonoBehaviours (except LPW components) are disabled and restored exactly on resume.
+   Scripts implementing `IWorldFreezable` get `OnWorldFreeze` / `OnWorldResume` callbacks to pause and resume their own
+   processes (for example an enemy's pathfinding), and can opt out of the generic part.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

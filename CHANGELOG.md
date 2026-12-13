@@ -4,6 +4,33 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-31 · Object placement tool
+- *Tools > Low Poly Worldbuilder > Objects > Place Objects* (PO-01, PO-04): Click mode shows a ghost of the next object
+  on the terrain or on other placed objects and places it on click; Brush mode scatters with a density and a minimum
+  spacing while you drag. Random yaw, tilt, scale, align to normal and sink depth use the foliage controls
+  (`TransformVariation`). Snapping: surface, grid, vertex. Each click or stroke is one undo step.
+- `Objects.ObjectSet` asset (*Create > Low Poly Worldbuilder > Object Set*): weighted prefabs and their randomness. The
+  *Objects* palette overlay picks a set or a single prefab, edits weights, and takes prefabs dropped onto it.
+- Grounded flag (PO-08): objects placed with the tool on the terrain are grounded. When a terrain stroke leaves one
+  floating or buried, a notice appears and *Tools > Low Poly Worldbuilder > Objects > Grounding* lists it with *Snap*,
+  *Ignore* and *Snap all*. Nothing moves on its own. *Snap Selection to Ground* (Ctrl+Shift+G) works on any selection.
+- Clear foliage under (FO-15): a World Object toggle (on for tool-placed objects). The object's footprint removes the
+  foliage under it when placed or moved (same undo step) and keeps painting and scatter out.
+- Gate: one stroke places 51 rocks: weights 3 : 1 gave 37 : 14, scale 0.50 to 1.96 (range 0.5 to 2), tilt ≤ 10°, 50
+  distinct yaws, spacing ≥ 1.5 m, one undo removes all. Lowering the ground under a grounded rock lists it as floating
+  (2.69 m) while it stays put; Snap fixes it; raising lists it as buried and Snap to ground lifts it. A 4 × 4 m hut
+  clears the grass under it, the rest stays, and its footprint blocks painting.
+
+**How to use:**
+1. *Create > Low Poly Worldbuilder > Object Set*, or pick a single prefab in the *Objects* palette. Drag prefabs onto the
+   palette's drop area and set their weights and the randomness (yaw, tilt, scale, align to normal, vertical offset).
+2. Open a World Scene, select *Tools > Low Poly Worldbuilder > Objects > Place Objects*. In *Click* mode, move over the
+   terrain to see the ghost and click to place. Switch *Mode* to *Brush* and drag to scatter (brush size as usual,
+   *Density* and *Min spacing* in the palette).
+3. Sculpt under grounded objects: the *Grounding* window lists those now floating or buried; press *Snap* or *Snap all*.
+   Select objects and press Ctrl+Shift+G to snap them to the ground.
+4. On a World Object, *Clear Foliage Under* keeps grass away from it, also after you move it.
+
 ### T-30 · GameObject-mode objects, asset provider and world elements
 - Asset provider (D-4): the bake writes `<data folder>/Prefabs.asset` (`WorldPrefabRegistry`): the prefabs of
   GameObject-mode objects and elements, their tags, and the placements loaded by distance or always. The runtime reads it

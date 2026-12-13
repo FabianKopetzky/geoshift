@@ -37,6 +37,10 @@ namespace LowPolyWorldbuilder.Objects
         private float _cullDistance;
         [SerializeField, Tooltip("The object should rest on the terrain: the editor reports it when a terrain edit leaves it floating or buried (PO-08).")]
         private bool _grounded;
+        [SerializeField, Tooltip("Keep foliage away from the object's footprint: painting and scatter skip it, and foliage under it is removed when it is placed or moved (FO-15).")]
+        private bool _clearFoliageUnder;
+        [SerializeField, HideInInspector] private Vector3 _groundProbe;
+        [SerializeField, HideInInspector] private float _groundHeight = float.NaN;
 
         /// <summary>Stable identifier (32 hex digits), unique in the world.</summary>
         public string Guid => _guid;
@@ -52,6 +56,30 @@ namespace LowPolyWorldbuilder.Objects
 
         /// <summary>True if the object should rest on the terrain (PO-08).</summary>
         public bool Grounded { get => _grounded; set => _grounded = value; }
+
+        /// <summary>True if foliage is kept away from the object's footprint (T-31, FO-15).</summary>
+        public bool ClearFoliageUnder { get => _clearFoliageUnder; set => _clearFoliageUnder = value; }
+
+        /// <summary>
+        /// The terrain height under the object when its grounding was last confirmed (T-31, PO-08), and the position it was
+        /// measured at. False if none is recorded. The editor compares it after terrain edits; the object itself never moves.
+        /// </summary>
+        public bool TryGetGroundReference(out Vector3 probe, out float height)
+        {
+            probe = _groundProbe;
+            height = _groundHeight;
+            return !float.IsNaN(_groundHeight);
+        }
+
+        /// <summary>Records the terrain height under the object, measured at <paramref name="probe"/>.</summary>
+        public void SetGroundReference(Vector3 probe, float height)
+        {
+            _groundProbe = probe;
+            _groundHeight = height;
+        }
+
+        /// <summary>Forgets the ground reference.</summary>
+        public void ClearGroundReference() => _groundHeight = float.NaN;
 
         /// <summary>Gives the object a GUID if it has none. Returns true if it changed.</summary>
         public bool EnsureGuid()

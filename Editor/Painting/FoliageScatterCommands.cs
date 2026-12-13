@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Editor.Core;
 using LowPolyWorldbuilder.Foliage;
+using LowPolyWorldbuilder.Objects;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -17,7 +18,10 @@ namespace LowPolyWorldbuilder.Editor.Painting
         /// <summary>Undo name of a scatter.</summary>
         public const string ScatterUndoName = "Scatter Foliage";
 
-        /// <summary>Undo name of clearing under exclusion volumes.</summary>
+        /// <summary>Undo name of clearing foliage under placed objects (T-31).</summary>
+        public const string ClearUnderUndoName = "Clear Foliage Under Object";
+
+        /// <summary>Undo name of clearing exclusion volumes.</summary>
         public const string ClearUndoName = "Clear Foliage Inside";
 
         /// <summary>The world's bounds: its tiles in XZ, unbounded in Y.</summary>
@@ -45,6 +49,88 @@ namespace LowPolyWorldbuilder.Editor.Painting
                     buffer.Add(e.Shape, e.transform.localToWorldMatrix);
                 }
             }
+
+            // Placed objects with Clear foliage under (T-31, FO-15): their footprint is an exclusion volume.
+            foreach (WorldObject o in Object.FindObjectsByType<WorldObject>(FindObjectsInactive.Exclude))
+            {
+                if (o.isActiveAndEnabled && o.ClearFoliageUnder && FootprintOf(o) is FoliageVolumeShape shape)
+                {
+                    buffer.Add(shape, o.transform.localToWorldMatrix);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The footprint of a placed object as a box in its local space (T-31, FO-15): the bounds of its meshes (its colliders
+        /// if it has none), reaching half a metre below and above them. Null if the object has neither.
+        /// </summary>
+        public static FoliageVolumeShape FootprintOf(WorldObject obj)
+        {
+            Transform root = obj.transform;
+            Matrix4x4 toRoot = root.worldToLocalMatrix;
+            bool any = false;
+            Bounds local = default;
+            void Add(Bounds b, Matrix4x4 toWorld)
+            {
+                Vector3 min = b.min, max = b.max;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = new Vector3((i & 1) != 0 ? max.x : min.x, (i & 2) != 0 ? max.y : min.y, (i & 4) != 0 ? max.z : min.z);
+                    Vector3 p = toRoot.MultiplyPoint3x4(toWorld.MultiplyPoint3x4(corner));
+                    if (any)
+                    {
+                        local.Encapsulate(p);
+                    }
+                    else
+                    {
+                        local = new Bounds(p, Vector3.zero);
+                        any = true;
+                    }
+                }
+            }
+
+            foreach (MeshFilter f in obj.GetComponentsInChildren<MeshFilter>(false))
+            {
+                if (f.sharedMesh != null)
+                {
+                    Add(f.sharedMesh.bounds, f.transform.localToWorldMatrix);
+                }
+            }
+
+            if (!any)
+            {
+                foreach (BoxCollider c in obj.GetComponentsInChildren<BoxCollider>(false))
+                {
+                    Add(new Bounds(c.center, c.size), c.transform.localToWorldMatrix);
+                }
+            }
+
+            if (!any || local.size.x <= 0f || local.size.z <= 0f)
+            {
+                return null;
+            }
+
+            local.Expand(new Vector3(0f, 1f, 0f));
+            return new FoliageVolumeShape { Kind = FoliageVolumeKind.Box, Center = local.center, Size = local.size };
+        }
+
+        /// <summary>
+        /// Removes the foliage under the footprints of placed objects (T-31, FO-15). Joins Unity's current undo group when
+        /// <paramref name="joinGroup"/> is set, so placing or moving an object and the cleared foliage undo together.
+        /// </summary>
+        /// <returns>Instances removed.</returns>
+        public static int ClearUnder(AuthoringContext context, FoliagePainter painter, IEnumerable<WorldObject> objects, bool joinGroup)
+        {
+            painter.Exclusions.Clear();
+            foreach (WorldObject o in objects)
+            {
+                if (o != null && FootprintOf(o) is FoliageVolumeShape shape)
+                {
+                    painter.Exclusions.Add(shape, o.transform.localToWorldMatrix);
+                }
+            }
+
+            return RemoveInExclusions(context, painter, ClearUnderUndoName, joinGroup);
         }
 
         /// <summary>
@@ -116,14 +202,23 @@ namespace LowPolyWorldbuilder.Editor.Painting
         public static int ClearInside(AuthoringContext context, FoliagePainter painter, IEnumerable<FoliageExclusion> exclusions)
         {
             painter.Exclusions.Clear();
-            Aabb bounds = Aabb.Empty;
             foreach (FoliageExclusion e in exclusions)
             {
-                int i = e != null ? painter.Exclusions.Add(e.Shape, e.transform.localToWorldMatrix) : -1;
-                if (i >= 0)
+                if (e != null)
                 {
-                    bounds = bounds.Encapsulate(painter.Exclusions[i].WorldBounds);
+                    painter.Exclusions.Add(e.Shape, e.transform.localToWorldMatrix);
                 }
+            }
+
+            return RemoveInExclusions(context, painter, ClearUndoName, false);
+        }
+
+        private static int RemoveInExclusions(AuthoringContext context, FoliagePainter painter, string undoName, bool joinGroup)
+        {
+            Aabb bounds = Aabb.Empty;
+            for (int i = 0; i < painter.Exclusions.Count; i++)
+            {
+                bounds = bounds.Encapsulate(painter.Exclusions[i].WorldBounds);
             }
 
             if (painter.Exclusions.Count == 0)
@@ -142,11 +237,15 @@ namespace LowPolyWorldbuilder.Editor.Painting
             finally
             {
                 painter.Recorder = null;
-                undo.EndRecording(ClearUndoName);
+                undo.EndRecording(undoName, joinGroup);
                 painter.Exclusions.Clear();
             }
 
-            Refresh(context);
+            if (removed > 0)
+            {
+                Refresh(context);
+            }
+
             return removed;
         }
 

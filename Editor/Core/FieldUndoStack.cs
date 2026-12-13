@@ -24,12 +24,14 @@ namespace LowPolyWorldbuilder.Editor.Core
     {
         /// <summary>
         /// The world's stack, created on first use and disposed with the context. It also starts terrain following for
-        /// the world's foliage (<see cref="FoliageConformService"/>, T-26).
+        /// the world's foliage (<see cref="FoliageConformService"/>, T-26) and the grounding check of placed objects
+        /// (<see cref="Objects.GroundingService"/>, T-31).
         /// </summary>
         public static FieldUndoStack Of(AuthoringContext context) => context.GetOrCreateService(c =>
         {
             var stack = new FieldUndoStack(c.Field);
             FoliageConformService.Of(c).Attach(stack);
+            Objects.GroundingService.Of(c).Attach(stack); // T-31: grounded objects check their ground after each stroke
             return stack;
         });
 

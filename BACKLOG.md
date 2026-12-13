@@ -174,3 +174,6 @@ Things noticed outside the current ticket's scope. Each item names where it came
   prefabs that never load; add both with the Addressables sample provider.
 - (T-30) VFX Graph distance culling and a reverb-zone-specific load radius (now the element load distance).
 - (T-30) Light budget in the editor (Scene view) is not applied; lights in the World Scene render as authored.
+- (T-31) Placement tool: rotate the ghost with keys (yaw steps) and a "replace selected with palette" command.
+- (T-31) Grounding checks only the pivot; long objects on slopes could be checked at several footprint points.
+- (T-31) Erase mode for the object brush (Ctrl-drag) removing tool-placed objects in the brush.
