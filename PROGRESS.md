@@ -36,20 +36,29 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-29 | Placed objects: records, batching and instanced rendering | Done | EditMode ObjectPlacementTests 7/7 and 299 affected EditMode tests (Foliage, Wind, Bake, Build, Play Mode bridge, World, Streaming, Architecture, Documentation), filtered; full suite at the session end; 0 warnings. **A dropped rock is baked into chunk (1, 0) and loads and unloads with it** (renderer reused, collider follows). **200 copies of a two-LOD rock: 1 prototype, 1 group × 2 LODs, 200 drawn with 1 draw command.** A wall across a chunk edge is stored in both chunks and drawn exactly once in every load combination (reference count = loaded chunks), one collider, and stays while either chunk is loaded. 64 rocks, collision radius 70 m: proxies only for chunks inside the radius (9 at the end) while all 64 draw; 0 bytes GC over 90 streaming ticks. Collidable trees: 145 capsules within 60 m, grass none. The gate ran through collector, bake and streamer in EditMode; Play Mode in a real World Scene uses the same path (bake before Play, bootstrap) but was not driven by a test. Decisions T29-1 to T29-11 (prototypes by content, bake-generated registry asset, merged only where it can honour LODs, cull distance and CH-05, objects with the terrain view radius, shared collider pool, foliage colliders by the product owner). Manual: drag a prefab into a World Scene, press Play; World Object inspector; Foliage Type > Collision |
 | T-30 | GameObject-mode objects, asset provider and world elements | Done | EditMode WorldElementTests 4/4; full suite EditMode 303/303, PlayMode 45/45 (1 benchmark skipped); 0 warnings. **A point light, particle system, local volume and audio source appear with their chunks and disappear when the player leaves (pool back to 0).** **A By distance light (150 m) loads 122 m from its bounds while its chunk is outside the 50 m radius, unloads far away, hysteresis 10 m.** **Light budget: 4 of 10 shadowed lights keep shadows (a priority-5 light first although farthest, then the nearest); realtime cap 6 disables the rest; removed lights are restored.** **Pooled streaming: 4 instances created, 0 bytes GC over 60 ticks after warm-up.** Overrides: moved/rotated/scaled/renamed instance uses the base prefab; two identical colour overrides share one variant, an intensity override gets another. Gate ran in EditMode through collector, bake, streamer and element layer; a real World Scene in Play Mode was not driven by a test. Decisions T30-0 (product owner) to T30-10. Manual: drop a light into a World Scene, World Element inspector, World Settings light budget |
 | T-31 | Object placement tool | Done | EditMode ObjectPlacementToolTests 3/3 plus ObjectPlacement, WorldScene, FoliageScatter, Architecture (31/31), filtered; 0 warnings. **One stroke places 51 rocks with weights 3 : 1 (37 : 14), scale 0.50 to 1.96 within 0.5 to 2, tilt ≤ 10°, 50 distinct yaws, spacing ≥ 1.5 m; one undo removes the stroke.** **Lowering the ground under a grounded rock lists it as floating (2.69 m) without moving it; Snap puts it back on the ground; raising lists it as buried and Snap to ground lifts it.** Clear foliage under: a 4 × 4 m hut clears the grass in its footprint, the rest stays, its footprint is an exclusion for painting and scatter. The ghost preview, palette overlay and move watcher were not driven by tests (manual check). Decisions T31-0 (product owner) to T31-5. Manual: Tools > Low Poly Worldbuilder > Objects > Place Objects; Grounding window; Ctrl+Shift+G |
+| T-32 | Dynamic objects, interest sources and collision guard | Done | PlayMode DynamicsPlayModeTests 3/3; full suite EditMode 306/306 (after a fix: the default profile used Destroy in edit mode), PlayMode 48/48 + 1 skipped; 0 warnings. **1,000 spawns and teleports (250 + 750, 182 into unloaded areas, 175 held): no rigidbody fell through, worst depth 0.32 m (collider voxel accuracy).** **Patrol across 11 borders: Keep Chunk Loaded never frozen or despawned, collision under it at every step; Freeze frozen beyond the radius and resumed with velocity and callbacks (2/2).** **Platform: chunk loaded (visual and collision) at all 180 steps across three borders.** **Spawned crate: spawned with parameters 7, despawned holding 42, respawned at home with 42.** No dedicated EditMode tests for the tracker or pins (covered by the PlayMode gate). Decisions T32-0 (product owner) to T32-8. Manual: Add Component > World Dynamic / World Interest; Create > Dynamic Profile |
 
 ## Next session
-**T-24 to T-30 are done (awaiting product owner review).** Full suite at the end of the 2026-12-12 session: EditMode
-303/303, PlayMode 45/45 (1 explicit benchmark skipped), 0 warnings. Next: **T-31 (Object placement tool; PO-01, PO-03,
-PO-04, PO-08, FO-15)**.
+**T-24 to T-32 are done (awaiting product owner review).** Full suite at the end of the 2026-12-13 session: EditMode
+306/306, PlayMode 48/48 (1 explicit benchmark skipped), 0 warnings. Next: **T-33 (Queries, state deltas and
+snapshots)**.
 
-1. **Read first for T-31:** the T-31 ticket, PO-01, PO-03, PO-04, PO-08, FO-15, DECISIONS T29-x and T30-x, and
-   `Editor/Objects/ObjectAdoption.cs` (placing objects already adopts them under `World/Objects`).
+1. **Read first for T-33:** the T-33 ticket, RT-60, DY-08, DECISIONS T32-x (states are strings per GUID in
+   `DynamicsSystem`, `GetState`), `Runtime/Dynamics/DynamicsSystem.cs`, `Runtime/Objects/ObjectInstanceTable.cs`.
 2. Ask the product owner before coding about anything structural.
-3. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), the T-29 and T-30 BACKLOG items, the
+3. Still open: stroke modes (BACKLOG BR-03), tile expansion UI (T07-3, BACKLOG), the T-29 to T-32 BACKLOG items, the
    T-09 sample `.bak` files (never commit their untracked `.meta` files; stage with
    `git add -A -- . ':!Samples/Tickets/T-09'`).
 
 ## Handoff notes for the next agent
+- T-32:
+  - `WorldInstance.Dynamics` (`DynamicsSystem`) is created after all layers (`CreateDynamics`), ticked after the
+    element layer; `DynamicsHub` on the runtime root lets components find it. Spawn records: `WorldPrefabRegistry.Spawns`,
+    written by `ObjectRegistryStore.CollectSpawns`; `DynamicSpawnLayer` is the last streamer layer.
+  - Streamer pins: `ChunkStreamer.Pin/Unpin`, masks in `CreateDynamics`.
+- T-31:
+  - `Editor.Objects.ObjectPlacement` (static core), `ObjectPlacementTool`, `ObjectPaletteOverlay`, `GroundingService`
+    (attached in `FieldUndoStack.Of`), `ObjectMoveWatcher` (Undo.postprocessModifications).
 - T-30:
   - Streamed GameObjects: `ObjectCollector.Collect(..., PrefabResolver, globals)` → `ObjectRecord.PrefabIndex` and
     `WorldPrefabRegistry` (`<data folder>/Prefabs.asset`, written by `ObjectRegistryStore.Update`; generated prefabs in

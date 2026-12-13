@@ -52,6 +52,31 @@ namespace LowPolyWorldbuilder.Streaming.Assets
     }
 
     /// <summary>
+    /// A Spawned dynamic object (T-32, DY-02): authored in the World Scene, instantiated when its home chunk loads.
+    /// </summary>
+    [Serializable]
+    public struct SpawnRecord
+    {
+        /// <summary>The object's GUID (state is kept per GUID across despawn and respawn).</summary>
+        public string Guid;
+
+        /// <summary>Prefab index in the registry.</summary>
+        public int Prefab;
+
+        /// <summary>Home transform in world space.</summary>
+        public Matrix4x4 LocalToWorld;
+
+        /// <summary>GameObject layer.</summary>
+        public int Layer;
+
+        /// <summary>Tag index, -1 for untagged.</summary>
+        public int Tag;
+
+        /// <summary>Free-form parameters authored on the object, handed to <c>IWorldPersistent.RestoreState</c> on the first spawn.</summary>
+        public string Parameters;
+    }
+
+    /// <summary>
     /// The prefabs of a world's streamed GameObjects (T-30, decision D-4): prefab assets used by GameObject-mode objects
     /// and elements, the prefab variants and one-off prefabs the bake generates, the tags they use, and the placements
     /// loaded by distance or always. Written by the bake into the data folder; read only through an
@@ -63,6 +88,7 @@ namespace LowPolyWorldbuilder.Streaming.Assets
         [SerializeField] private List<GameObject> _prefabs = new List<GameObject>();
         [SerializeField] private List<string> _tags = new List<string>();
         [SerializeField] private List<GlobalPlacement> _globals = new List<GlobalPlacement>();
+        [SerializeField] private List<SpawnRecord> _spawns = new List<SpawnRecord>();
 
         /// <summary>Content hash; equal hashes mean nothing changed.</summary>
         public string Hash => _hash;
@@ -76,6 +102,12 @@ namespace LowPolyWorldbuilder.Streaming.Assets
         /// <summary>Placements loaded by distance or always.</summary>
         public IReadOnlyList<GlobalPlacement> Globals => _globals;
 
+        /// <summary>Spawned dynamic objects (T-32).</summary>
+        public IReadOnlyList<SpawnRecord> Spawns => _spawns;
+
+        /// <summary>Replaces the spawn records (the bake, T-32).</summary>
+        public void SetSpawns(List<SpawnRecord> spawns) => _spawns = spawns ?? new List<SpawnRecord>();
+
         /// <summary>Replaces the content (the bake).</summary>
         public void SetContent(List<GameObject> prefabs, List<string> tags, List<GlobalPlacement> globals, string hash)
         {
@@ -86,8 +118,11 @@ namespace LowPolyWorldbuilder.Streaming.Assets
         }
 
         /// <summary>Copies another registry's content.</summary>
-        public void CopyFrom(WorldPrefabRegistry other) =>
+        public void CopyFrom(WorldPrefabRegistry other)
+        {
             SetContent(new List<GameObject>(other._prefabs), new List<string>(other._tags), new List<GlobalPlacement>(other._globals), other._hash);
+            SetSpawns(new List<SpawnRecord>(other._spawns));
+        }
     }
 
     /// <summary>

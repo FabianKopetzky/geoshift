@@ -4,6 +4,37 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-32 · Dynamic objects, interest sources and collision guard
+- `Dynamics.WorldDynamic` component and `world.Dynamics.Register(gameObject, mode, policy)` (DY-01, DY-02): modes Spawned,
+  Tracked and Independent; unload policies Keep Chunk Loaded (pins the chunk, collision or full detail), Freeze (generic
+  freeze plus `IWorldFreezable` callbacks to pause your own logic), Despawn (pool or deactivate, state kept, respawn at
+  home) and Custom (`IWorldDynamicHandler`). Defaults in a `DynamicProfile` asset (Freeze for Tracked, Despawn for
+  Spawned), set in `WorldLoadOptions.DynamicProfile`.
+- Spawned objects (DY-02): World Dynamic objects with mode Spawned in a World Scene are baked as spawn records (prefab,
+  home, GUID, parameters) and spawned by `DynamicSpawnLayer` when their home chunk loads.
+- `ChunkMembershipTracker` (DY-04): updates every 0.2 s or after 2 m, capped per frame, 2 m hysteresis at borders;
+  `Dynamics.OnEnterChunk` / `OnLeaveChunk`.
+- Collision guard (DY-05): objects with *Needs Terrain Collision* are held kinematic until the collision under them is
+  loaded, after spawn, resume and teleport (`Dynamics.Teleport` holds at once). For the player: `Dynamics.Guard.Hold`.
+- `WorldInterest` component (DY-06, DY-07): extra interest sources with their own radii and velocity look-ahead.
+- `IWorldPersistent` (DY-08) and `IWorldObjectPool` (DY-09, default: the world's prefab pool).
+- Streamer: `Pin(chunk, layerMask)` / `Unpin` (additive contract change).
+- Gate: 250 spawns and 750 teleports (182 into unloaded areas, 175 held until collision was ready): no rigidbody sank
+  (worst 0.32 m, within the collider's voxel accuracy). A patrol across 11 borders under Keep Chunk Loaded: never
+  frozen or despawned, collision under it at every step; under Freeze: frozen beyond the radius, resumed with its
+  velocity (2 freezes, 2 resumes). A platform keeps its chunk loaded at all 180 steps across three borders. A Spawned
+  crate spawns with its parameters (7), despawns holding 42 and respawns at home with 42.
+
+**How to use:**
+1. Add *World Dynamic* (Add Component > Low Poly Worldbuilder) to an enemy, vehicle or prop, or call
+   `world.Dynamics.Register(go, DynamicMode.Tracked, UnloadPolicy.Freeze)` from code.
+2. Pick the policy: *Keep Chunk Loaded* for things that must keep running far away (a moving platform, an escort),
+   *Freeze* for enemies that should pause, *Despawn* for ambient props. Implement `IWorldFreezable` to pause your own
+   AI or pathfinding, `IWorldPersistent` to keep state across despawns.
+3. For level-placed enemies, set *Mode* to *Spawned* in the World Scene: they appear when their chunk loads.
+4. Teleport with `world.Dynamics.Teleport(dynamic, position, rotation)`; the object waits until the ground is ready.
+5. Add *World Interest* to a cutscene camera or a vehicle to load around it, with *Look Ahead Seconds* for fast travel.
+
 ### T-31 · Object placement tool
 - *Tools > Low Poly Worldbuilder > Objects > Place Objects* (PO-01, PO-04): Click mode shows a ghost of the next object
   on the terrain or on other placed objects and places it on click; Brush mode scatters with a density and a minimum

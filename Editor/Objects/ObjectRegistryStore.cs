@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using LowPolyWorldbuilder.Dynamics;
 using LowPolyWorldbuilder.Objects;
 using LowPolyWorldbuilder.Streaming.Assets;
 using UnityEditor;
@@ -45,7 +46,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
             prefabs.hideFlags = HideFlags.None;
             bool any = fresh.Records.Count > 0;
             WorldPrefabRegistry oldPrefabs = asset.PrefabRegistry;
-            asset.PrefabRegistry = Store(asset, oldPrefabs, prefabs, PrefabAssetName, any && prefabs.Prefabs.Count > 0, (a, b) => a.Hash == b.Hash, (a, b) => a.CopyFrom(b));
+            asset.PrefabRegistry = Store(asset, oldPrefabs, prefabs, PrefabAssetName, prefabs.Prefabs.Count > 0, (a, b) => a.Hash == b.Hash, (a, b) => a.CopyFrom(b));
             asset.ObjectRegistry = Store(asset, existing, fresh, AssetName, any, (a, b) => a.Hash == b.Hash, (a, b) => a.CopyFrom(b));
             if ((asset.PrefabRegistry != oldPrefabs || asset.ObjectRegistry != existing) && AssetDatabase.Contains(asset))
             {
@@ -88,6 +89,8 @@ namespace LowPolyWorldbuilder.Editor.Objects
             ObjectCollector.Collect(ObjectCollector.FindObjects(asset), asset.CreateChunkGrid(), registry, resolver, globals);
             if (resolver != null)
             {
+                List<SpawnRecord> spawns = CollectSpawns(asset, resolver);
+                prefabs.SetSpawns(spawns);
                 resolver.DeleteStale();
                 var hash = new Hash128();
                 foreach (string key in resolver.Keys)
@@ -108,11 +111,83 @@ namespace LowPolyWorldbuilder.Editor.Objects
                     hash.Append(g.LoadDistance);
                 }
 
+                foreach (SpawnRecord r in spawns)
+                {
+                    hash.Append(r.Guid);
+                    hash.Append(r.Prefab);
+                    hash.Append(r.Parameters ?? "");
+                    for (int c = 0; c < 16; c++)
+                    {
+                        hash.Append(r.LocalToWorld[c]);
+                    }
+                }
+
                 prefabs.SetContent(resolver.Prefabs, resolver.Tags, globals, hash.ToString());
             }
 
             registry.hideFlags = HideFlags.None;
             return registry;
+        }
+
+        /// <summary>
+        /// The Spawned dynamic objects of the world's open scenes as spawn records (T-32, DY-02), sorted by GUID; their
+        /// prefabs (variants, one-off prefabs) come from the same resolver as GameObject-mode objects.
+        /// </summary>
+        public static List<SpawnRecord> CollectSpawns(WorldAsset asset, PrefabResolver resolver)
+        {
+            var spawns = new List<SpawnRecord>();
+            foreach (WorldDynamic d in SpawnedObjects(asset))
+            {
+                if (d.EnsureGuid())
+                {
+                    EditorUtility.SetDirty(d);
+                }
+
+                int prefab = resolver.Resolve(d.gameObject);
+                if (prefab < 0)
+                {
+                    continue;
+                }
+
+                spawns.Add(new SpawnRecord
+                {
+                    Guid = d.Guid, Prefab = prefab, LocalToWorld = d.transform.localToWorldMatrix, Layer = d.gameObject.layer,
+                    Tag = resolver.TagIndex(d.gameObject.tag), Parameters = d.Parameters,
+                });
+            }
+
+            spawns.Sort((a, b) => string.CompareOrdinal(a.Guid, b.Guid));
+            return spawns;
+        }
+
+        /// <summary>The active Spawned World Dynamic objects in the world's open scenes (outermost only).</summary>
+        public static List<WorldDynamic> SpawnedObjects(WorldAsset asset)
+        {
+            var result = new List<WorldDynamic>();
+            foreach (Scene scene in ObjectCollector.WorldScenes(asset))
+            {
+                result.AddRange(SpawnedObjectsIn(scene));
+            }
+
+            return result;
+        }
+
+        /// <summary>The Spawned World Dynamic objects of a scene (they step aside in Play Mode and are stripped from builds).</summary>
+        public static List<WorldDynamic> SpawnedObjectsIn(Scene scene)
+        {
+            var result = new List<WorldDynamic>();
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (WorldDynamic d in root.GetComponentsInChildren<WorldDynamic>(false))
+                {
+                    if (d.Mode == DynamicMode.Spawned && (d.transform.parent == null || d.transform.parent.GetComponentInParent<WorldDynamic>() == null))
+                    {
+                        result.Add(d);
+                    }
+                }
+            }
+
+            return result;
         }
 
         private static T Store<T>(WorldAsset asset, T existing, T fresh, string fileName, bool wanted, System.Func<T, T, bool> same, System.Action<T, T> copy)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Dynamics;
 using LowPolyWorldbuilder.Elements;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Objects;
@@ -108,6 +109,7 @@ namespace LowPolyWorldbuilder
                 }
 
                 CreateObjectLayers(archive, options);
+                CreateDynamics(options);
 
                 Runner = Container.Root.AddComponent<WorldRunner>();
                 Runner.World = this;
@@ -124,6 +126,18 @@ namespace LowPolyWorldbuilder
                 throw;
             }
         }
+
+        /// <summary>
+        /// Dynamic objects (T-32, DY-01 to DY-09): <c>Dynamics.Register(gameObject, mode, policy)</c>, the collision guard
+        /// (<c>Dynamics.Guard</c>, also for the player), chunk membership events and World Interest sources.
+        /// </summary>
+        public DynamicsSystem Dynamics { get; private set; }
+
+        /// <summary>The spawn layer of Spawned dynamic objects (T-32), or null if the world has none.</summary>
+        public DynamicSpawnLayer SpawnLayer { get; private set; }
+
+        /// <summary>Index of the spawn layer in the streamer, or -1.</summary>
+        public int SpawnLayerIndex { get; private set; } = -1;
 
         /// <summary>Display name used in logs and debug views.</summary>
         public string Name { get; }
@@ -452,6 +466,8 @@ namespace LowPolyWorldbuilder
                 Camera camera = Camera.main;
                 ElementLayer.Tick(camera != null ? (float3)camera.transform.position : Interests.Count > 0 ? Interests[0].Position : float3.zero, Settings.Elements);
             }
+
+            Dynamics?.Tick(UnityEngine.Time.time);
             if (Streamer == null || _watches.Count == 0)
             {
                 return;
@@ -489,6 +505,7 @@ namespace LowPolyWorldbuilder
 
             _watches.Clear();
             Settings.OnSettingsChanged -= _onSettingsChanged;
+            Dynamics?.Dispose();
             Streamer?.Dispose();
             Wind?.Dispose();
             _foliageSet?.Dispose();
@@ -554,6 +571,46 @@ namespace LowPolyWorldbuilder
             float reach = Settings.EffectiveRadii.TerrainVisual + Settings.Streaming.UnloadMargin;
             return new FarTerrainLayer(Source, tiles, tileChunks, Container.Root.transform, _material, Settings.EffectiveFarDistance, reach, options.RenderLayer, _scope,
                 hideFlags: options.HideFlags);
+        }
+
+        private void CreateDynamics(WorldLoadOptions options)
+        {
+            WorldPrefabRegistry prefabs = Asset != null ? Asset.PrefabRegistry : null;
+            uint full = 0u, collision = 0u;
+            for (int i = 0; i < Streamer.LayerCount && i < 32; i++)
+            {
+                full |= 1u << i;
+            }
+
+            foreach (int index in new[] { CollisionLayerIndex, ObjectCollisionLayerIndex, FoliageCollisionLayerIndex })
+            {
+                collision |= index >= 0 && index < 32 ? 1u << index : 0u;
+            }
+
+            Dynamics = new DynamicsSystem(new DynamicsContext
+            {
+                Streamer = Streamer,
+                Interests = Interests,
+                ReferenceLayer = CollisionLayerIndex >= 0 ? CollisionLayerIndex : TerrainLayerIndex,
+                CollisionMask = collision,
+                FullMask = full,
+                CollisionReady = (p, r) => IsAreaReady(p, r, ReadyFlags.Collision),
+                Registry = prefabs,
+                Pool = options.DynamicPool ?? (PrefabPool != null ? new DefaultWorldObjectPool(PrefabPool) : null),
+                Profile = options.DynamicProfile,
+            });
+            if (prefabs != null && prefabs.Spawns.Count > 0)
+            {
+                SpawnLayer = new DynamicSpawnLayer(prefabs, Grid, Dynamics);
+                SpawnLayerIndex = Streamer.AddLayer(SpawnLayer);
+                Dynamics.SpawnMasks(1u << SpawnLayerIndex);
+            }
+
+            Container.Root.AddComponent<DynamicsHub>().System = Dynamics;
+            if (UnityEngine.Application.isPlaying)
+            {
+                Dynamics.RegisterExisting();
+            }
         }
 
         private void CreateObjectLayers(ChunkArchive archive, WorldLoadOptions options)

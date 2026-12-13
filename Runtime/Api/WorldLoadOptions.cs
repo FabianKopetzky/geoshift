@@ -77,6 +77,12 @@ namespace LowPolyWorldbuilder
         /// </summary>
         public Streaming.Assets.IWorldAssetProvider AssetProvider;
 
+        /// <summary>Defaults of dynamic objects (T-32); null uses the built-in defaults (Freeze for Tracked, Despawn for Spawned).</summary>
+        public Dynamics.DynamicProfile DynamicProfile;
+
+        /// <summary>Pool of Spawned dynamic objects (T-32, DY-09); null uses the world's prefab pool.</summary>
+        public Dynamics.IWorldObjectPool DynamicPool;
+
         /// <summary>Tag of the terrain colliders (TC-32). Must exist in the project's tags. Default "Untagged".</summary>
         public string CollisionTag = "Untagged";
 

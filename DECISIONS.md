@@ -1773,6 +1773,46 @@ move's) undo group.
    Scripts implementing `IWorldFreezable` get `OnWorldFreeze` / `OnWorldResume` callbacks to pause and resume their own
    processes (for example an enemy's pathfinding), and can opt out of the generic part.
 
+### T32-1 · Components find the world without static state
+`WorldDynamic` and `WorldInterest` find the world's `DynamicsSystem` through a hidden `DynamicsHub` component on the
+world's runtime root (`FindAnyObjectByType` once on enable); the system also registers components enabled before the
+world loaded (`RegisterExisting`). This keeps the "no static mutable state" rule.
+
+### T32-2 · Streamer pins (additive contract)
+`ChunkStreamer.Pin(chunk, layerMask) → PinHandle` and `Unpin(handle)`: per-layer reference counts; pinned chunks are
+wanted at priority 0 in the scan and never pass the unload check. Masks are built by `WorldInstance`: Collision =
+terrain, object and foliage collision and the spawn layer; Full = every layer.
+
+### T32-3 · Keep Chunk Loaded pins every chunk within 8 m
+Pinning only the membership chunk left a gap when a platform crossed a border (the next chunk started loading on
+arrival). The system pins every chunk within `DynamicProfile.PinMargin` (8 m) of the object, at most four, pinning the
+new set before dropping the old one.
+
+### T32-4 · "Chunk would unload" = not Active in the terrain collision layer
+Freeze, Despawn and Custom react to the state of the object's membership chunk in the terrain collision layer (terrain
+visual if the world has no collision layer): an object beyond the collision radius has no ground and must not simulate.
+Spawned objects ignore it until their chunk has been loaded once (collision can follow the spawn layer by a frame).
+
+### T32-5 · Spawn records in the prefab registry, spawn layer without I/O
+Spawned objects are baked into `WorldPrefabRegistry.Spawns` (prefab via the T-30 `PrefabResolver`, so overrides become
+variants) instead of chunk blobs: records are few and small. `DynamicSpawnLayer` loads within the terrain collision
+radius, so a spawned object always has ground. Its authoring copy is hidden in Play Mode and stripped from builds.
+
+### T32-6 · Teleport detection and an explicit teleport
+The tracker flags a move longer than `TeleportDistance` (20 m) between two updates as a teleport and the guard holds
+the object; detection runs in the world's Update, so one physics step can pass first. `Dynamics.Teleport(...)` moves
+and holds at once and is the recommended way.
+
+### T32-7 · State as text
+`IWorldPersistent.CaptureState` returns a string (JSON or anything); states are kept per GUID in the system
+(`GetState`). Snapshots for save games follow with T-33 (RT-60).
+
+### T32-8 · Tracked Despawn deactivates
+A Tracked object with Despawn is deactivated (it stays registered) and, with Respawn at home, reactivated at its
+registration position when its home chunk loads again. Spawned objects go back to the pool (`IWorldObjectPool`, default
+the world's prefab pool).
+
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

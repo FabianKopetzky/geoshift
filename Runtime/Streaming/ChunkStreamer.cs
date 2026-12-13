@@ -114,6 +114,8 @@ namespace LowPolyWorldbuilder.Streaming
         private int _scanStamp;
         private bool _rescan = true;
         private bool _disposed;
+        private readonly Dictionary<ChunkCoord, uint[]> _pins = new Dictionary<ChunkCoord, uint[]>(32);
+        private readonly Stack<uint[]> _pinArrays = new Stack<uint[]>(32);
 
         private sealed class Track
         {
@@ -259,6 +261,60 @@ namespace LowPolyWorldbuilder.Streaming
         /// changes, T-21). Nothing is released that is still within reach.
         /// </summary>
         public void RequestRescan() => _rescan = true;
+
+        /// <summary>
+        /// Holds a chunk loaded in the layers of <paramref name="layerMask"/> (bit <c>i</c> = layer <c>i</c>) regardless of
+        /// interest sources (T-32, DY-03 Keep Chunk Loaded). Pins are reference counted per layer and count as interest:
+        /// a pinned chunk is loaded if it has data and is never unloaded until every pin is gone. Allocation free after warm-up.
+        /// </summary>
+        public PinHandle Pin(ChunkCoord chunk, uint layerMask)
+        {
+            if (!_pins.TryGetValue(chunk, out uint[] counts))
+            {
+                counts = _pinArrays.Count > 0 ? _pinArrays.Pop() : new uint[32];
+                Array.Clear(counts, 0, counts.Length);
+                _pins.Add(chunk, counts);
+            }
+
+            for (int i = 0; i < 32; i++)
+            {
+                counts[i] += (layerMask >> i) & 1u;
+            }
+
+            _rescan = true;
+            return new PinHandle(chunk, layerMask);
+        }
+
+        /// <summary>Drops a pin made by <see cref="Pin"/>; the chunk unloads normally once no pin and no source wants it.</summary>
+        public void Unpin(PinHandle handle)
+        {
+            if (!handle.IsValid || !_pins.TryGetValue(handle.Chunk, out uint[] counts))
+            {
+                return;
+            }
+
+            bool any = false;
+            for (int i = 0; i < 32; i++)
+            {
+                uint take = (handle.LayerMask >> i) & 1u;
+                counts[i] = counts[i] >= take ? counts[i] - take : 0u;
+                any |= counts[i] > 0;
+            }
+
+            if (!any)
+            {
+                _pins.Remove(handle.Chunk);
+                _pinArrays.Push(counts);
+            }
+
+            _rescan = true;
+        }
+
+        /// <summary>Number of chunks with at least one pin.</summary>
+        public int PinnedChunkCount => _pins.Count;
+
+        /// <summary>True if a chunk is pinned in a layer.</summary>
+        public bool IsPinned(int layer, ChunkCoord chunk) => _pins.TryGetValue(chunk, out uint[] counts) && layer < 32 && counts[layer] > 0;
 
         /// <summary>Releases every chunk and loads again from scratch (RT-07).</summary>
         public void ForceRefresh()
@@ -448,6 +504,38 @@ namespace LowPolyWorldbuilder.Streaming
                 }
             }
 
+            // Pinned chunks (T-32) are wanted like chunks under a source, at the highest priority.
+            int layerIndex = _tracks.IndexOf(t);
+            foreach (KeyValuePair<ChunkCoord, uint[]> pin in _pins)
+            {
+                if (layerIndex >= 32 || pin.Value[layerIndex] == 0)
+                {
+                    continue;
+                }
+
+                if (t.Entries.TryGetValue(pin.Key, out ChunkEntry e))
+                {
+                    e.ScanStamp = _scanStamp;
+                    e.Priority = 0f;
+                    continue;
+                }
+
+                if (!t.Layer.HasData(pin.Key))
+                {
+                    continue;
+                }
+
+                e = _entryPool.Count > 0 ? _entryPool.Pop() : new ChunkEntry();
+                e.Chunk = pin.Key;
+                e.State = ChunkState.Queued;
+                e.Priority = 0f;
+                e.Distance = 0f;
+                e.Failed = false;
+                e.LayerData = null;
+                e.ScanStamp = _scanStamp;
+                t.Entries.Add(pin.Key, e);
+            }
+
             // Release chunks beyond every source's radius plus the margin (RT-15); requeue the rest by priority.
             _scratch.Clear();
             t.Queue.Clear();
@@ -512,6 +600,15 @@ namespace LowPolyWorldbuilder.Streaming
 
         private bool WithinUnloadRadius(Track t, ChunkCoord chunk, float margin)
         {
+            if (_pins.Count > 0 && _pins.TryGetValue(chunk, out uint[] counts))
+            {
+                int layer = _tracks.IndexOf(t);
+                if (layer < 32 && counts[layer] > 0)
+                {
+                    return true;
+                }
+            }
+
             for (int i = 0; i < _interests.Count; i++)
             {
                 IInterestSource s = _interests[i];
@@ -651,5 +748,25 @@ namespace LowPolyWorldbuilder.Streaming
             t.Queue.Clear();
             t.Releasing.Clear();
         }
+    }
+
+    /// <summary>A pin of a chunk in some layers (<see cref="ChunkStreamer.Pin"/>); pass it to <see cref="ChunkStreamer.Unpin"/>.</summary>
+    public readonly struct PinHandle
+    {
+        /// <summary>Creates a handle.</summary>
+        public PinHandle(ChunkCoord chunk, uint layerMask)
+        {
+            Chunk = chunk;
+            LayerMask = layerMask;
+        }
+
+        /// <summary>The pinned chunk.</summary>
+        public ChunkCoord Chunk { get; }
+
+        /// <summary>The pinned layers (bit per layer index).</summary>
+        public uint LayerMask { get; }
+
+        /// <summary>True for a handle returned by <see cref="ChunkStreamer.Pin"/> (default handles pin nothing).</summary>
+        public bool IsValid => LayerMask != 0;
     }
 }

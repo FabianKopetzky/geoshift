@@ -155,6 +155,15 @@ namespace LowPolyWorldbuilder.Editor.Baking
                             Object.DestroyImmediate(o.gameObject);
                         }
                     }
+
+                    // Spawned dynamic objects come from spawn records (T-32).
+                    foreach (var d in ObjectRegistryStore.SpawnedObjectsIn(scene))
+                    {
+                        if (d != null)
+                        {
+                            Object.DestroyImmediate(d.gameObject);
+                        }
+                    }
                 }
             }
 

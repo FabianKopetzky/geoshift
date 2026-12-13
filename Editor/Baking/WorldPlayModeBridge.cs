@@ -194,6 +194,12 @@ namespace LowPolyWorldbuilder.Editor.Baking
                         hidden++;
                     }
                 }
+
+                foreach (var d in ObjectRegistryStore.SpawnedObjectsIn(a.gameObject.scene))
+                {
+                    d.gameObject.SetActive(false); // spawned from its record when the home chunk loads (T-32)
+                    hidden++;
+                }
             }
 
             return hidden;

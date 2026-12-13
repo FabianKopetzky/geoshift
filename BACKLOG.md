@@ -177,3 +177,7 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-31) Placement tool: rotate the ghost with keys (yaw steps) and a "replace selected with palette" command.
 - (T-31) Grounding checks only the pivot; long objects on slopes could be checked at several footprint points.
 - (T-31) Erase mode for the object brush (Ctrl-drag) removing tool-placed objects in the brush.
+- (T-32) EditMode unit tests for `ChunkMembershipTracker` hysteresis and `ChunkStreamer.Pin` reference counts.
+- (T-32) Spawn layer radius: a per-profile spawn radius (now the terrain collision radius).
+- (T-32) Teleport detection runs in Update; a FixedUpdate hook would close the one-physics-step gap for plain moves.
+- (T-32) Inspector for World Dynamic showing the live state (chunk, frozen, held) in Play Mode.
