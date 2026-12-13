@@ -140,6 +140,11 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
             int volume = field.BrickVolume;
             var output = _scope.AllocateArray<Voxel>(bricks.Length * volume, Allocator.TempJob, "Paint.Output", NativeArrayOptions.UninitializedMemory);
             var changed = _scope.AllocateArray<int>(bricks.Length, Allocator.TempJob, "Paint.Changed");
+            int protectionCount = 0;
+            Aabb touched = field.WorldBounds;
+            NativeArray<ProtectionVolume> protection = field.Protection != null
+                ? field.Protection.CopyForJob(_scope, touched.IsValid ? touched : new Aabb(new float3(float.MinValue), new float3(float.MaxValue)), out protectionCount)
+                : _scope.AllocateArray<ProtectionVolume>(1, Allocator.TempJob, "Protection.Volumes");
             try
             {
                 new PaintBricksJob
@@ -152,6 +157,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                     WordsPerBrick = volume >> 6,
                     Output = output,
                     Changed = changed,
+                    Protection = protection,
+                    ProtectionCount = protectionCount,
                 }.Schedule(bricks.Length, 4).Complete();
 
                 var basePtr = (Voxel*)output.GetUnsafeReadOnlyPtr();
@@ -172,6 +179,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
             {
                 _scope.Free(ref output);
                 _scope.Free(ref changed);
+                _scope.Free(ref protection);
             }
         }
 
@@ -200,6 +208,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
             public int WordsPerBrick;
             [NativeDisableParallelForRestriction] public NativeArray<Voxel> Output;
             public NativeArray<int> Changed;
+            [ReadOnly] public NativeArray<ProtectionVolume> Protection;
+            public int ProtectionCount;
 
             public void Execute(int index)
             {
@@ -228,6 +238,11 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                             else
                             {
                                 bits = Op.Evaluate(voxel, v, ref reader);
+                            }
+
+                            if (ProtectionCount > 0 && ProtectionVolume.AnyContains(Protection, ProtectionCount, (float3)voxel * Snapshot.VoxelSize))
+                            {
+                                bits = v.MaterialBits;
                             }
 
                             changed += bits != v.MaterialBits ? 1 : 0;

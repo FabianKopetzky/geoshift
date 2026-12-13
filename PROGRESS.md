@@ -43,12 +43,13 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-36 | Map capture and Map asset | Done | EditMode MapCaptureTests 7/7, Architecture, Documentation (filtered); full suite at the session end; 0 warnings. **4 × 4 km at 1 px/m in 16 tiles: 4.6 s (8.2 s with PNG import), gate 60 s.** **Pillars at known positions are within 1 px of the expected map position (1 and 2 px/m).** **Tiles stitch exactly; styles switch.** Decisions T36-1 (Burst ray casts instead of camera and shader), T36-2. Not driven by a test: the window. Manual: Window > Low Poly Worldbuilder > Map Capture |
 | T-37 | Map markers, runtime API and UI | Done | EditMode MapRuntimeTests 11/11, MapCaptureTests, ZoneTests, Bake, WorldStorage, WorldScene, WorldState, Architecture, Documentation (filtered, 54/54); full suite at the session end; 0 warnings. **A runtime marker lands at the view maths' position, follows its transform and obeys zoom visibility.** **UI Toolkit and uGUI controls put every marker at the same pixel (1e-3).** **0 bytes allocated per frame for 200 followers and for view refreshes.** Markers baked as archive section 6. Decisions T37-1 to T37-4 (Maps may read Zones, Unity.ugui reference). Not driven by a test: real pointer events in a panel, visual look. Manual: create a MapView or add Map View (uGUI) |
 | T-38 | Advanced terraforming tools | Done | EditMode TerraformToolsTests 18/18, Architecture, Documentation, Brush, Undo (filtered, 58/58); 0 warnings. **A slope becomes shelves; 30 erosion iterations cut roughness below 60 %; Naturalize stays within half a voxel; a road from 8 m to 16 m follows its grade through a cut and a fill with smooth banks; every tool is one undo step and keeps the mesh watertight.** Decisions T38-1 to T38-5. Not driven by a test: the tool GUIs (handles, overlay, erosion progress). Manual: Terrace, Erode, Naturalize, Roughen, Path Ramp and Stamp in Tools > Low Poly Worldbuilder |
+| T-39 | Region operations, resample, protection and measurement | Done | EditMode RegionAndProtectionTests 14/14, RegionCommandsTests 4/4 (filtered); 0 warnings. **Duplicate and mirror carry foliage, objects and zones; every writer leaves the field hash unchanged inside a protection volume; resampling 2 m to 1 m to 2 m keeps the shape within a coarse voxel; measurements match analytic values.** Decisions T39-1 to T39-5. Not driven by a test: Region, Measure, Protection and Resample GUIs. Manual: Tools > Low Poly Worldbuilder |
 
 ## Next session
-**T-24 to T-37 are done (awaiting product owner review).** Full suite at the end of the 2026-12-13 session: see the
-T-37 row (EditMode and PlayMode). Next: **T-38**.
+**T-24 to T-39 are done (awaiting product owner review).** Full suite at the end of the 2026-12-13 session: see the
+T-37 row (EditMode and PlayMode). Next: **T-40**.
 
-1. **Read first for T-38:** the T-38 ticket, DECISIONS T34-0 to T37-4, `Runtime/Zones/ZoneIndex.cs` (`MapEntries`, the
+1. **Read first for T-40:** the T-40 ticket, DECISIONS T34-0 to T37-4, `Runtime/Zones/ZoneIndex.cs` (`MapEntries`, the
    accessor for the zone overlay), `Runtime/Api/ZoneArchive.cs` (the always-resident archive section pattern: one entry
    under its own `BakeLayers` id at chunk (0, 0)).
 2. Ask the product owner before coding about anything structural.

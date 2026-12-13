@@ -105,6 +105,52 @@ namespace LowPolyWorldbuilder
             return 1;
         }
 
+        /// <summary>
+        /// Loads the world's protection volumes (T-39) from <c>protection.lpwv</c>; a missing or damaged file gives an empty
+        /// list (a damaged file is kept until the next save).
+        /// </summary>
+        public ProtectionList LoadProtection()
+        {
+            string path = System.IO.Path.Combine(Store.Folder, ProtectionList.FileName);
+            if (System.IO.File.Exists(path))
+            {
+                try
+                {
+                    return ProtectionList.FromBytes(System.IO.File.ReadAllBytes(path));
+                }
+                catch (System.IO.InvalidDataException e)
+                {
+                    UnityEngine.Debug.LogError("[LPW] Could not read " + path + ": " + e.Message);
+                }
+            }
+
+            return new ProtectionList();
+        }
+
+        /// <summary>Writes the protection volumes atomically if they changed (an empty list deletes the file).</summary>
+        /// <returns>1 if a file was written or deleted, otherwise 0.</returns>
+        public int SaveProtection(ProtectionList protection)
+        {
+            if (protection == null || !protection.IsDirty)
+            {
+                return 0;
+            }
+
+            string path = System.IO.Path.Combine(Store.Folder, ProtectionList.FileName);
+            if (protection.Entries.Count == 0)
+            {
+                AtomicFile.Delete(path);
+            }
+            else
+            {
+                System.IO.Directory.CreateDirectory(Store.Folder);
+                AtomicFile.Write(path, protection.ToBytes());
+            }
+
+            protection.MarkSaved();
+            return 1;
+        }
+
         /// <summary>Loads the markers authored in the World Scene (T-37) from <c>markers.lpwm</c>; a missing or damaged file gives an empty set.</summary>
         public MapMarkerSet LoadMarkers()
         {

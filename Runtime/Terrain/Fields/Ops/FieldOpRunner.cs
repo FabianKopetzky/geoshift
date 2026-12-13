@@ -208,6 +208,10 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
             var brickChanged = _scope.AllocateArray<byte>(bricks, Allocator.TempJob, "FieldOp.BrickChanged");
             var flips = _scope.AllocateArray<int>(1, Allocator.TempJob, "FieldOp.Flips");
             var candidates = _scope.AllocateArray<byte>(writeVolume, Allocator.TempJob, "FieldOp.Candidates", NativeArrayOptions.UninitializedMemory);
+            int protectionCount = 0;
+            NativeArray<ProtectionVolume> protection = field.Protection != null
+                ? field.Protection.CopyForJob(_scope, new Aabb((float3)readMin * field.VoxelSize, (float3)(readMin + readSize) * field.VoxelSize), out protectionCount)
+                : _scope.AllocateArray<ProtectionVolume>(1, Allocator.TempJob, "Protection.Volumes");
             try
             {
                 ops[0] = op;
@@ -228,6 +232,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                     Columns = columns,
                     MaterialOverride = settings.MaterialOverride,
                     FallbackMaterial = (byte)math.clamp(settings.FallbackMaterial, 0, 255),
+                    Protection = protection,
+                    ProtectionCount = protectionCount,
                     Distances = distances,
                     Materials = materials,
                     State = state,
@@ -251,6 +257,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                     Columns = columns,
                     Packed = packed,
                     BrickChanged = brickChanged,
+                    Protection = protection,
+                    ProtectionCount = protectionCount,
                 }.Schedule(bricks, 1, handle);
                 handle.Complete();
 
@@ -299,6 +307,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                 _scope.Free(ref brickChanged);
                 _scope.Free(ref flips);
                 _scope.Free(ref candidates);
+                _scope.Free(ref protection);
             }
 
             result.Milliseconds = sw.Elapsed.TotalMilliseconds;
@@ -396,6 +405,12 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
             /// <summary>See <see cref="FieldOpSettings.FallbackMaterial"/>.</summary>
             public byte FallbackMaterial;
 
+            /// <summary>Protected regions that touch the op (T-39); voxels inside them are never changed.</summary>
+            [ReadOnly] public NativeArray<ProtectionVolume> Protection;
+
+            /// <summary>Volumes in <see cref="Protection"/>.</summary>
+            public int ProtectionCount;
+
             /// <summary>New distances (voxels), write-region layout.</summary>
             [NativeDisableParallelForRestriction] public NativeArray<float> Distances;
 
@@ -423,7 +438,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                     Voxel current = Source.Get(voxel);
                     float before = current.DistanceVoxels;
                     int3 brick = (voxel >> BrickShift) - BrickMin;
-                    if (Columns[brick.z * BrickCountX + brick.x] == 0)
+                    if (Columns[brick.z * BrickCountX + brick.x] == 0
+                        || (ProtectionCount > 0 && ProtectionVolume.AnyContains(Protection, ProtectionCount, (float3)voxel * Source.VoxelSize)))
                     {
                         Distances[start + x] = before;
                         Materials[start + x] = current.MaterialBits;
@@ -512,6 +528,8 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
 
             [NativeDisableParallelForRestriction] public NativeArray<Voxel> Packed;
             public NativeArray<byte> BrickChanged;
+            [ReadOnly] public NativeArray<ProtectionVolume> Protection;
+            public int ProtectionCount;
 
             public void Execute(int index)
             {
@@ -536,6 +554,11 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                     int wi = w.x + WriteSize.x * (w.y + WriteSize.y * w.z);
                     short q = Voxel.Quantize(Distances[wi]);
                     Voxel value = q == FieldConstants.MaxQuantizedDistance ? FieldConstants.Air : Voxel.FromBits(q, Materials[wi]);
+                    if (ProtectionCount > 0 && ProtectionVolume.AnyContains(Protection, ProtectionCount, (float3)(WriteMin + w) * Source.VoxelSize))
+                    {
+                        value = Source.Get(WriteMin + w); // the final guard: nothing, not even re-normalisation, changes a protected voxel
+                    }
+
                     Packed[start + i] = value;
                     changed |= !value.Equals(Source.Get(WriteMin + w));
                 }

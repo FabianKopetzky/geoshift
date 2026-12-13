@@ -2137,3 +2137,24 @@ from the node heights (linear along the Catmull-Rom curve). Banks reach at most 
 ### T38-5 · Tests and review gate
 No before/after scenes (P-8); the gate evidence is the tests in `TerraformToolsTests`. Settings of the new tools are not part of
 tool presets yet (BACKLOG).
+
+### T39-1 · Protection lives on the field
+`ProtectionList` is a managed list on `TerrainField`, copied into a NativeArray per op. It is checked in the op job and again in
+`PackJob` (protected voxels keep the source value), so no op can bypass it. Preview copies share the list. Convex volumes are created
+through `ProtectionVolume.Prism` (API only, no editor tool yet).
+
+### T39-2 · Resample strategy
+The whole world is resampled brick by brick plus a margin; the ground level keeps its height in metres (rounded to a brick, flagged by
+`GroundShifted`). The editor requires the tile size in metres to stay a whole number of bricks so foliage tiles and objects need no
+migration. Going coarser saturates distances at the new voxel size (lossy, documented).
+
+### T39-3 · Resample undo is a backup folder
+The ticket asks for one undoable operation. Resample keeps a backup of the data folder (`<folder>~resample_backup`) and a *Restore
+backup* button instead of an Undo entry, because the terrain store is swapped on disk. One backup is kept (BACKLOG: a real Undo entry).
+
+### T39-4 · Region semantics
+Move deletes the source and pastes the copy; paste of foliage keeps its orientation and scales with the placement (mirroring does not
+flip plants). Objects are found by transform position, zones by the centre of a shape. Region commands group their undo steps.
+
+### T39-5 · Tests and review gate
+No scenes (P-8). Evidence: `RegionAndProtectionTests` and `RegionCommandsTests`. Tool GUIs are not driven by tests.

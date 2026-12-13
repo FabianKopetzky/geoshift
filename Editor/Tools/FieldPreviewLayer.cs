@@ -96,6 +96,8 @@ namespace LowPolyWorldbuilder.Editor.Tools
             // Space outside the copy is air, so the mesh shows only what lies inside the copied bricks.
             using (var copy = new TerrainField(_scope, source.VoxelSize, shift, bricks + 16))
             {
+                copy.Protection = source.Protection; // the preview shows what the commit will do
+
                 NativeArray<Voxel> buffer = _scope.AllocateArray<Voxel>(source.BrickVolume, Allocator.Temp, "Preview.Brick");
                 try
                 {

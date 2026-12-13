@@ -44,6 +44,8 @@ namespace LowPolyWorldbuilder
             Foliage = Storage.CreateFoliage(_scope);
             Storage.LoadFoliage(Foliage);
             Zones = Storage.LoadZones();
+            Protection = Storage.LoadProtection();
+            Field.Protection = Protection;
 
             _extent = TileExtent.Create(asset.TileSizeBricks, Allocator.Persistent, math.max(16, asset.Tiles.Count * 2));
             foreach (Vector2Int t in asset.Tiles)
@@ -77,6 +79,9 @@ namespace LowPolyWorldbuilder
         /// <summary>The world's zones (T-34): edited by the Zone tool, saved with <see cref="Save"/>.</summary>
         public ZoneSet Zones { get; }
 
+        /// <summary>The world's protection volumes (T-39): no op changes terrain inside an enabled one. Saved with <see cref="Save"/>.</summary>
+        public ProtectionList Protection { get; }
+
         /// <summary>Loads and saves the field.</summary>
         public WorldStorage Storage { get; }
 
@@ -95,7 +100,7 @@ namespace LowPolyWorldbuilder
             get
             {
                 Storage.CollectChanges();
-                return Store.DirtyTiles.Count > 0 || Foliage.DirtyTiles.Count > 0 || Zones.IsDirty;
+                return Store.DirtyTiles.Count > 0 || Foliage.DirtyTiles.Count > 0 || Zones.IsDirty || Protection.IsDirty;
             }
         }
 
@@ -194,7 +199,7 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Writes changed terrain and foliage tiles to the data folder.</summary>
         /// <returns>Number of tile files written or deleted.</returns>
-        public int Save() => Storage.SaveDirty() + Storage.SaveFoliage(Foliage) + Storage.SaveZones(Zones) + Storage.SaveMarkers(MapMarker.CollectScene());
+        public int Save() => Storage.SaveDirty() + Storage.SaveFoliage(Foliage) + Storage.SaveZones(Zones) + Storage.SaveProtection(Protection) + Storage.SaveMarkers(MapMarker.CollectScene());
 
         /// <summary>Stops meshing, destroys the renderers and frees native memory. Unsaved changes are lost.</summary>
         public void Dispose()

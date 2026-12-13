@@ -4,6 +4,26 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-39 · Region operations, resample, protection and measurement
+- **Region** tool: box or sphere selection with handles; duplicate, move (offset, rotation, scale), mirror X/Z, delete, fill, copy and
+  paste at the cursor. Foliage, placed objects and zones inside travel along (toggles); objects get new GUIDs. `RegionCommands`
+  and `RegionTransfer` (Editor), `RegionPasteOp`, `RegionFillOp`, `RegionClipboard` (runtime, trilinear resampling for rotation).
+- **Protection volumes** (box, sphere, convex prism via API) in `TerrainField.Protection`, saved as `protection.lpwv`. Every
+  `FieldOpJob`, the paint jobs and the final `PackJob` honour them, so no tool can change protected terrain.
+- **Resample** (`FieldResampler`, window Tools > Low Poly Worldbuilder > Resample World): estimates bricks and memory, warns when
+  going coarser (lossy), keeps a backup folder and offers *Restore backup*.
+- **Measure** tool: height and slope under the cursor, pinned distance with rise and grade, optional height grid (`TerrainMeasure`).
+- Gate (tests): duplicate and mirror of a mountain carry foliage, objects and zones and undo as one step; every writer (raise,
+  level, terrace, erode, roughen, naturalize, stamp, ramp, delete, fill, paint) leaves the field hash unchanged inside a protection
+  volume; resampling 2 m to 1 m to 2 m keeps the shape within one coarse voxel; measurements match analytic values.
+
+**How to use:**
+- Tools > Low Poly Worldbuilder > Region: click the terrain to place the selection, size it with the handles, set the toggles and
+  use the panel buttons. *Protect selection* turns it into a protection volume.
+- Tools > Low Poly Worldbuilder > Protection Volumes: list, switch on/off, rename, delete, add at the Scene view pivot.
+- Tools > Low Poly Worldbuilder > Measure: hover for height and slope, click to pin a point, Shift+click clears it.
+- Tools > Low Poly Worldbuilder > Resample World: enter the new voxel size, read the estimate, press Resample. Restore backup undoes it.
+
 ### T-38 · Advanced terraforming tools
 - Six new tools in **Tools > Low Poly Worldbuilder**: **Terrace**, **Erode**, **Naturalize**, **Roughen**, **Path Ramp** and **Stamp**.
   Ops in `Terrain.Fields.Ops` (`TerraceOp`, `ErodeOp`, `RoughenOp` (also Naturalize), `RampOp`, `StampOp`), tools in `Editor.Tools`,

@@ -80,6 +80,12 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             _containerToken = _scope.TrackContainer("Field.Tables", 0);
         }
 
+        /// <summary>
+        /// Regions that no op may change (T-39). Set by the owner of the field (the authoring context); every runner that writes
+        /// bricks tests it in its jobs, so no tool can bypass it. Null means no protection.
+        /// </summary>
+        public ProtectionList Protection { get; set; }
+
         /// <summary>Voxel edge length in metres.</summary>
         public float VoxelSize { get; }
 

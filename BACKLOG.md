@@ -206,3 +206,5 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-37) A Map editor window to place and list markers (MapMarker components are the authoring surface today), marker clustering
   (MM-10), fog of war (MM-08, reveal mask in snapshots), multi-level maps (MM-09), height-sliced captures (MM-01 Could).
 - (T-37) The UI controls draw tiles as UI elements; a single-texture path (virtual texturing) for huge maps would cut element counts.
+- (T-39) Resample as a real Undo entry instead of a backup folder; a convex-volume editor for protection; protection volumes in
+  the bake/runtime; region tool rotation handle and live preview of the placement; settings of the T-38 and T-39 tools in tool presets.
