@@ -32,6 +32,7 @@ namespace LowPolyWorldbuilder.Objects
         private readonly List<LoadSlot> _draining = new List<LoadSlot>(4);
         private readonly Stack<ChunkColliders> _records = new Stack<ChunkColliders>(64);
         private NativeArray<int> _colliderCounts;
+        private readonly List<ChunkColliders> _active = new List<ChunkColliders>(64);
         private int _activeChunks;
         private bool _disposed;
 
@@ -48,8 +49,10 @@ namespace LowPolyWorldbuilder.Objects
         private sealed class ChunkColliders
         {
             public readonly List<ColliderProxy> Proxies = new List<ColliderProxy>(16);
+            public readonly List<ulong> ProxyKeys = new List<ulong>(16);
             public readonly List<ulong> SharedKeys = new List<ulong>(4);
             public LoadSlot Slot;
+            public int ActiveIndex = -1;
             public int Next;
             public bool Counted;
         }
@@ -109,6 +112,59 @@ namespace LowPolyWorldbuilder.Objects
 
         /// <summary>Chunks whose colliders are active.</summary>
         public int ActiveChunkCount => _activeChunks;
+
+        /// <summary>Runtime enabled states (T-33): a hidden object's colliders are disabled whenever its chunk loads.</summary>
+        public ObjectOverrides Overrides { get; set; }
+
+        /// <summary>Enables or disables an object's colliders in every loaded chunk (T-33).</summary>
+        public void SetHidden(ulong key, bool hidden)
+        {
+            if (_shared.TryGetValue(key, out SharedColliders s))
+            {
+                Enable(s.Proxies, 0, s.Proxies.Count, !hidden);
+            }
+
+            for (int a = 0; a < _active.Count; a++)
+            {
+                ChunkColliders c = _active[a];
+                for (int i = 0; i < c.ProxyKeys.Count; i++)
+                {
+                    if (c.ProxyKeys[i] == key)
+                    {
+                        c.Proxies[i].Collider.enabled = !hidden;
+                    }
+                }
+            }
+        }
+
+        /// <summary>True if any enabled collider of the object is loaded (tests and queries).</summary>
+        public bool HasEnabledColliders(ulong key)
+        {
+            if (_shared.TryGetValue(key, out SharedColliders s))
+            {
+                for (int i = 0; i < s.Proxies.Count; i++)
+                {
+                    if (s.Proxies[i].Collider.enabled)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            for (int a = 0; a < _active.Count; a++)
+            {
+                ChunkColliders c = _active[a];
+                for (int i = 0; i < c.ProxyKeys.Count; i++)
+                {
+                    if (c.ProxyKeys[i] == key && c.Proxies[i].Collider.enabled)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>Objects spanning chunks whose colliders are active.</summary>
         public int SharedObjectCount => _shared.Count;
@@ -175,6 +231,8 @@ namespace LowPolyWorldbuilder.Objects
             {
                 c.Counted = true;
                 _activeChunks++;
+                c.ActiveIndex = _active.Count;
+                _active.Add(c);
             }
 
             NativeList<Item> items = c.Slot.Items;
@@ -189,9 +247,21 @@ namespace LowPolyWorldbuilder.Objects
                 Item item = items[c.Next++];
                 ObjectPrototype proto = _registry.Prototypes[item.Prototype];
                 float4x4 m = item.Matrix.ToFloat4x4();
+                bool hidden = Overrides != null && Overrides.IsHidden(item.Key);
                 if (item.Shared == 0)
                 {
+                    int start = c.Proxies.Count;
                     AddProxies(proto, m, c.Proxies);
+                    while (c.ProxyKeys.Count < c.Proxies.Count)
+                    {
+                        c.ProxyKeys.Add(item.Key);
+                    }
+
+                    if (hidden)
+                    {
+                        Enable(c.Proxies, start, c.Proxies.Count, false);
+                    }
+
                     continue;
                 }
 
@@ -205,6 +275,11 @@ namespace LowPolyWorldbuilder.Objects
                 s = _freeShared.Count > 0 ? _freeShared.Pop() : new SharedColliders();
                 s.Refs = 1;
                 AddProxies(proto, m, s.Proxies);
+                if (hidden)
+                {
+                    Enable(s.Proxies, 0, s.Proxies.Count, false);
+                }
+
                 _shared.Add(item.Key, s);
             }
 
@@ -233,12 +308,23 @@ namespace LowPolyWorldbuilder.Objects
                 c.Counted = false;
             }
 
+            if (c.ActiveIndex >= 0)
+            {
+                int last = _active.Count - 1;
+                ChunkColliders moved = _active[last];
+                _active[c.ActiveIndex] = moved;
+                moved.ActiveIndex = c.ActiveIndex;
+                _active.RemoveAt(last);
+                c.ActiveIndex = -1;
+            }
+
             for (int i = 0; i < c.Proxies.Count; i++)
             {
                 _pool.Release(c.Proxies[i]);
             }
 
             c.Proxies.Clear();
+            c.ProxyKeys.Clear();
             for (int i = 0; i < c.SharedKeys.Count; i++)
             {
                 ulong key = c.SharedKeys[i];
@@ -314,6 +400,14 @@ namespace LowPolyWorldbuilder.Objects
             if (_colliderCounts.IsCreated)
             {
                 _colliderCounts.Dispose();
+            }
+        }
+
+        private static void Enable(List<ColliderProxy> proxies, int start, int end, bool enabled)
+        {
+            for (int i = start; i < end; i++)
+            {
+                proxies[i].Collider.enabled = enabled;
             }
         }
 

@@ -63,6 +63,7 @@ namespace LowPolyWorldbuilder
                 Settings.CaptureDefaults();
             }
 
+            Events = new WorldEvents();
             _onSettingsChanged = OnSettingsChanged;
             Settings.OnSettingsChanged += _onSettingsChanged;
             Wind = new WindSystem();
@@ -76,7 +77,11 @@ namespace LowPolyWorldbuilder
         }
 
         /// <summary>Sets up a world from a baked archive (called by <see cref="WorldManager.LoadAsync"/> on the main thread).</summary>
-        internal WorldInstance(WorldAsset asset, ChunkArchive archive, WorldLoadOptions options)
+        /// <param name="asset">The world.</param>
+        /// <param name="archive">Its opened archive.</param>
+        /// <param name="options">Load options.</param>
+        /// <param name="coarse">The coarse lookup read off the main thread; null reads it here.</param>
+        internal WorldInstance(WorldAsset asset, ChunkArchive archive, WorldLoadOptions options, CoarseTerrainMap coarse = null)
             : this(asset != null ? asset.name : "World", options.SettingsAsset != null ? options.SettingsAsset : asset != null ? asset.SettingsOverride : null, options.Settings)
         {
             Asset = asset;
@@ -110,13 +115,14 @@ namespace LowPolyWorldbuilder
 
                 CreateObjectLayers(archive, options);
                 CreateDynamics(options);
+                CreateQueries(archive, coarse, options);
 
                 Runner = Container.Root.AddComponent<WorldRunner>();
                 Runner.World = this;
 
                 // Compile the streaming paths now, not in the frame that first unloads a chunk (editor Mono JIT).
-                JitWarmup.Prepare(typeof(ChunkStreamer), typeof(TerrainVisualLayer), typeof(TerrainCollisionLayer), typeof(Terrain.Collision.TerrainSectionCollider),
-                    typeof(ObjectPool<Terrain.Collision.TerrainSectionCollider>), typeof(AreaWatch), typeof(SectionRendererPool), typeof(ObjectPool<TerrainSectionRenderer>),
+                JitWarmup.Prepare(typeof(ChunkStreamer), typeof(TerrainVisualLayer), typeof(TerrainCollisionLayer), typeof(LowPolyWorldbuilder.Terrain.Collision.TerrainSectionCollider),
+                    typeof(ObjectPool<LowPolyWorldbuilder.Terrain.Collision.TerrainSectionCollider>), typeof(AreaWatch), typeof(SectionRendererPool), typeof(ObjectPool<TerrainSectionRenderer>),
                     typeof(TerrainSectionRenderer), typeof(BakedChunkSource), typeof(ChunkReadRequest), typeof(MinHeap<ChunkEntry>), typeof(ChunkGrid),
                     typeof(InterestSet), typeof(PointInterestSource), typeof(TransformInterestSource), typeof(FrameBudget));
             }
@@ -138,6 +144,21 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Index of the spawn layer in the streamer, or -1.</summary>
         public int SpawnLayerIndex { get; private set; } = -1;
+
+        /// <summary>Terrain queries: approximate heights and surfaces anywhere, raycasts, chunk coordinates (T-33, RT-50).</summary>
+        public WorldTerrain Terrain { get; private set; }
+
+        /// <summary>Placed and spawned objects: the object index and runtime enabling (T-33, RT-51, RT-61).</summary>
+        public WorldObjects Objects { get; private set; }
+
+        /// <summary>Foliage queries and runtime removal (T-33, RT-51, FO-36).</summary>
+        public WorldFoliage Foliage { get; private set; }
+
+        /// <summary>Runtime state deltas, snapshots and restore (T-33, RT-60).</summary>
+        public WorldState State { get; private set; }
+
+        /// <summary>The world's events (T-33, RT-52).</summary>
+        public WorldEvents Events { get; }
 
         /// <summary>Display name used in logs and debug views.</summary>
         public string Name { get; }
@@ -278,6 +299,7 @@ namespace LowPolyWorldbuilder
                 return;
             }
 
+            Events.RaiseSettingsChanged(settings);
             LayerRadii radii = settings.EffectiveRadii;
             for (int i = _ownSources.Count - 1; i >= 0; i--)
             {
@@ -498,6 +520,7 @@ namespace LowPolyWorldbuilder
             }
 
             IsDisposed = true;
+            Events.RaiseUnloading(this);
             if (Runner != null)
             {
                 Runner.World = null;
@@ -542,7 +565,10 @@ namespace LowPolyWorldbuilder
             WorldSettings.DestroyWithPresets(_ownedSettings);
             _ownedSettings = null;
             _containerUnload = Container?.Release();
-            WorldManager.Unregister(this);
+            if (WorldManager.Unregister(this))
+            {
+                WorldManager.RaiseUnloaded(this);
+            }
         }
 
         /// <summary>The scene unload started by <see cref="Dispose"/>, if the world had its own scene.</summary>
@@ -604,12 +630,66 @@ namespace LowPolyWorldbuilder
                 SpawnLayer = new DynamicSpawnLayer(prefabs, Grid, Dynamics);
                 SpawnLayerIndex = Streamer.AddLayer(SpawnLayer);
                 Dynamics.SpawnMasks(1u << SpawnLayerIndex);
+                Dynamics.HomeLoaded = record => Streamer.GetState(SpawnLayerIndex, Grid.WorldToChunk((float3)(Vector3)prefabs.Spawns[record].LocalToWorld.GetColumn(3))) ==
+                                                ChunkState.Active;
             }
 
             Container.Root.AddComponent<DynamicsHub>().System = Dynamics;
             if (UnityEngine.Application.isPlaying)
             {
                 Dynamics.RegisterExisting();
+            }
+        }
+
+        private void CreateQueries(ChunkArchive archive, CoarseTerrainMap coarse, WorldLoadOptions options)
+        {
+            var deltas = new WorldStateDeltas();
+            if (ObjectLayer != null)
+            {
+                ObjectLayer.Overrides = deltas.Objects;
+            }
+
+            if (ObjectCollisionLayer != null)
+            {
+                ObjectCollisionLayer.Overrides = deltas.Objects;
+            }
+
+            if (GameObjectLayer != null)
+            {
+                GameObjectLayer.Overrides = deltas.Objects;
+            }
+
+            if (FoliageLayer != null)
+            {
+                FoliageLayer.Removals = deltas.Foliage;
+            }
+
+            if (FoliageCollisionLayer != null)
+            {
+                FoliageCollisionLayer.Removals = deltas.Foliage;
+            }
+
+            Terrain = new WorldTerrain(this, coarse ?? CoarseTerrainMap.Load(archive));
+            Objects = new WorldObjects(this, Asset != null ? Asset.ObjectRegistry : null, Asset != null ? Asset.PrefabRegistry : null, deltas.Objects);
+            Foliage = new WorldFoliage(this, deltas.Foliage, Asset != null ? Asset.FoliageTypes : null);
+            State = new WorldState(this, deltas);
+            Objects.OnEnabledChanged += Events.RaiseObjectEnabled;
+            Foliage.OnChanged += Events.RaiseFoliage;
+            State.OnRestored += Events.RaiseStateRestored;
+            Streamer.ChunkActiveChanged += (layer, chunk, active) => Events.RaiseLayerChunk(layer, chunk, active, TerrainLayerIndex);
+            if (Dynamics != null)
+            {
+                Dynamics.OnEnterChunk += Events.RaiseEntered;
+                Dynamics.OnLeaveChunk += Events.RaiseLeft;
+                Dynamics.OnFrozen += Events.RaiseFrozen;
+                Dynamics.OnResumed += Events.RaiseResumed;
+                Dynamics.OnSpawned += Events.RaiseSpawned;
+                Dynamics.OnDespawned += Events.RaiseDespawned;
+            }
+
+            if (options.State != null)
+            {
+                State.Restore(options.State);
             }
         }
 

@@ -383,9 +383,10 @@ namespace LowPolyWorldbuilder.Tests
             {
                 string cache = Path.Combine(_folder, "cache");
                 BakeStatistics first = Bake(Context(field, extent), cache);
-                Assert.That(first.TotalChunks, Is.EqualTo(16), "4 × 4 chunks of 64 m over a 256 m extent");
-                Assert.That(first.DirtyChunks, Is.EqualTo(16));
-                Assert.That(first.ArchiveEntries, Is.EqualTo(16));
+                // Statistics count (layer, chunk) slots: each chunk has a terrain and a coarse lookup slot (T-33).
+                Assert.That(first.TotalChunks, Is.EqualTo(2 * 16), "4 × 4 chunks of 64 m over a 256 m extent");
+                Assert.That(first.DirtyChunks, Is.EqualTo(2 * 16));
+                Assert.That(first.ArchiveEntries, Is.EqualTo(2 * 16));
                 Assert.That(first.Triangles, Is.GreaterThan(10000));
                 byte[] original = File.ReadAllBytes(Path.Combine(cache, ArchivePaths.ArchiveFileName));
 
@@ -400,7 +401,7 @@ namespace LowPolyWorldbuilder.Tests
                 field.SetVoxel(voxel, Voxel.FromDistance(-0.9f, 3));
                 field.CommitEdits();
                 BakeStatistics edited = Bake(Context(field, extent), cache);
-                Assert.That(edited.DirtyChunks, Is.EqualTo(1), "an interior brick touches one chunk");
+                Assert.That(edited.DirtyChunks, Is.EqualTo(2 * 1), "an interior brick touches one chunk");
 
                 // A brick on the corner of four chunks: all four.
                 int3 corner = new int3(0, 0, 0);
@@ -408,13 +409,13 @@ namespace LowPolyWorldbuilder.Tests
                 Voxel cornerBefore = field.GetVoxel(corner);
                 field.SetVoxel(corner, Voxel.FromDistance(-0.9f, 3));
                 field.CommitEdits();
-                Assert.That(Bake(Context(field, extent), cache).DirtyChunks, Is.EqualTo(4), "a corner brick touches four chunks");
+                Assert.That(Bake(Context(field, extent), cache).DirtyChunks, Is.EqualTo(2 * 4), "a corner brick touches four chunks");
 
                 // Reverting the edits gives the original archive, byte for byte (BK-04).
                 field.SetVoxel(voxel, before);
                 field.SetVoxel(corner, cornerBefore);
                 field.CommitEdits();
-                Assert.That(Bake(Context(field, extent), cache).DirtyChunks, Is.EqualTo(4), "chunk (0, 0) is in both edits");
+                Assert.That(Bake(Context(field, extent), cache).DirtyChunks, Is.EqualTo(2 * 4), "chunk (0, 0) is in both edits");
                 Assert.That(File.ReadAllBytes(Path.Combine(cache, ArchivePaths.ArchiveFileName)), Is.EqualTo(original), "incremental equals fresh");
 
                 // A fresh cache gives the same bytes too.
@@ -454,9 +455,9 @@ namespace LowPolyWorldbuilder.Tests
                 byte[] at64 = File.ReadAllBytes(archive);
 
                 BakeStatistics at128 = Bake(Context(loaded, extent, 128f), cache);
-                Assert.That(at128.TotalChunks, Is.EqualTo(4));
-                Assert.That(at128.DirtyChunks, Is.EqualTo(4), "a new chunk size invalidates every chunk");
-                Assert.That(at128.RemovedChunks, Is.EqualTo(12), "old 64 m chunks are removed (4 coordinates exist in both grids and are replaced)");
+                Assert.That(at128.TotalChunks, Is.EqualTo(2 * 4), "terrain and coarse slots (T-33)");
+                Assert.That(at128.DirtyChunks, Is.EqualTo(2 * 4), "a new chunk size invalidates every chunk");
+                Assert.That(at128.RemovedChunks, Is.EqualTo(2 * 12), "old 64 m chunks are removed (4 coordinates exist in both grids and are replaced)");
                 Assert.That(ChunkArchive.Open(archive).Grid.ChunkBricks, Is.EqualTo(16));
 
                 Bake(Context(loaded, extent, 64f), cache);

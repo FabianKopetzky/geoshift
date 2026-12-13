@@ -230,7 +230,7 @@ namespace LowPolyWorldbuilder.Tests
                 }
 
                 Assert.That(tiles, Is.EquivalentTo(new[] { new int2(-1, -1), new int2(0, -1), new int2(-1, 0), new int2(0, 0) }));
-                Assert.That(first.ArchiveEntries, Is.EqualTo(16 + 4));
+                Assert.That(first.ArchiveEntries, Is.EqualTo(2 * 16 + 4), "terrain and coarse slots per chunk, plus far tiles");
 
                 using (var baker = new WorldBaker(Context(), cache))
                 {
@@ -245,7 +245,7 @@ namespace LowPolyWorldbuilder.Tests
                 field.CommitEdits();
                 using (var baker = new WorldBaker(Context(), cache))
                 {
-                    Assert.That(baker.RunToCompletion().DirtyChunks, Is.EqualTo(2), "one chunk and its far tile");
+                    Assert.That(baker.RunToCompletion().DirtyChunks, Is.EqualTo(3), "one chunk (terrain and coarse) and its far tile");
                 }
             }
             finally

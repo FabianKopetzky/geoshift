@@ -68,6 +68,29 @@ namespace LowPolyWorldbuilder.Objects
             _dirty = true;
         }
 
+        /// <summary>
+        /// Hides (draw group -1) or shows an object in place (T-33); its group is kept in <see cref="InstanceCullData.Id"/>.
+        /// </summary>
+        public void SetHidden(ulong key, bool hidden)
+        {
+            if (!_index.TryGetValue(key, out int i))
+            {
+                return;
+            }
+
+            InstanceCullData c = _cull[i];
+            int group = hidden ? -1 : c.Id;
+            if (c.Group != group)
+            {
+                c.Group = group;
+                _cull[i] = c;
+                _dirty = true;
+            }
+        }
+
+        /// <summary>True if an object in the table is hidden.</summary>
+        public bool IsHidden(ulong key) => _index.TryGetValue(key, out int i) && _cull[i].Group < 0;
+
         /// <summary>Drops a reference; the last one removes the object.</summary>
         public void Release(ulong key)
         {

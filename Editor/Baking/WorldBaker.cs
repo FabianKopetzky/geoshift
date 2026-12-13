@@ -112,8 +112,8 @@ namespace LowPolyWorldbuilder.Editor.Baking
         }
 
         /// <summary>
-        /// The standard pipeline: one terrain step per LOD level (T-16, T-19), the distant terrain proxy (T-20) and
-        /// foliage (T-23) and placed objects (T-29) when the context has any.
+        /// The standard pipeline: one terrain step per LOD level (T-16, T-19), the coarse surface lookup (T-33), the
+        /// distant terrain proxy (T-20) and foliage (T-23) and placed objects (T-29) when the context has any.
         /// </summary>
         public static IReadOnlyList<IBakeStep> DefaultSteps(BakeContext context)
         {
@@ -125,6 +125,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 steps.Add(new TerrainBakeStep(lod == 0 ? 0 : slots, lod));
             }
 
+            steps.Add(new CoarseBakeStep());
             if (context.FarTileChunks > 0)
             {
                 steps.Add(new FarTerrainBakeStep(context.FarTileChunks, Math.Max(2, slots)));

@@ -161,6 +161,12 @@ namespace LowPolyWorldbuilder.Streaming
         /// <summary>Increases whenever a chunk becomes active or leaves the active state (readiness checks).</summary>
         public int StateVersion { get; private set; }
 
+        /// <summary>
+        /// Raised when a chunk of a layer becomes active (true) or stops being active (false): layer index, chunk
+        /// (T-33, RT-52). Raised on the main thread inside <see cref="Tick"/> and <see cref="Dispose"/>.
+        /// </summary>
+        public event Action<int, ChunkCoord, bool> ChunkActiveChanged;
+
         /// <summary>Number of layers.</summary>
         public int LayerCount => _tracks.Count;
 
@@ -688,6 +694,7 @@ namespace LowPolyWorldbuilder.Streaming
                 e.State = ChunkState.Active;
                 t.ActiveCount++;
                 StateVersion++;
+                ChunkActiveChanged?.Invoke(_tracks.IndexOf(t), e.Chunk, true);
             }
         }
 
@@ -716,6 +723,7 @@ namespace LowPolyWorldbuilder.Streaming
                     t.ActiveCount--;
                     StateVersion++;
                     t.Layer.Deactivate(e);
+                    ChunkActiveChanged?.Invoke(_tracks.IndexOf(t), e.Chunk, false);
                     break;
             }
 

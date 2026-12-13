@@ -85,6 +85,7 @@ namespace LowPolyWorldbuilder.Streaming.Colliders
             t.localScale = scale;
             proxy.GameObject.layer = layer;
             template.ApplyTo(proxy.Collider);
+            proxy.Collider.enabled = true; // a hidden object's proxy (T-33) comes back enabled
             proxy.GameObject.SetActive(true);
             proxy.InUse = true;
             ActiveCount++;

@@ -408,6 +408,43 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
             Upload(_changedPages);
         }
 
+        /// <summary>
+        /// Reads one instance of an allocation (CPU copy): its cull data and matrix. False if the index is outside it.
+        /// </summary>
+        public bool TryGetInstance(int allocation, int index, out InstanceCullData cull, out PackedMatrix matrix)
+        {
+            cull = default;
+            matrix = default;
+            if ((uint)allocation >= (uint)_allocations.Count || !_allocations[allocation].Live || (uint)index >= (uint)_allocations[allocation].Count)
+            {
+                return false;
+            }
+
+            CompleteCulling();
+            int slot = _allocations[allocation].Pages[index / PageSize] * PageSize + index % PageSize;
+            cull = _cull[slot];
+            matrix = _matrices[slot];
+            return true;
+        }
+
+        /// <summary>
+        /// Changes the draw group of one instance in place (T-33): -1 hides it, its group shows it again. CPU only, no
+        /// upload; takes effect from the next frame.
+        /// </summary>
+        public void SetGroup(int allocation, int index, int group)
+        {
+            if ((uint)allocation >= (uint)_allocations.Count || !_allocations[allocation].Live || (uint)index >= (uint)_allocations[allocation].Count)
+            {
+                return;
+            }
+
+            CompleteCulling();
+            int slot = _allocations[allocation].Pages[index / PageSize] * PageSize + index % PageSize;
+            InstanceCullData c = _cull[slot];
+            c.Group = group;
+            _cull[slot] = c;
+        }
+
         /// <summary>Frees an allocation; its instances disappear from the next frame on.</summary>
         public void Free(int allocation)
         {

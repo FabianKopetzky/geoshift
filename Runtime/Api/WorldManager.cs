@@ -21,6 +21,18 @@ namespace LowPolyWorldbuilder
     {
         private static readonly List<WorldInstance> s_Instances = new List<WorldInstance>();
 
+        /// <summary>
+        /// Raised when a world was created by <see cref="LoadAsync"/>, before its first chunk streams in: subscribe to
+        /// <see cref="WorldInstance.Events"/> here to see every chunk load (T-33, RT-52).
+        /// </summary>
+        public static event Action<WorldInstance> OnWorldLoading;
+
+        /// <summary>Raised when <see cref="LoadAsync"/> completes: the ready radius is loaded.</summary>
+        public static event Action<WorldInstance> OnWorldLoaded;
+
+        /// <summary>Raised after a world was unloaded (its chunks are gone).</summary>
+        public static event Action<WorldInstance> OnWorldUnloaded;
+
         /// <summary>All currently registered worlds, in registration order.</summary>
         public static IReadOnlyList<WorldInstance> Instances => s_Instances;
 
@@ -50,10 +62,12 @@ namespace LowPolyWorldbuilder
 
             await Awaitable.BackgroundThreadAsync();
             ChunkArchive archive = ChunkArchive.Open(path);
+            CoarseTerrainMap coarse = CoarseTerrainMap.Load(archive);
             await Awaitable.MainThreadAsync();
             cancellationToken.ThrowIfCancellationRequested();
 
-            var world = new WorldInstance(asset, archive, options);
+            var world = new WorldInstance(asset, archive, options, coarse);
+            OnWorldLoading?.Invoke(world);
             try
             {
                 IInterestSource source = options.InterestTransform != null
@@ -113,6 +127,7 @@ namespace LowPolyWorldbuilder
                     }
                 }
 
+                OnWorldLoaded?.Invoke(world);
                 return world;
             }
             catch
@@ -154,6 +169,9 @@ namespace LowPolyWorldbuilder
             }
         }
 
+        /// <summary>Raises <see cref="OnWorldUnloaded"/> (called by <see cref="WorldInstance.Dispose"/>).</summary>
+        internal static void RaiseUnloaded(WorldInstance world) => OnWorldUnloaded?.Invoke(world);
+
         /// <summary>Removes a world from the registry. Called by <see cref="WorldInstance.Dispose"/>.</summary>
         /// <param name="world">The world to remove.</param>
         /// <returns>True if the world was registered.</returns>
@@ -187,6 +205,9 @@ namespace LowPolyWorldbuilder
         {
             // Covers Enter Play Mode with domain reload disabled, where statics survive.
             DisposeAll("entering Play Mode");
+            OnWorldLoading = null;
+            OnWorldLoaded = null;
+            OnWorldUnloaded = null;
         }
 
 #if UNITY_EDITOR

@@ -83,6 +83,12 @@ namespace LowPolyWorldbuilder
         /// <summary>Pool of Spawned dynamic objects (T-32, DY-09); null uses the world's prefab pool.</summary>
         public Dynamics.IWorldObjectPool DynamicPool;
 
+        /// <summary>
+        /// A saved runtime state to restore before anything streams in (T-33, RT-60): chopped trees and disabled objects
+        /// never appear. Null for none.
+        /// </summary>
+        public WorldStateSnapshot State;
+
         /// <summary>Tag of the terrain colliders (TC-32). Must exist in the project's tags. Default "Untagged".</summary>
         public string CollisionTag = "Untagged";
 

@@ -181,3 +181,13 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-32) Spawn layer radius: a per-profile spawn radius (now the terrain collision radius).
 - (T-32) Teleport detection runs in Update; a FixedUpdate hook would close the one-physics-step gap for plain moves.
 - (T-32) Inspector for World Dynamic showing the live state (chunk, frozen, held) in Play Mode.
+- (T-33) `WorldObjects.GuidOf(key)` is linear (used by `Capture` only); add a key map if snapshots of worlds with many
+  overrides get slow.
+- (T-33) The coarse lookup holds top surfaces only; caves and overhangs are invisible to `GetApproximateHeight` and to
+  coarse raycasts. A second layer (lowest surface) would cover underground spawning.
+- (T-33) Re-enabling a Merged object re-reads its whole chunk blob; a cached index copy per hidden range would make it
+  instant for frequently toggled objects (doors).
+- (T-33) Foliage removed in an unloaded chunk without a prior query is stored unverified (index only, T33-7); an
+  editor-side lookup by position would let tools remove foliage anywhere.
+- (T-33) Coarse values on the outermost cells of a world follow the field's cut-off edge; clamp corners to the extent
+  when painting world borders.

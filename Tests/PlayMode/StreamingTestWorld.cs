@@ -109,6 +109,14 @@ namespace LowPolyWorldbuilder.Tests
                         }
                     }
 
+                    // The coarse surface lookup (T-33).
+                    CoarseChunkBaker.BakeAll(field, grid, extent, CoarseChunkBaker.DefaultCellSize, (chunk, blob, stats) =>
+                    {
+                        var key = new ChunkCoord(chunk);
+                        blobBytes[(key, BakeLayers.Coarse)] = blob.ToArray();
+                        entries.Add(new ChunkArchiveEntry { Chunk = key, Layer = BakeLayers.Coarse, Length = blob.Length, RawLength = stats.RawBytes });
+                    });
+
                     if (farTileChunks > 0)
                     {
                         int layer = BakeLayers.FarTerrain(farTileChunks);

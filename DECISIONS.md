@@ -1812,6 +1812,72 @@ A Tracked object with Despawn is deactivated (it stays registered) and, with Res
 registration position when its home chunk loads again. Spawned objects go back to the pool (`IWorldObjectPool`, default
 the world's prefab pool).
 
+### T33-0 · Product owner answers (2026-12-13)
+1. **Merged objects: cut from the mesh.** The object bake stores each object's index range per merged section
+   (`ObjectMergeRange`, object blob v3); disabling a Merged object collapses its triangles in place (the index range
+   points at vertex 0, zero-area triangles) and disables its colliders. The blob revision bump re-bakes every object
+   chunk automatically.
+2. **World loaded/unloaded: static events on `WorldManager`** (`OnWorldLoading`, `OnWorldLoaded`, `OnWorldUnloaded`),
+   a second documented exception to the no-static-state rule (`ArchitectureRules.AllowedStaticState`; cleared on Enter
+   Play Mode with domain reload off). Every other event is on `world.Events`.
+3. **Foliage IDs: re-match by position.** A removal stores chunk, blob index, type and world position. If the instance
+   at the index still has that type and position (within 5 cm), it is removed; otherwise the nearest instance of the
+   same type within 0.5 m; otherwise the removal is dropped for that load (kept in the state, so a later re-bake that
+   restores the instance finds it again).
+
+### T33-1 · Object index from the resident registries, not a new archive section
+The ticket suggests an always-resident index section. The world's `WorldObjectRegistry` (placed objects: GUID,
+transform, bounds, mode) and `WorldPrefabRegistry.Spawns` (spawn records) are already resident ScriptableObjects, so
+`WorldObjects` builds its index from them at load: GUID map plus chunk buckets (`ObjectChunkBaker.ChunkRange` of the
+bounds), stamp de-duplication for objects spanning chunks. No archive format change, no second source of truth.
+
+### T33-2 · Coarse lookup layout
+`BakeLayers.Coarse` (4), one blob per terrain chunk: (cells+1)² corner heights (NaN where a column has no surface)
+plus cells² dominant materials (255 = none), 16 cells of 4 m per 64 m chunk; LZ4 like every blob. The heights are found
+by sphere tracing the field from the chunk's top brick down to the first crossing, so they are the top surface (caves
+and overhangs below it are ignored). `CoarseTerrainMap` loads every coarse blob into one flat array when the world
+loads (on the background thread in `LoadAsync`); about 1.4 KiB per chunk. `GetApproximateHeight` interpolates
+bilinearly over the cell, skipping NaN corners. Test world: worst error 0.005 m over 2,000 samples (1 m voxels).
+Bake statistics count (layer, chunk) slots, so totals now include one coarse slot per chunk.
+
+### T33-3 · Hiding in place, rebuilding only on restore
+Disabling is instant and allocation-free: instanced objects and foliage get culling group −1 (CPU cull data only, the
+instance stays uploaded; `InstanceCullData.Reserved` became `Id`, holding the original group or the blob index), Merged
+objects collapse their index range, colliders get `Collider.enabled = false` (the proxy stays, so re-enabling is free).
+Re-enabling an instanced object restores its group; a Merged object re-reads its chunk blob in the background and
+re-uploads the indices (`ObjectLayer.PendingPatches`); a foliage instance reloads only its chunk in the background
+(the decode skips the remaining removals).
+
+### T33-4 · Deltas keyed by GUID for objects, per chunk for foliage
+Objects can span chunks (T29), so their overrides are keyed by GUID (`ObjectOverrides`, entries only where the state
+differs from the bake). Foliage instances belong to one chunk; removals are stored per chunk and applied in the
+decode jobs of `FoliageLayer` and `FoliageCollisionLayer`. Removed foliage colliders are kept but disabled.
+
+### T33-5 · Snapshot format
+`WorldStateSnapshot` is a plain `[Serializable]` class: JSON through `JsonUtility`, binary through `BinaryWriter`
+("LPWS" magic, version 1). Objects by GUID with their enabled state, foliage removals by chunk, index, type name and
+position, dynamic objects' `IWorldPersistent` states by GUID. Restoring a snapshot from another bake ignores unknown
+GUIDs. `WorldLoadOptions.State` restores before the first chunk streams in, so restored-away objects never appear.
+
+### T33-6 · Event order
+Load: `WorldManager.OnWorldLoading` (the world exists, nothing streamed: subscribe to `world.Events` here), then
+`Events.OnChunkLoaded` per terrain chunk and `Events.OnAreaReady` per watch, then `WorldManager.OnWorldLoaded` when
+`LoadAsync` completes. Unload: `Events.OnUnloading` (all still loaded), `Events.OnChunkUnloaded` for every loaded
+chunk, `WorldManager.OnWorldUnloaded` last. Chunk events come from a new additive streamer event
+`ChunkStreamer.ChunkActiveChanged` (every layer, forwarded as `Events.OnLayerChunkChanged`). `OnWorldLoading` was added
+to the two events agreed in T33-0: without it the first chunk events would be missed. Zone events come with the zone
+tickets.
+
+### T33-7 · `QueryFoliage` answers from loaded foliage only
+Foliage has no resident index (millions of instances); queries scan the loaded chunks' CPU cull data. Documented on
+`WorldFoliage`. Removing an instance in an unloaded chunk needs its `FoliageInstanceId` from an earlier query or
+collider hit; the removal is then stored unverified (type unknown) and applied by index when the chunk loads.
+
+### T33-8 · Terrain raycasts: physics first, coarse where collision is not loaded
+`world.Terrain.TryRaycast` casts against the physics scene; if that misses, it marches the coarse heights and accepts a
+hit only where terrain collision is not loaded (`IsPrecise = false`), so loaded areas never report coarse hits through
+real holes such as cave entrances.
+
 
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 

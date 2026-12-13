@@ -30,6 +30,7 @@ namespace LowPolyWorldbuilder.Objects
         private readonly List<LoadSlot> _allSlots = new List<LoadSlot>(8);
         private readonly List<LoadSlot> _draining = new List<LoadSlot>(4);
         private readonly Stack<ChunkObjects> _records = new Stack<ChunkObjects>(64);
+        private readonly Dictionary<ulong, GameObject> _byKey = new Dictionary<ulong, GameObject>(64);
         private int _activeChunks;
         private bool _disposed;
 
@@ -47,6 +48,7 @@ namespace LowPolyWorldbuilder.Objects
         {
             public readonly List<GameObject> Instances = new List<GameObject>(16);
             public readonly List<int> Prefabs = new List<int>(16);
+            public readonly List<ulong> Keys = new List<ulong>(16);
             public readonly List<ulong> SharedKeys = new List<ulong>(4);
             public readonly List<int> Requested = new List<int>(16);
             public LoadSlot Slot;
@@ -84,6 +86,21 @@ namespace LowPolyWorldbuilder.Objects
 
         /// <inheritdoc/>
         public string Name => "Object GameObjects";
+
+        /// <summary>Runtime enabled states (T-33): an object's instance is activated or deactivated by its override.</summary>
+        public ObjectOverrides Overrides { get; set; }
+
+        /// <summary>The live instance of a GameObject-mode object, if its chunk is loaded (T-33).</summary>
+        public bool TryGetInstance(ulong key, out GameObject instance) => _byKey.TryGetValue(key, out instance) && instance != null;
+
+        /// <summary>Activates or deactivates a loaded object's instance (T-33).</summary>
+        public void SetEnabled(ulong key, bool enabled)
+        {
+            if (_byKey.TryGetValue(key, out GameObject go) && go != null)
+            {
+                go.SetActive(enabled);
+            }
+        }
 
         /// <summary>Chunks whose GameObjects are placed.</summary>
         public int ActiveChunkCount => _activeChunks;
@@ -182,6 +199,11 @@ namespace LowPolyWorldbuilder.Objects
 
                 c.Next++;
                 bool active = (item.Flags & ObjectInstanceFlags.Inactive) == 0;
+                if (Overrides != null && Overrides.Count > 0)
+                {
+                    active = Overrides.IsEnabled(item.Key, active);
+                }
+
                 if ((item.Flags & ObjectInstanceFlags.Shared) != 0)
                 {
                     c.SharedKeys.Add(item.Key);
@@ -197,6 +219,10 @@ namespace LowPolyWorldbuilder.Objects
                     s.Instance = _pool.Acquire(item.Prefab, item.Matrix, item.Layer, item.Tag, active);
                     ActiveInstanceCount += s.Instance != null ? 1 : 0;
                     _shared.Add(item.Key, s);
+                    if (s.Instance != null)
+                    {
+                        _byKey[item.Key] = s.Instance;
+                    }
                     continue;
                 }
 
@@ -205,6 +231,8 @@ namespace LowPolyWorldbuilder.Objects
                 {
                     c.Instances.Add(go);
                     c.Prefabs.Add(item.Prefab);
+                    c.Keys.Add(item.Key);
+                    _byKey[item.Key] = go;
                     ActiveInstanceCount++;
                 }
             }
@@ -236,12 +264,14 @@ namespace LowPolyWorldbuilder.Objects
 
             for (int i = 0; i < c.Instances.Count; i++)
             {
+                _byKey.Remove(c.Keys[i]);
                 _pool.Release(c.Prefabs[i], c.Instances[i]);
             }
 
             ActiveInstanceCount -= c.Instances.Count;
             c.Instances.Clear();
             c.Prefabs.Clear();
+            c.Keys.Clear();
             for (int i = 0; i < c.SharedKeys.Count; i++)
             {
                 ulong key = c.SharedKeys[i];
@@ -252,6 +282,7 @@ namespace LowPolyWorldbuilder.Objects
 
                 if (s.Instance != null)
                 {
+                    _byKey.Remove(key);
                     _pool.Release(s.Prefab, s.Instance);
                     ActiveInstanceCount--;
                 }
@@ -321,6 +352,7 @@ namespace LowPolyWorldbuilder.Objects
             _slots.Clear();
             _draining.Clear();
             _shared.Clear();
+            _byKey.Clear();
         }
 
         private LoadSlot CreateSlot()

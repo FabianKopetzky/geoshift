@@ -14,7 +14,7 @@ namespace LowPolyWorldbuilder.Objects
         public const uint MagicValue = 0x4F57504C;
 
         /// <summary>Format version.</summary>
-        public const ushort CurrentVersion = 2;
+        public const ushort CurrentVersion = 3;
 
         /// <summary>Size in bytes.</summary>
         public const int Size = 64;
@@ -43,8 +43,11 @@ namespace LowPolyWorldbuilder.Objects
         /// <summary>Origin of merged vertex positions (the chunk's corner).</summary>
         public float3 Origin;
 
+        /// <summary>Number of <see cref="ObjectMergeRange"/> entries (v3, T-33).</summary>
+        public int RangeCount;
+
         /// <summary>Reserved.</summary>
-        public int4 Reserved2;
+        public int3 Reserved2;
 
         /// <summary>Reserved.</summary>
         public int3 Reserved3;
@@ -169,19 +172,50 @@ namespace LowPolyWorldbuilder.Objects
     }
 
     /// <summary>
+    /// The triangles one Merged object contributes to a merged section (v3, T-33): hiding the object collapses them.
+    /// </summary>
+    public struct ObjectMergeRange
+    {
+        /// <summary>Size in bytes.</summary>
+        public const int Size = 24;
+
+        /// <summary>The object's GUID key.</summary>
+        public ulong Key;
+
+        /// <summary>The merged section.</summary>
+        public int Section;
+
+        /// <summary>First index, relative to the section's first index.</summary>
+        public int IndexStart;
+
+        /// <summary>Index count.</summary>
+        public int IndexCount;
+
+        /// <summary>Reserved (0).</summary>
+        public int Reserved;
+    }
+
+    /// <summary>
     /// Object chunk blob (T-29, layer <c>BakeLayers.Objects</c>): header, instances sorted by GUID key, merged sections,
-    /// vertices and 32-bit indices. Stored LZ4-compressed in the archive.
+    /// vertices, 32-bit indices and (v3) the merge range of each Merged object. Stored LZ4-compressed in the archive.
     /// </summary>
     public static class ObjectBlob
     {
         /// <summary>Uncompressed size of a blob.</summary>
-        public static int RawSize(int instances, int sections, int vertices, int indices) =>
-            ObjectBlobHeader.Size + instances * ObjectInstanceData.Size + sections * ObjectSection.Size + vertices * ObjectVertex.Size + indices * 4;
+        public static int RawSize(int instances, int sections, int vertices, int indices, int ranges = 0) =>
+            ObjectBlobHeader.Size + instances * ObjectInstanceData.Size + sections * ObjectSection.Size + vertices * ObjectVertex.Size + indices * 4 +
+            ranges * ObjectMergeRange.Size;
 
         /// <summary>Validates a blob and returns views of its arrays (valid while <paramref name="raw"/> is).</summary>
         public static unsafe bool TryRead(NativeArray<byte> raw, out ObjectBlobHeader header, out NativeArray<ObjectInstanceData> instances,
-            out NativeArray<ObjectSection> sections, out NativeArray<ObjectVertex> vertices, out NativeArray<uint> indices)
+            out NativeArray<ObjectSection> sections, out NativeArray<ObjectVertex> vertices, out NativeArray<uint> indices) =>
+            TryRead(raw, out header, out instances, out sections, out vertices, out indices, out _);
+
+        /// <summary>Validates a blob and returns views of its arrays, including the merge ranges (v3).</summary>
+        public static unsafe bool TryRead(NativeArray<byte> raw, out ObjectBlobHeader header, out NativeArray<ObjectInstanceData> instances,
+            out NativeArray<ObjectSection> sections, out NativeArray<ObjectVertex> vertices, out NativeArray<uint> indices, out NativeArray<ObjectMergeRange> ranges)
         {
+            ranges = default;
             header = default;
             instances = default;
             sections = default;
@@ -194,7 +228,8 @@ namespace LowPolyWorldbuilder.Objects
 
             UnsafeUtility.MemCpy(UnsafeUtility.AddressOf(ref header), raw.GetUnsafeReadOnlyPtr(), ObjectBlobHeader.Size);
             if (header.Magic != ObjectBlobHeader.MagicValue || header.Version != ObjectBlobHeader.CurrentVersion || header.InstanceCount < 0 || header.SectionCount < 0 ||
-                header.VertexCount < 0 || header.IndexCount < 0 || raw.Length != RawSize(header.InstanceCount, header.SectionCount, header.VertexCount, header.IndexCount))
+                header.VertexCount < 0 || header.IndexCount < 0 || header.RangeCount < 0 ||
+                raw.Length != RawSize(header.InstanceCount, header.SectionCount, header.VertexCount, header.IndexCount, header.RangeCount))
             {
                 return false;
             }
@@ -207,6 +242,8 @@ namespace LowPolyWorldbuilder.Objects
             vertices = raw.GetSubArray(offset, header.VertexCount * ObjectVertex.Size).Reinterpret<ObjectVertex>(1);
             offset += header.VertexCount * ObjectVertex.Size;
             indices = raw.GetSubArray(offset, header.IndexCount * 4).Reinterpret<uint>(1);
+            offset += header.IndexCount * 4;
+            ranges = raw.GetSubArray(offset, header.RangeCount * ObjectMergeRange.Size).Reinterpret<ObjectMergeRange>(1);
             return true;
         }
     }

@@ -42,6 +42,9 @@ namespace LowPolyWorldbuilder.Tests
         public static readonly string[] AllowedStaticState =
         {
             "LowPolyWorldbuilder.WorldManager.s_Instances",
+            "LowPolyWorldbuilder.WorldManager.OnWorldLoading", // T-33: global world events (product owner T33-0)
+            "LowPolyWorldbuilder.WorldManager.OnWorldLoaded",
+            "LowPolyWorldbuilder.WorldManager.OnWorldUnloaded",
         };
 
         private static readonly Dictionary<string, string[]> s_Allowed = BuildAllowedTable();

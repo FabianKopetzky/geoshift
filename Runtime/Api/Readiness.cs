@@ -106,6 +106,7 @@ namespace LowPolyWorldbuilder
             if (became)
             {
                 OnAreaReady?.Invoke(this);
+                World?.Events.RaiseAreaReady(this);
             }
         }
     }

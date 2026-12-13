@@ -58,6 +58,7 @@ namespace LowPolyWorldbuilder.Dynamics
         private readonly Dictionary<string, string> _states = new Dictionary<string, string>(64);
         private readonly List<WorldInterest> _interests = new List<WorldInterest>(4);
         private readonly SpawnSlot[] _spawns;
+        private readonly Dictionary<string, int> _recordOf = new Dictionary<string, int>(16);
         private readonly List<IWorldPersistent> _persistent = new List<IWorldPersistent>(2);
         private readonly List<IWorldDynamicHandler> _handlers = new List<IWorldDynamicHandler>(2);
         private readonly bool _ownsProfile;
@@ -87,6 +88,7 @@ namespace LowPolyWorldbuilder.Dynamics
             public GameObject Instance;
             public bool EverSpawned;
             public bool Despawned;
+            public bool Disabled;
         }
 
         /// <summary>Creates the system.</summary>
@@ -105,11 +107,132 @@ namespace LowPolyWorldbuilder.Dynamics
             _tracker.EnterChunk += OnEnter;
             _tracker.LeaveChunk += OnLeave;
             _spawns = new SpawnSlot[context.Registry != null ? context.Registry.Spawns.Count : 0];
+            for (int i = 0; i < _spawns.Length; i++)
+            {
+                string guid = context.Registry.Spawns[i].Guid;
+                if (!string.IsNullOrEmpty(guid))
+                {
+                    _recordOf[guid] = i;
+                }
+            }
+
             Guard = new CollisionGuard(p => _context.CollisionReady == null || _context.CollisionReady(p, _profile.GuardRadius));
         }
 
         /// <summary>Raised when a dynamic object enters a chunk (DY-04).</summary>
         public event Action<WorldDynamic, ChunkCoord> OnEnterChunk;
+
+        /// <summary>Raised after an object was frozen (T-33, RT-52).</summary>
+        public event Action<WorldDynamic> OnFrozen;
+
+        /// <summary>Raised after a frozen object resumed.</summary>
+        public event Action<WorldDynamic> OnResumed;
+
+        /// <summary>Raised after a Spawned object was spawned or a despawned Tracked object came back.</summary>
+        public event Action<WorldDynamic> OnSpawned;
+
+        /// <summary>Raised when an object is despawned (before it goes back to the pool or is deactivated).</summary>
+        public event Action<WorldDynamic> OnDespawned;
+
+        /// <summary>Set by the world: true if a spawn record's home chunk is loaded.</summary>
+        internal Func<int, bool> HomeLoaded { get; set; }
+
+        /// <summary>The spawn record of a Spawned object's GUID (-1 if none).</summary>
+        public int RecordOf(string guid) => guid != null && _recordOf.TryGetValue(guid, out int r) ? r : -1;
+
+        /// <summary>True unless the spawn record was disabled (T-33: a killed enemy that must not respawn).</summary>
+        public bool IsRecordEnabled(int record) => (uint)record < (uint)_spawns.Length && !_spawns[record].Disabled;
+
+        /// <summary>
+        /// Enables or disables a spawn record (T-33, RT-60): a disabled record despawns its instance (state kept) and is
+        /// never spawned again until enabled; enabling spawns it at once if its home chunk is loaded.
+        /// </summary>
+        public void SetRecordEnabled(int record, bool enabled)
+        {
+            if ((uint)record >= (uint)_spawns.Length || _spawns[record].Disabled == !enabled)
+            {
+                return;
+            }
+
+            _spawns[record].Disabled = !enabled;
+            GameObject instance = _spawns[record].Instance;
+            if (!enabled && instance != null)
+            {
+                var d = instance.GetComponent<WorldDynamic>();
+                if (d != null && _byComponent.TryGetValue(d, out Dyn x))
+                {
+                    Despawn(x);
+                }
+                else
+                {
+                    _spawns[record].Instance = null;
+                    _spawns[record].Despawned = true;
+                    SpawnedAliveCount--;
+                    _context.Pool?.Despawn(_context.Registry.Spawns[record].Prefab, instance);
+                }
+            }
+            else if (enabled && HomeLoaded != null && HomeLoaded(record))
+            {
+                SpawnRecord(record);
+            }
+        }
+
+        /// <summary>
+        /// Captures the persistent state of every live object (<see cref="IWorldPersistent"/>) and copies all states by
+        /// GUID, including those of despawned objects, to <paramref name="output"/> (T-33, DY-08).
+        /// </summary>
+        public void CaptureStates(Dictionary<string, string> output)
+        {
+            for (int i = 0; i < _all.Count; i++)
+            {
+                Dyn x = _all[i];
+                if (x.Component != null && !x.Despawned)
+                {
+                    Capture(x);
+                }
+            }
+
+            output.Clear();
+            foreach (KeyValuePair<string, string> kv in _states)
+            {
+                output[kv.Key] = kv.Value;
+            }
+        }
+
+        /// <summary>Replaces every stored state (T-33, snapshot restore) and restores live objects whose GUID has one.</summary>
+        public void RestoreStates(IReadOnlyDictionary<string, string> states)
+        {
+            _states.Clear();
+            if (states != null)
+            {
+                foreach (KeyValuePair<string, string> kv in states)
+                {
+                    _states[kv.Key] = kv.Value;
+                }
+            }
+
+            for (int i = 0; i < _all.Count; i++)
+            {
+                Dyn x = _all[i];
+                if (x.Component != null && !x.Despawned && _states.TryGetValue(KeyOf(x), out string state))
+                {
+                    Restore(x.Component.gameObject, state);
+                }
+            }
+        }
+
+        /// <summary>Copies the GUIDs of disabled spawn records to <paramref name="output"/>.</summary>
+        public void DisabledRecords(List<string> output)
+        {
+            output.Clear();
+            for (int i = 0; i < _spawns.Length; i++)
+            {
+                if (_spawns[i].Disabled)
+                {
+                    output.Add(_context.Registry.Spawns[i].Guid);
+                }
+            }
+        }
 
         /// <summary>Raised when a dynamic object leaves a chunk (DY-04).</summary>
         public event Action<WorldDynamic, ChunkCoord> OnLeaveChunk;
@@ -374,7 +497,7 @@ namespace LowPolyWorldbuilder.Dynamics
             }
 
             SpawnRecord r = _context.Registry.Spawns[record];
-            if (slot.EverSpawned && slot.Despawned && !RespawnsAtHome(r))
+            if (slot.Disabled || (slot.EverSpawned && slot.Despawned && !RespawnsAtHome(r)))
             {
                 return;
             }
@@ -407,8 +530,12 @@ namespace LowPolyWorldbuilder.Dynamics
                 _pendingRecord = -1;
             }
 
-            Restore(go, slot.EverSpawned ? GetState(r.Guid) : r.Parameters);
+            Restore(go, GetState(r.Guid) ?? r.Parameters);
             slot.EverSpawned = true;
+            if (d != null)
+            {
+                OnSpawned?.Invoke(d);
+            }
         }
 
         /// <summary>Adds layers to both pin masks (the spawn layer is created after the system).</summary>
@@ -493,6 +620,7 @@ namespace LowPolyWorldbuilder.Dynamics
                         Capture(x);
                         Guard.Forget(d.gameObject, true);
                         x.Freeze.Freeze(d.gameObject);
+                        OnFrozen?.Invoke(d);
                     }
                     else if (loaded && x.Freeze.IsFrozen)
                     {
@@ -546,6 +674,7 @@ namespace LowPolyWorldbuilder.Dynamics
         {
             x.Freeze.Resume();
             Restore(x.Component.gameObject, null);
+            OnResumed?.Invoke(x.Component);
             if (x.Component.NeedsTerrainCollision)
             {
                 Guard.Hold(x.Component.gameObject);
@@ -556,6 +685,7 @@ namespace LowPolyWorldbuilder.Dynamics
         {
             WorldDynamic d = x.Component;
             Capture(x);
+            OnDespawned?.Invoke(d);
             Guard.Forget(d.gameObject, true);
             DespawnCount++;
             if (x.Record >= 0)
@@ -589,6 +719,8 @@ namespace LowPolyWorldbuilder.Dynamics
             {
                 Guard.Hold(d.gameObject);
             }
+
+            OnSpawned?.Invoke(d);
         }
 
         private void Capture(Dyn x)

@@ -541,8 +541,18 @@ namespace LowPolyWorldbuilder.Foliage
         /// <summary>Appends the converted instances to the lists (shared by streaming and the editor view).</summary>
         public static void Append(NativeArray<FoliageInstance> instances, in FoliageQuantizer quantizer, NativeArray<int> groupOf, NativeArray<FoliageGroupInfo> info,
             NativeArray<float> groupDistance, float cutoff, ref NativeList<InstanceCullData> cull, ref NativeList<PackedMatrix> matrices, ref NativeList<float4> tints,
-            out float excludedMax, out float includedMin)
+            out float excludedMax, out float includedMin) =>
+            Append(instances, quantizer, groupOf, info, groupDistance, cutoff, default, ref cull, ref matrices, ref tints, out excludedMax, out includedMin);
+
+        /// <summary>
+        /// Appends the converted instances, leaving out those marked in <paramref name="skip"/> (removed instances, T-33;
+        /// empty for none). Each instance's blob index goes to <see cref="InstanceCullData.Id"/>.
+        /// </summary>
+        public static void Append(NativeArray<FoliageInstance> instances, in FoliageQuantizer quantizer, NativeArray<int> groupOf, NativeArray<FoliageGroupInfo> info,
+            NativeArray<float> groupDistance, float cutoff, NativeArray<byte> skip, ref NativeList<InstanceCullData> cull, ref NativeList<PackedMatrix> matrices,
+            ref NativeList<float4> tints, out float excludedMax, out float includedMin)
         {
+            bool skipping = skip.IsCreated && skip.Length >= instances.Length;
             excludedMax = -1f;
             includedMin = float.MaxValue;
             int need = cull.Length + instances.Length;
@@ -558,7 +568,7 @@ namespace LowPolyWorldbuilder.Foliage
                 FoliageInstance inst = instances[i];
                 int tv = inst.TypeVariant;
                 int group = tv < groupOf.Length ? groupOf[tv] : -1;
-                if (group < 0)
+                if (group < 0 || (skipping && skip[i] != 0))
                 {
                     continue;
                 }
@@ -572,6 +582,7 @@ namespace LowPolyWorldbuilder.Foliage
 
                 includedMin = math.min(includedMin, d);
                 FoliageRenderSet.Convert(inst, quantizer.Decode(inst), group, info[group], out InstanceCullData c, out PackedMatrix m, out float4 t);
+                c.Id = i;
                 cull.AddNoResize(c);
                 matrices.AddNoResize(m);
                 tints.AddNoResize(t);

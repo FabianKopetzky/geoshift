@@ -32,6 +32,7 @@ namespace LowPolyWorldbuilder.Foliage
         private readonly List<LoadSlot> _draining = new List<LoadSlot>(4);
         private readonly Stack<ChunkColliders> _records = new Stack<ChunkColliders>(64);
         private NativeArray<int> _collidable;
+        private readonly List<ChunkColliders> _active = new List<ChunkColliders>(64);
         private int _activeChunks;
         private bool _disposed;
 
@@ -40,6 +41,9 @@ namespace LowPolyWorldbuilder.Foliage
             public readonly ChunkReadRequest Request = new ChunkReadRequest();
             public NativeList<Item> Items = new NativeList<Item>(64, Allocator.Persistent);
             public NativeArray<int> Ok = new NativeArray<int>(1, Allocator.Persistent);
+            public NativeList<FoliageRemoval> Removals = new NativeList<FoliageRemoval>(4, Allocator.Persistent);
+            public NativeList<int> Matched = new NativeList<int>(4, Allocator.Persistent);
+            public NativeList<byte> Skip = new NativeList<byte>(0, Allocator.Persistent);
             public JobHandle Job;
             public bool Busy;
             public IntPtr Token;
@@ -48,13 +52,19 @@ namespace LowPolyWorldbuilder.Foliage
         private sealed class ChunkColliders
         {
             public readonly List<ColliderProxy> Proxies = new List<ColliderProxy>(32);
+            public readonly List<int> ProxyIndices = new List<int>(32);
+            public readonly List<int> ProxyTypes = new List<int>(32);
+            public readonly List<float3> ProxyPivots = new List<float3>(32);
             public LoadSlot Slot;
+            public ChunkCoord Chunk;
+            public int ActiveIndex = -1;
             public int Next;
             public bool Counted;
         }
 
         private struct Item
         {
+            public int Index;
             public int TypeVariant;
             public float4x4 Matrix;
         }
@@ -106,6 +116,175 @@ namespace LowPolyWorldbuilder.Foliage
 
         /// <summary>True if any type collides (otherwise the layer need not be added).</summary>
         public bool HasColliders { get; }
+
+        /// <summary>Removed instances (T-33): they get no colliders whenever a chunk loads.</summary>
+        public FoliageRemovals Removals { get; set; }
+
+        /// <summary>Enables or disables the colliders of a loaded instance (T-33).</summary>
+        public void SetHidden(ChunkCoord chunk, int index, bool hidden)
+        {
+            for (int a = 0; a < _active.Count; a++)
+            {
+                ChunkColliders c = _active[a];
+                if (!c.Chunk.Equals(chunk))
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < c.ProxyIndices.Count; i++)
+                {
+                    if (c.ProxyIndices[i] == index)
+                    {
+                        c.Proxies[i].Collider.enabled = !hidden;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// The instance a foliage collider belongs to (for example a raycast hit on a tree, T-33): chunk, blob index, type
+        /// index and pivot position.
+        /// </summary>
+        public bool TryGetInstance(Collider collider, out ChunkCoord chunk, out int index, out int type, out float3 position)
+        {
+            for (int a = 0; a < _active.Count; a++)
+            {
+                ChunkColliders c = _active[a];
+                for (int i = 0; i < c.Proxies.Count; i++)
+                {
+                    if (c.Proxies[i].Collider == collider)
+                    {
+                        chunk = c.Chunk;
+                        index = c.ProxyIndices[i];
+                        type = c.ProxyTypes[i];
+                        position = c.ProxyPivots[i];
+                        return true;
+                    }
+                }
+            }
+
+            chunk = default;
+            index = -1;
+            type = -1;
+            position = default;
+            return false;
+        }
+
+        /// <summary>Type index and pivot of a loaded collidable instance (T-33).</summary>
+        public bool TryGetInstance(ChunkCoord chunk, int index, out int type, out float3 position)
+        {
+            for (int a = 0; a < _active.Count; a++)
+            {
+                ChunkColliders c = _active[a];
+                if (!c.Chunk.Equals(chunk))
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < c.ProxyIndices.Count; i++)
+                {
+                    if (c.ProxyIndices[i] == index)
+                    {
+                        type = c.ProxyTypes[i];
+                        position = c.ProxyPivots[i];
+                        return true;
+                    }
+                }
+            }
+
+            type = -1;
+            position = default;
+            return false;
+        }
+
+        /// <summary>
+        /// Re-applies <see cref="Removals"/> to a loaded chunk's colliders (after a snapshot restore, T-33): each removal
+        /// disables the instance at its index if type and pivot agree, else the nearest instance of its type within
+        /// <see cref="FoliageRemovals.MatchDistance"/>.
+        /// </summary>
+        public void RefreshHidden(ChunkCoord chunk)
+        {
+            for (int a = 0; a < _active.Count; a++)
+            {
+                ChunkColliders c = _active[a];
+                if (!c.Chunk.Equals(chunk))
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < c.Proxies.Count; i++)
+                {
+                    c.Proxies[i].Collider.enabled = true;
+                }
+
+                if (Removals == null)
+                {
+                    return;
+                }
+
+                IReadOnlyList<FoliageRemoval> removals = Removals.Of(chunk);
+                for (int k = 0; k < removals.Count; k++)
+                {
+                    FoliageRemoval r = removals[k];
+                    int found = -1;
+                    for (int i = 0; i < c.ProxyIndices.Count && found < 0; i++)
+                    {
+                        if (c.ProxyIndices[i] == r.Index && (r.Type < 0 ||
+                            (c.ProxyTypes[i] == r.Type && math.distance(c.ProxyPivots[i], r.Position) <= FoliageRemovals.SameInstanceDistance)))
+                        {
+                            found = c.ProxyIndices[i];
+                        }
+                    }
+
+                    if (found < 0 && r.Type >= 0)
+                    {
+                        float best = FoliageRemovals.MatchDistance;
+                        for (int i = 0; i < c.ProxyIndices.Count; i++)
+                        {
+                            float d = math.distance(c.ProxyPivots[i], r.Position);
+                            if (c.ProxyTypes[i] == r.Type && d <= best)
+                            {
+                                best = d;
+                                found = c.ProxyIndices[i];
+                            }
+                        }
+                    }
+
+                    for (int i = 0; i < c.ProxyIndices.Count && found >= 0; i++)
+                    {
+                        if (c.ProxyIndices[i] == found)
+                        {
+                            c.Proxies[i].Collider.enabled = false;
+                        }
+                    }
+                }
+
+                return;
+            }
+        }
+
+        /// <summary>True if a loaded instance has an enabled collider (tests).</summary>
+        public bool HasEnabledCollider(ChunkCoord chunk, int index)
+        {
+            for (int a = 0; a < _active.Count; a++)
+            {
+                ChunkColliders c = _active[a];
+                if (!c.Chunk.Equals(chunk))
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < c.ProxyIndices.Count; i++)
+                {
+                    if (c.ProxyIndices[i] == index && c.Proxies[i].Collider.enabled)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>Chunks whose foliage colliders are active.</summary>
         public int ActiveChunkCount => _activeChunks;
@@ -185,10 +364,24 @@ namespace LowPolyWorldbuilder.Foliage
             ChunkColliders c = _records.Count > 0 ? _records.Pop() : new ChunkColliders();
             c.Next = 0;
             c.Counted = false;
+            c.Chunk = entry.Chunk;
             c.Slot = _slots.Count > 0 ? _slots.Pop() : CreateSlot();
             entry.LayerData = c;
+            if (Removals != null && Removals.Has(entry.Chunk))
+            {
+                Removals.CopyTo(entry.Chunk, c.Slot.Removals);
+            }
+            else
+            {
+                c.Slot.Removals.Clear();
+            }
+
             JobHandle read = _source.BeginRead(c.Slot.Request, entry.Chunk, BakeLayers.Foliage);
-            c.Slot.Job = new DecodeJob { Raw = c.Slot.Request.Raw, Collidable = _collidable, Items = c.Slot.Items, Ok = c.Slot.Ok }.Schedule(read);
+            c.Slot.Job = new DecodeJob
+            {
+                Raw = c.Slot.Request.Raw, Collidable = _collidable, Removals = c.Slot.Removals, Matched = c.Slot.Matched, Skip = c.Slot.Skip, Items = c.Slot.Items,
+                Ok = c.Slot.Ok,
+            }.Schedule(read);
             c.Slot.Busy = true;
         }
 
@@ -215,6 +408,9 @@ namespace LowPolyWorldbuilder.Foliage
             {
                 c.Counted = true;
                 _activeChunks++;
+                c.ActiveIndex = _active.Count;
+                _active.Add(c);
+                Removals?.ApplyMatches(c.Chunk, c.Slot.Removals, c.Slot.Matched);
             }
 
             NativeList<Item> items = c.Slot.Items;
@@ -228,10 +424,16 @@ namespace LowPolyWorldbuilder.Foliage
 
                 Item item = items[c.Next++];
                 List<ColliderTemplate> templates = _templates[item.TypeVariant];
+                bool removed = Removals != null && Removals.Contains(c.Chunk, item.Index); // kept disabled, so a restore can enable it
                 int layer = _layers[item.TypeVariant >> FoliageInstance.VariantBits];
                 for (int t = 0; t < templates.Count; t++)
                 {
-                    c.Proxies.Add(_pool.Acquire(templates[t], item.Matrix, layer));
+                    ColliderProxy proxy = _pool.Acquire(templates[t], item.Matrix, layer);
+                    proxy.Collider.enabled = !removed;
+                    c.Proxies.Add(proxy);
+                    c.ProxyIndices.Add(item.Index);
+                    c.ProxyTypes.Add(item.TypeVariant >> FoliageInstance.VariantBits);
+                    c.ProxyPivots.Add(item.Matrix.c3.xyz);
                     ActiveProxyCount++;
                 }
             }
@@ -260,6 +462,20 @@ namespace LowPolyWorldbuilder.Foliage
                 _activeChunks--;
                 c.Counted = false;
             }
+
+            if (c.ActiveIndex >= 0)
+            {
+                int last = _active.Count - 1;
+                ChunkColliders moved = _active[last];
+                _active[c.ActiveIndex] = moved;
+                moved.ActiveIndex = c.ActiveIndex;
+                _active.RemoveAt(last);
+                c.ActiveIndex = -1;
+            }
+
+            c.ProxyIndices.Clear();
+            c.ProxyTypes.Clear();
+            c.ProxyPivots.Clear();
 
             for (int i = 0; i < c.Proxies.Count; i++)
             {
@@ -311,6 +527,9 @@ namespace LowPolyWorldbuilder.Foliage
                 slot.Request.Dispose();
                 slot.Items.Dispose();
                 slot.Ok.Dispose();
+                slot.Removals.Dispose();
+                slot.Matched.Dispose();
+                slot.Skip.Dispose();
                 if (_scope != null)
                 {
                     _scope.UntrackContainer(slot.Token);
@@ -353,6 +572,9 @@ namespace LowPolyWorldbuilder.Foliage
         {
             [ReadOnly] public NativeList<byte> Raw;
             [ReadOnly] public NativeArray<int> Collidable;
+            [ReadOnly] public NativeList<FoliageRemoval> Removals;
+            public NativeList<int> Matched;
+            public NativeList<byte> Skip;
             public NativeList<Item> Items;
             public NativeArray<int> Ok;
 
@@ -366,6 +588,7 @@ namespace LowPolyWorldbuilder.Foliage
                 }
 
                 FoliageQuantizer q = header.Quantizer;
+                FoliageRemovals.Match(instances, q, Removals, Matched, Skip);
                 for (int i = 0; i < instances.Length; i++)
                 {
                     FoliageInstance inst = instances[i];
@@ -375,7 +598,7 @@ namespace LowPolyWorldbuilder.Foliage
                         continue;
                     }
 
-                    Items.Add(new Item { TypeVariant = tv, Matrix = float4x4.TRS(q.Decode(inst), inst.GetRotation(), inst.GetScale()) });
+                    Items.Add(new Item { Index = i, TypeVariant = tv, Matrix = float4x4.TRS(q.Decode(inst), inst.GetRotation(), inst.GetScale()) });
                 }
 
                 Ok[0] = 1;

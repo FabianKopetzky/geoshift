@@ -20,7 +20,7 @@ namespace LowPolyWorldbuilder.Objects
     public sealed class ObjectChunkBaker : IDisposable
     {
         /// <summary>Bumped when the blob content changes for the same input.</summary>
-        public const int Revision = 2; // 2: blob v2 with GameObject-mode prefab, layer and tag (T-30)
+        public const int Revision = 3; // 2: blob v2 with GameObject-mode prefab, layer and tag (T-30); 3: merge ranges (T-33)
 
         private readonly ChunkGrid _grid;
         private readonly Dictionary<ChunkCoord, List<int>> _chunkRecords = new Dictionary<ChunkCoord, List<int>>();
@@ -193,6 +193,7 @@ namespace LowPolyWorldbuilder.Objects
                         float4x4 toChunk = math.mul(float4x4.Translate(-origin), (float4x4)(m * part.LocalToRoot));
                         sectionPieces[s].Add(new MergePiece
                         {
+                            Key = record.Key,
                             SourceVertex = range.x, VertexCount = range.y, SourceIndex = range.z, IndexCount = range.w, Matrix = toChunk,
                             NormalMatrix = math.transpose(math.inverse(new float3x3(toChunk))), Flip = math.determinant(new float3x3(toChunk)) < 0f ? 1 : 0,
                         });
@@ -237,6 +238,7 @@ namespace LowPolyWorldbuilder.Objects
                 {
                     new EncodeJob
                     {
+                        RangeCount = pieces.Length,
                         Instances = instances.AsArray(), Sections = sectionArray, Pieces = pieces.AsArray(), SourceVertices = _sourceVertices.AsArray(),
                         SourceIndices = _sourceIndices.AsArray(), Origin = origin, VertexCount = vertices, IndexCount = indices, Raw = _raw, Output = _output, Stats = counts,
                     }.Run();
@@ -392,6 +394,7 @@ namespace LowPolyWorldbuilder.Objects
             public int TargetIndex;
             public int BaseVertex;
             public int Flip;
+            public ulong Key;
             public float4x4 Matrix;
             public float3x3 NormalMatrix;
         }
@@ -407,6 +410,7 @@ namespace LowPolyWorldbuilder.Objects
             public float3 Origin;
             public int VertexCount;
             public int IndexCount;
+            public int RangeCount;
             public NativeList<byte> Raw;
             public NativeList<byte> Output;
             public NativeArray<int> Stats;
@@ -414,12 +418,12 @@ namespace LowPolyWorldbuilder.Objects
             public void Execute()
             {
                 int n = Instances.Length, s = Sections.Length;
-                Raw.ResizeUninitialized(ObjectBlob.RawSize(n, s, VertexCount, IndexCount));
+                Raw.ResizeUninitialized(ObjectBlob.RawSize(n, s, VertexCount, IndexCount, RangeCount));
                 byte* dst = (byte*)Raw.GetUnsafePtr();
                 var header = new ObjectBlobHeader
                 {
                     Magic = ObjectBlobHeader.MagicValue, Version = ObjectBlobHeader.CurrentVersion, InstanceCount = n, SectionCount = s, VertexCount = VertexCount,
-                    IndexCount = IndexCount, Origin = Origin,
+                    IndexCount = IndexCount, RangeCount = RangeCount, Origin = Origin,
                 };
                 UnsafeUtility.MemCpy(dst, UnsafeUtility.AddressOf(ref header), ObjectBlobHeader.Size);
                 byte* p = dst + ObjectBlobHeader.Size;
@@ -430,6 +434,7 @@ namespace LowPolyWorldbuilder.Objects
                 p += s * ObjectSection.Size;
                 var vertices = (ObjectVertex*)p;
                 var indices = (uint*)(p + (long)VertexCount * ObjectVertex.Size);
+                var ranges = (ObjectMergeRange*)(indices + IndexCount);
                 for (int i = 0; i < s; i++)
                 {
                     sections[i].BoundsMin = new float3(float.MaxValue);
@@ -452,6 +457,10 @@ namespace LowPolyWorldbuilder.Objects
 
                     sections[piece.Section].BoundsMin = math.min(sections[piece.Section].BoundsMin, lo);
                     sections[piece.Section].BoundsMax = math.max(sections[piece.Section].BoundsMax, hi);
+                    ranges[k] = new ObjectMergeRange
+                    {
+                        Key = piece.Key, Section = piece.Section, IndexStart = piece.TargetIndex - Sections[piece.Section].IndexStart, IndexCount = piece.IndexCount,
+                    };
                     uint baseVertex = (uint)piece.BaseVertex;
                     for (int i = 0; i + 2 < piece.IndexCount; i += 3)
                     {

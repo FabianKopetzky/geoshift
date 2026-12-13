@@ -43,6 +43,10 @@ namespace LowPolyWorldbuilder.Foliage
             public NativeList<PackedMatrix> Matrices = new NativeList<PackedMatrix>(1024, Allocator.Persistent);
             public NativeList<float4> Tints = new NativeList<float4>(1024, Allocator.Persistent);
             public NativeArray<float> Range = new NativeArray<float>(3, Allocator.Persistent);
+            public NativeList<FoliageRemoval> Removals = new NativeList<FoliageRemoval>(4, Allocator.Persistent);
+            public NativeList<int> Matched = new NativeList<int>(4, Allocator.Persistent);
+            public NativeList<byte> Skip = new NativeList<byte>(0, Allocator.Persistent);
+            public ChunkCoord Chunk;
             public JobHandle Job;
             public bool Busy;
             public int Version;
@@ -59,6 +63,7 @@ namespace LowPolyWorldbuilder.Foliage
             public float IncludedMin = float.MaxValue;
             public int Version;
             public int ActiveIndex = -1;
+            public bool Dirty;
         }
 
         /// <summary>Creates the layer.</summary>
@@ -83,6 +88,122 @@ namespace LowPolyWorldbuilder.Foliage
 
         /// <summary>Most chunk reloads (draw-distance changes) in flight at once. Default 4.</summary>
         public int MaxConcurrentReloads { get; set; } = 4;
+
+        /// <summary>Removed instances (T-33): skipped whenever a chunk loads.</summary>
+        public FoliageRemovals Removals { get; set; }
+
+        /// <summary>
+        /// Hides a loaded instance at once (T-33); its chunk keeps it out of every later load through
+        /// <see cref="Removals"/>. False if the instance is not drawn right now.
+        /// </summary>
+        public bool HideInstance(ChunkCoord chunk, int index)
+        {
+            ChunkFoliage c = Find(chunk);
+            if (c == null || c.Allocation < 0)
+            {
+                return false;
+            }
+
+            int count = _set.Renderer.GetCount(c.Allocation);
+            for (int i = 0; i < count; i++)
+            {
+                if (_set.Renderer.TryGetInstance(c.Allocation, i, out InstanceCullData cull, out _) && cull.Id == index && cull.Group >= 0)
+                {
+                    _set.Renderer.SetGroup(c.Allocation, i, -1);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Rebuilds a loaded chunk's instances in the background (after an instance was restored, T-33).</summary>
+        public void Refresh(ChunkCoord chunk)
+        {
+            ChunkFoliage c = Find(chunk);
+            if (c != null)
+            {
+                c.Dirty = true;
+            }
+        }
+
+        /// <summary>
+        /// A drawn instance of a loaded chunk by blob index: its type index and position (T-33). False if it is not drawn.
+        /// </summary>
+        public bool TryGetInstance(ChunkCoord chunk, int index, out int type, out float3 position)
+        {
+            type = -1;
+            position = default;
+            ChunkFoliage c = Find(chunk);
+            if (c == null || c.Allocation < 0)
+            {
+                return false;
+            }
+
+            int count = _set.Renderer.GetCount(c.Allocation);
+            for (int i = 0; i < count; i++)
+            {
+                if (_set.Renderer.TryGetInstance(c.Allocation, i, out InstanceCullData cull, out PackedMatrix m) && cull.Id == index && cull.Group >= 0)
+                {
+                    type = _set.Info[cull.Group].TypeId;
+                    position = m.C3;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Adds every drawn instance within <paramref name="radius"/> (XZ distance) of a position, of one type index or
+        /// any (-1), to <paramref name="results"/> (T-33, RT-51): loaded foliage only. Allocates nothing.
+        /// </summary>
+        public void Query(float3 center, float radius, int type, List<FoliageHit> results)
+        {
+            float size = _source.Grid.ChunkWorldSize;
+            float r2 = radius * radius;
+            for (int a = 0; a < _active.Count; a++)
+            {
+                ChunkFoliage c = _active[a];
+                ChunkCoord chunk = c.Entry.Chunk;
+                float2 lo = new float2(chunk.X, chunk.Z) * size, hi = lo + size;
+                float2 nearest = math.clamp(center.xz, lo, hi);
+                if (c.Allocation < 0 || math.distancesq(nearest, center.xz) > r2)
+                {
+                    continue;
+                }
+
+                int count = _set.Renderer.GetCount(c.Allocation);
+                for (int i = 0; i < count; i++)
+                {
+                    if (!_set.Renderer.TryGetInstance(c.Allocation, i, out InstanceCullData cull, out PackedMatrix m) || cull.Group < 0)
+                    {
+                        continue;
+                    }
+
+                    int t = _set.Info[cull.Group].TypeId;
+                    if ((type >= 0 && t != type) || math.distancesq(m.C3.xz, center.xz) > r2)
+                    {
+                        continue;
+                    }
+
+                    results.Add(new FoliageHit { Chunk = chunk, Index = cull.Id, Type = t, Position = m.C3, Scale = cull.Scale });
+                }
+            }
+        }
+
+        private ChunkFoliage Find(ChunkCoord chunk)
+        {
+            for (int a = 0; a < _active.Count; a++)
+            {
+                if (_active[a].Entry.Chunk.Equals(chunk))
+                {
+                    return _active[a];
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>Chunks whose foliage is drawn.</summary>
         public int ActiveChunkCount => _active.Count;
@@ -165,6 +286,7 @@ namespace LowPolyWorldbuilder.Foliage
             c.Entry = entry;
             c.Allocation = -1;
             c.ActiveIndex = -1;
+            c.Dirty = false;
             c.Slot = TakeSlot();
             entry.LayerData = c;
             StartRead(c.Slot, entry.Chunk, entry.Distance);
@@ -282,6 +404,7 @@ namespace LowPolyWorldbuilder.Foliage
                 }
 
                 c.Pending = TakeSlot();
+                c.Dirty = false;
                 StartRead(c.Pending, c.Entry.Chunk, c.Entry.Distance);
                 _reloads++;
                 _cursor = (_cursor + n + 1) % count;
@@ -319,6 +442,9 @@ namespace LowPolyWorldbuilder.Foliage
                 slot.Matrices.Dispose();
                 slot.Tints.Dispose();
                 slot.Range.Dispose();
+                slot.Removals.Dispose();
+                slot.Matched.Dispose();
+                slot.Skip.Dispose();
                 if (_scope != null)
                 {
                     _scope.UntrackContainer(slot.Token);
@@ -337,12 +463,13 @@ namespace LowPolyWorldbuilder.Foliage
         private bool NeedsReload(ChunkFoliage c)
         {
             float d = c.Entry.Distance;
-            return c.Version != _set.Version || (c.ExcludedMax >= 0f && d <= c.ExcludedMax + Margin * 0.5f) ||
+            return c.Dirty || c.Version != _set.Version || (c.ExcludedMax >= 0f && d <= c.ExcludedMax + Margin * 0.5f) ||
                    (c.IncludedMin < float.MaxValue && d > c.IncludedMin + Margin * 3f);
         }
 
         private void Apply(ChunkFoliage c, LoadSlot slot)
         {
+            Removals?.ApplyMatches(slot.Chunk, slot.Removals, slot.Matched);
             if (c.Allocation >= 0)
             {
                 _set.Renderer.Free(c.Allocation);
@@ -394,11 +521,21 @@ namespace LowPolyWorldbuilder.Foliage
         {
             slot.Range[2] = 0f;
             slot.Version = _set.Version;
+            slot.Chunk = chunk;
+            if (Removals != null && Removals.Has(chunk))
+            {
+                Removals.CopyTo(chunk, slot.Removals);
+            }
+            else
+            {
+                slot.Removals.Clear();
+            }
+
             JobHandle read = _source.BeginRead(slot.Request, chunk, BakeLayers.Foliage);
             slot.Job = new DecodeJob
             {
                 Raw = slot.Request.Raw, GroupOf = _set.GroupOf, Info = _set.Info, GroupDistance = _set.GroupDrawDistance,
-                Cutoff = distance - Margin, Cull = slot.Cull, Matrices = slot.Matrices, Tints = slot.Tints, Range = slot.Range,
+                Cutoff = distance - Margin, Removals = slot.Removals, Matched = slot.Matched, Skip = slot.Skip, Cull = slot.Cull, Matrices = slot.Matrices, Tints = slot.Tints, Range = slot.Range,
             }.Schedule(read);
             slot.Busy = true;
         }
@@ -438,6 +575,9 @@ namespace LowPolyWorldbuilder.Foliage
             [ReadOnly] public NativeArray<FoliageGroupInfo> Info;
             [ReadOnly] public NativeArray<float> GroupDistance;
             public float Cutoff;
+            [ReadOnly] public NativeList<FoliageRemoval> Removals;
+            public NativeList<int> Matched;
+            public NativeList<byte> Skip;
             public NativeList<InstanceCullData> Cull;
             public NativeList<PackedMatrix> Matrices;
             public NativeList<float4> Tints;
@@ -456,11 +596,35 @@ namespace LowPolyWorldbuilder.Foliage
                     return;
                 }
 
-                FoliageConvertJob.Append(instances, header.Quantizer, GroupOf, Info, GroupDistance, Cutoff, ref Cull, ref Matrices, ref Tints, out float excluded, out float included);
+                FoliageRemovals.Match(instances, header.Quantizer, Removals, Matched, Skip);
+                FoliageConvertJob.Append(instances, header.Quantizer, GroupOf, Info, GroupDistance, Cutoff, Skip.AsArray(), ref Cull, ref Matrices, ref Tints,
+                    out float excluded, out float included);
                 Range[0] = excluded;
                 Range[1] = included;
                 Range[2] = 1f;
             }
         }
+    }
+
+    /// <summary>A loaded foliage instance found by a query (T-33, RT-51).</summary>
+    public struct FoliageHit
+    {
+        /// <summary>The chunk holding it.</summary>
+        public ChunkCoord Chunk;
+
+        /// <summary>Its index in the chunk's blob.</summary>
+        public int Index;
+
+        /// <summary>Foliage type index (into the world's foliage types).</summary>
+        public int Type;
+
+        /// <summary>World position (the instance's pivot).</summary>
+        public float3 Position;
+
+        /// <summary>Largest scale axis.</summary>
+        public float Scale;
+
+        /// <summary>The instance's id (for <c>world.Foliage.Remove</c>).</summary>
+        public FoliageInstanceId Id => new FoliageInstanceId(Chunk, Index);
     }
 }

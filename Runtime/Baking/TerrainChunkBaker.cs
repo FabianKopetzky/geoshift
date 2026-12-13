@@ -23,6 +23,9 @@ namespace LowPolyWorldbuilder.Baking
         /// <summary>Placed objects per chunk (T-29, <c>Objects.ObjectBlob</c>).</summary>
         public const int Objects = 3;
 
+        /// <summary>Coarse surface lookup: top height and dominant material on a 4 m grid (T-33, TC-40).</summary>
+        public const int Coarse = 4;
+
         /// <summary>Highest LOD index a chunk can be baked at (TC-10: up to 6 levels, 0 to 5).</summary>
         public const int MaxLod = 5;
 

@@ -61,8 +61,11 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
         /// <summary>Per-instance hash: the instance is kept while <c>hash / 2^32 &lt; density scale</c> (FO-34).</summary>
         public uint Hash;
 
-        /// <summary>Reserved (0).</summary>
-        public int Reserved;
+        /// <summary>
+        /// Free for the layer that writes the instance (T-33): objects keep their draw group here while hidden, foliage
+        /// its index in the chunk blob.
+        /// </summary>
+        public int Id;
 
         /// <summary>The density value of the hash, 0 to 1: kept while it is below the density scale.</summary>
         public float DensityValue => (Hash >> 8) * (1f / 16777216f);

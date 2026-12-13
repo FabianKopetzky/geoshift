@@ -4,6 +4,40 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-33 · Queries, state deltas and snapshots
+- Coarse lookup (RT-50): a new bake step writes a 4 m grid of top-surface heights and dominant materials per chunk
+  (`BakeLayers.Coarse`), loaded with the world (about 1.4 KiB per chunk).
+- `world.Terrain`: `GetApproximateHeight`, `GetApproximateSurface` (anywhere, loaded or not), `TryGetGroundPosition`,
+  `TryRaycast` (physics where loaded, coarse elsewhere; `WorldRaycastHit.IsPrecise`), `IsPositionLoaded`,
+  `GetChunkAt`, `ChunkToWorld`, `GetChunkRect`.
+- `world.Objects` (RT-51, RT-61): an always-resident object index; `FindObjectsInRadius` and `TryGetObject` answer for
+  unloaded chunks too; `SetEnabled(guid, bool)` hides Merged objects (triangles cut from the merged mesh), Instanced
+  objects, GameObject-mode objects and spawn records, with their colliders; `GetInstance(guid)`.
+- `world.Foliage` (FO-36): `QueryFoliage` (loaded foliage only), `TryGetInstance(collider)`, `Remove(instanceId)` and
+  `Restore` (only that chunk is rebuilt, in the background).
+- `world.State` (RT-60, DY-08): `Capture()` and `Restore()` of a `WorldStateSnapshot` (JSON and binary) with object
+  states, removed foliage (re-matched by position after a re-bake) and dynamic objects' persistence data;
+  `WorldLoadOptions.State` restores a save before anything streams in.
+- `world.Events` (RT-52): chunk loaded/unloaded, layer chunk changes, area ready, settings changed, object enabled,
+  foliage changed, state restored, dynamic object events, unloading. `WorldManager.OnWorldLoading`, `OnWorldLoaded`
+  and `OnWorldUnloaded` (static).
+- Object blob v3 (merge ranges): every object chunk re-bakes once.
+- Gate: a chopped Merged tree and a removed foliage tree stay chopped across chunk unload and reload and across a
+  snapshot restored in a new world session (254 B JSON, 97 B binary), and both regrow; approximate height within
+  0.005 m of the true surface over 2,000 samples (1 m voxels); `FindObjectsInRadius` finds the tree in an unloaded
+  chunk; events fire in the documented order (36 chunk loads, area ready, loaded; unloading, 36 unloads, unloaded).
+
+**How to use:**
+1. Re-bake once (*Tools > Low Poly Worldbuilder > Bake*, or enter Play Mode); the coarse lookup is a new bake step.
+2. Query from code: `world.Terrain.GetApproximateHeight(x, z)` to place a far-away marker or spawn point,
+   `world.Terrain.TryRaycast(ray, 500f, out WorldRaycastHit hit)` for line of sight beyond the collision radius,
+   `world.Objects.FindObjectsInRadius(pos, 30f, list)` for quest targets in unloaded areas.
+3. Change the world: `world.Objects.SetEnabled(guid, false)` for an opened gate or a chopped tree placed as an object;
+   for foliage, `world.Foliage.TryGetInstance(hit.collider, out var id)` then `world.Foliage.Remove(id)`.
+4. Save: `string json = world.State.Capture().ToJson();` (or `ToBytes()`). Load: pass
+   `WorldStateSnapshot.FromJson(json)` as `WorldLoadOptions.State`, or call `world.State.Restore(snapshot)` later.
+5. Events: subscribe in `WorldManager.OnWorldLoading` to `world.Events` to see every chunk from the first.
+
 ### T-32 · Dynamic objects, interest sources and collision guard
 - `Dynamics.WorldDynamic` component and `world.Dynamics.Register(gameObject, mode, policy)` (DY-01, DY-02): modes Spawned,
   Tracked and Independent; unload policies Keep Chunk Loaded (pins the chunk, collision or full detail), Freeze (generic
