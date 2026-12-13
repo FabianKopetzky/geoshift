@@ -1,5 +1,6 @@
 using LowPolyWorldbuilder.Editor.Tools;
 using LowPolyWorldbuilder.Foliage;
+using LowPolyWorldbuilder.Zones;
 using UnityEditor;
 using UnityEditor.IMGUI.Controls;
 using UnityEngine;
@@ -17,6 +18,9 @@ namespace LowPolyWorldbuilder.Editor.Painting
 
         /// <summary>A polygon in world XZ with a height range (corners edited with handles in the Scene view).</summary>
         Polygon = 2,
+
+        /// <summary>The shapes of a zone (T-35, ZN-08): polygons and boxes exactly, spheres and hulls by their bounding box.</summary>
+        Zone = 3,
     }
 
     /// <summary>
@@ -31,6 +35,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         [SerializeField] private FoliageScatterRegionKind _regionKind = FoliageScatterRegionKind.Box;
         [SerializeField] private FoliageVolumeShape _shape = new FoliageVolumeShape { Size = new Vector3(100f, 200f, 100f) };
         [SerializeField] private FoliageScatterRules _rules = new FoliageScatterRules();
+        [SerializeField] private string _zoneId = "";
         private readonly BoxBoundsHandle _boxHandle = new BoxBoundsHandle();
         private FoliagePainter _painter;
         private FoliageVolumeHandles _handles;
@@ -80,6 +85,10 @@ namespace LowPolyWorldbuilder.Editor.Painting
                 {
                     CentreOnView();
                 }
+            }
+            else if (_regionKind == FoliageScatterRegionKind.Zone)
+            {
+                DrawZonePicker();
             }
             else if (_regionKind == FoliageScatterRegionKind.Polygon)
             {
@@ -153,9 +162,47 @@ namespace LowPolyWorldbuilder.Editor.Painting
             return names;
         }
 
+        private void DrawZonePicker()
+        {
+            AuthoringContext context = WorldTool.FindContext();
+            if (context == null || context.Zones.Zones.Count == 0)
+            {
+                EditorGUILayout.HelpBox("This world has no zones yet (Tools > Low Poly Worldbuilder > Zones > Zone Tool).", MessageType.Info);
+                return;
+            }
+
+            var names = new string[context.Zones.Zones.Count];
+            int current = 0;
+            for (int i = 0; i < names.Length; i++)
+            {
+                names[i] = context.Zones.Zones[i].Name;
+                if (context.Zones.Zones[i].Id == _zoneId)
+                {
+                    current = i;
+                }
+            }
+
+            int picked = EditorGUILayout.Popup(new GUIContent("Zone", "Foliage is scattered inside the zone's shapes."), current, names);
+            _zoneId = context.Zones.Zones[picked].Id;
+        }
+
         private void Run(AuthoringContext context)
         {
             _painter ??= new FoliagePainter();
+            if (_regionKind == FoliageScatterRegionKind.Zone)
+            {
+                ZoneDefinition zone = context.Zones.Find(_zoneId);
+                if (zone == null)
+                {
+                    _status = "Pick a zone first.";
+                    return;
+                }
+
+                int inZone = FoliageScatterCommands.ScatterInZone(context, _painter, _type, _set, zone, _rules);
+                _status = $"Zone {zone.Name}: placed {inZone:N0} instances in {zone.Shapes.Count} shapes.";
+                return;
+            }
+
             FoliageVolumeShape region = _regionKind == FoliageScatterRegionKind.WholeWorld ? null : RegionShape();
             int added = FoliageScatterCommands.Scatter(context, _painter, _type, _set, region, Matrix4x4.identity, _rules);
             _status = $"Removed {_painter.LastScatterRemoved:N0}, placed {added:N0} instances in {_painter.LastScatterMilliseconds / 1000f:0.00} s.";
@@ -181,7 +228,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
 
         private void OnSceneGUI(SceneView view)
         {
-            if (_regionKind == FoliageScatterRegionKind.WholeWorld)
+            if (_regionKind == FoliageScatterRegionKind.WholeWorld || _regionKind == FoliageScatterRegionKind.Zone)
             {
                 return;
             }

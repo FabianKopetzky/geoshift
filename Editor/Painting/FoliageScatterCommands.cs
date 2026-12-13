@@ -3,6 +3,7 @@ using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Editor.Core;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Objects;
+using LowPolyWorldbuilder.Zones;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -194,6 +195,73 @@ namespace LowPolyWorldbuilder.Editor.Painting
             }
 
             Refresh(context);
+            return added;
+        }
+
+        /// <summary>
+        /// The foliage regions of a zone's shapes (T-35): a polygon and a box map one to one (the box keeps its yaw in the
+        /// returned matrix), a sphere or hull becomes its bounding box.
+        /// </summary>
+        public static List<(FoliageVolumeShape Shape, Matrix4x4 ToWorld)> RegionsOf(ZoneDefinition zone)
+        {
+            var regions = new List<(FoliageVolumeShape, Matrix4x4)>();
+            foreach (ZoneShape s in zone.Shapes)
+            {
+                s.Prepare();
+                var shape = new FoliageVolumeShape();
+                Matrix4x4 matrix = Matrix4x4.identity;
+                switch (s.Kind)
+                {
+                    case ZoneShapeKind.Polygon:
+                        shape.Kind = FoliageVolumeKind.Polygon;
+                        shape.Points = new List<Vector2>(s.Points.Length);
+                        foreach (float2 p in s.Points)
+                        {
+                            shape.Points.Add(new Vector2(p.x, p.y));
+                        }
+
+                        shape.MinY = s.MinY;
+                        shape.MaxY = s.MaxY;
+                        break;
+                    case ZoneShapeKind.Box:
+                        shape.Kind = FoliageVolumeKind.Box;
+                        shape.Center = Vector3.zero;
+                        shape.Size = (Vector3)s.Size;
+                        matrix = Matrix4x4.TRS((Vector3)s.Center, Quaternion.Euler(0f, s.YawDegrees, 0f), Vector3.one);
+                        break;
+                    default:
+                        shape.Kind = FoliageVolumeKind.Box;
+                        shape.Center = (Vector3)((s.BoundsMin + s.BoundsMax) * 0.5f);
+                        shape.Size = (Vector3)(s.BoundsMax - s.BoundsMin);
+                        break;
+                }
+
+                if (shape.IsValid)
+                {
+                    regions.Add((shape, matrix));
+                }
+            }
+
+            return regions;
+        }
+
+        /// <summary>
+        /// Scatters over every shape of <paramref name="zone"/> as one undo step (FO-14 with a zone as the region). Where shapes
+        /// overlap, the later shape replaces the earlier one's instances with the same seed, so the result stays deterministic.
+        /// </summary>
+        /// <returns>Instances added.</returns>
+        public static int ScatterInZone(AuthoringContext context, FoliagePainter painter, FoliageType type, FoliageSet set, ZoneDefinition zone,
+            FoliageScatterRules rules)
+        {
+            int added = 0;
+            Undo.IncrementCurrentGroup();
+            int group = Undo.GetCurrentGroup();
+            foreach ((FoliageVolumeShape shape, Matrix4x4 toWorld) in RegionsOf(zone))
+            {
+                added += Scatter(context, painter, type, set, shape, toWorld, rules);
+            }
+
+            Undo.CollapseUndoOperations(group);
             return added;
         }
 

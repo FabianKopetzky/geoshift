@@ -6,6 +6,7 @@
         "LowPolyWorldbuilder.Editor",
         "Unity.Burst",
         "Unity.Collections",
+        "Unity.RenderPipelines.Core.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

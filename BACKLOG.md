@@ -198,3 +198,8 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-34) Zone-tool picking uses the terrain hit, so a cave zone is selected from the list or its handles, not by
   clicking in the air; a ray test against 3D shapes would fix that.
 - (T-34) Custom property types are edited as a number in the window; an `IZonePropertyDrawer` would give them UI.
+- (T-35) Reverb zones driven by zones (the rest of WE-07), and an inspector-side preview of zone ambience.
+- (T-35) Zone events on `world.Events` (one tracker per interested object works today).
+- (T-35) Scatter by zone uses bounding boxes for spheres and hulls; a convex-volume region type would make them exact.
+- (T-35) `ZoneVolumeBlender` blends Volume weights; blending two profiles into one runtime Volume would need a profile
+  interpolation helper.

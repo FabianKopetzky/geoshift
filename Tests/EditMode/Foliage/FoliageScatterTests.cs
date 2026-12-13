@@ -127,6 +127,49 @@ namespace LowPolyWorldbuilder.Tests
         }
 
         [Test]
+        public void AZoneIsAScatterRegion()
+        {
+            TerrainField field = Flat(80, 0.3f, 1);
+            FoliageType[] types = Types(1);
+            types[0].Density = 1f;
+            types[0].MinSpacing = 0.05f;
+            var zone = new LowPolyWorldbuilder.Zones.ZoneDefinition { Name = "Meadow" };
+            zone.Shapes.Add(LowPolyWorldbuilder.Zones.ZoneShape.CreatePolygon(new[] { new float2(-60f, -60f), new float2(-20f, -60f), new float2(-20f, -20f), new float2(-60f, -20f) }, -20f, 20f));
+            zone.Shapes.Add(LowPolyWorldbuilder.Zones.ZoneShape.CreateBox(new float3(30f, 0f, 30f), new float3(20f, 40f, 10f), 40f));
+            var regions = FoliageScatterCommands.RegionsOf(zone);
+            Assert.That(regions.Count, Is.EqualTo(2));
+
+            FoliageGrid grid = Grid(types);
+            var brush = new List<FoliageBrushType> { FoliageBrushType.Of(types[0], 0) };
+            int placed = 0;
+            foreach ((FoliageVolumeShape shape, Matrix4x4 toWorld) in regions)
+            {
+                placed += _painter.ScatterRegion(field, grid, shape, toWorld, Everywhere, default, brush, new FoliageScatterRules());
+            }
+
+            var buffer = new FoliageVolumeBuffer(_scope);
+            _dispose.Add(buffer);
+            foreach ((FoliageVolumeShape shape, Matrix4x4 toWorld) in regions)
+            {
+                buffer.Add(shape, toWorld);
+            }
+
+            int outside = 0, inPolygon = 0, inBox = 0;
+            ForEach(grid, (p, inst) =>
+            {
+                outside += buffer.AsSet().ContainsAny(p) ? 0 : 1;
+                inPolygon += p.x < -19f && p.z < -19f ? 1 : 0;
+                inBox += p.x > 10f ? 1 : 0;
+            });
+            float target = 1f * (40f * 40f + 20f * 10f);
+            Debug.Log($"T-35 zone as scatter region: {placed} placed (target {target}), {outside} outside, {inPolygon} in the polygon, {inBox} in the rotated box");
+            Assert.That(outside, Is.Zero, "only inside the zone's shapes");
+            Assert.That(inPolygon, Is.GreaterThan(1000), "the polygon shape is filled");
+            Assert.That(inBox, Is.GreaterThan(100), "the rotated box shape is filled");
+            Assert.That(placed, Is.InRange(target * 0.85f, target * 1.15f), "at the type's density over both shapes");
+        }
+
+        [Test]
         public void PolygonRegionsRulesAndClumpingShapeTheScatter()
         {
             TerrainField field = Flat(80, 0.3f, 1);

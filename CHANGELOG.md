@@ -4,6 +4,29 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-35 · Zone hooks: tracker, volume blender and ambience
+- `ZoneTracker` (Add Component > Low Poly Worldbuilder > Zone Tracker): `OnZoneEntered`, `OnZoneExited`,
+  `OnZoneChanged` as C# events and UnityEvents (zone names), throttled (0.1 s) and with a hysteresis band (1 m).
+- `ZoneVolumeBlender`: sets the weights of URP Volumes (optionally assigning a profile) from the zones' shares in the
+  priority stack, with feather and a short fade.
+- `ZoneAmbience`: crossfades looping ambient clips chosen by a zone property ("Ambient Audio"), no clicks.
+- *Scatter by Rules* accepts a zone as its region. `ZoneIndex.MapEntries` gives zone outlines and labels for the
+  map overlay (T-37). `ZoneIndex.GetStackWeights`, `GetZonesNear` and `GetZoneStackAt` for your own hooks.
+- Gate: a tracked target walking back and forth across a border (four crossings, 0.3 m jitter on every step) raises
+  exactly the enter and exit events of those crossings; ±0.6 m of jitter on a border raises nothing (and chatters with the
+  band off); volume weights change continuously across the feather and sum to 1; a crossfade moves at most
+  1/120 per frame at 60 Hz and always sums to 1; a zone scatters only inside its shapes (rotated box included).
+
+**How to use:**
+- Add *Zone Tracker* to the player: subscribe in code (`tracker.OnZoneEntered += ...`) or wire the UnityEvents in the
+  inspector. `tracker.Current` is the highest-priority zone the player is in.
+- Add *Zone Volume Blender* to any object, add one entry per look: the zone's name and a Volume (a global Volume with a
+  profile and weight 0). Give the zone a feather (Zones window) so the look fades in over that distance.
+- Add *Zone Ambience*, list the property values you use ("forest", "cave") with a looping clip each, and set the
+  "Ambient Audio" property on those zones in the Zones window.
+- Tools > Low Poly Worldbuilder > Foliage > Scatter by Rules: choose Region > Zone and a zone.
+- Game code: `world.Zones.MapEntries` for outlines and labels.
+
 ### T-34 · Zones: data, authoring and runtime queries
 - `ZoneSchema` asset (Assets > Create > Low Poly Worldbuilder > Zone Schema; starter template Temperature, Humidity,
   Danger Level, Ambient Audio) with float, int, bool, string, colour and enum properties, defaults, ranges and units.

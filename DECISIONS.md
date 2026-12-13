@@ -1945,6 +1945,49 @@ weight), `GetZonesNear` (margin, for hysteresis), `GetProperty<T>`, `GetFloat/In
   multi-select list, isolate, overlay and label toggles, duplicate, delete, frame, and a schema-driven inspector. Each
   property row has a "set" toggle: off means inherited. Several selected zones are edited together.
 
+## T-35
+
+### T35-1 · Components live in the root API (deviation from the ticket's `Zones.` namespace)
+`ZoneTracker`, `ZoneVolumeBlender` and `ZoneAmbience` find the world through `WorldManager.Instances`, which the dependency
+table (T00-2) does not allow the Zones module to reference. They are in `Runtime/Api` (root namespace), like
+`WorldWindZone`. Their logic lives in Zones and is testable without Unity objects: `ZoneMembership` (enter, exit,
+change with hysteresis), `AmbienceMixer` (fades) and `ZoneIndex.GetStackWeights` (volume weights). Each component also
+takes an explicit index (`UseIndex`) for tests and custom setups; by default it follows the first loaded world and
+resets when that world changes.
+
+### T35-2 · Tracker rules
+A zone is entered when the target is at least `Hysteresis` metres inside its border (signed distance ≤ −h) and left when it
+is more than `Hysteresis` metres outside (> +h); default 1 m, 0 turns the band off. Check interval default 0.1 s. Per
+update: exits, then entries (highest priority first), then one `OnZoneChanged(previous, current)` when the highest-priority
+zone changed. A target placed deep inside a zone reports its entries on the first check. C# events carry the zone; the
+UnityEvents (wired in the inspector) carry zone names (`string`, and `string, string` for changed). Hysteresis comes from
+`ZoneIndex.GetZonesNear(position, margin)`, whose cell grid reaches 16 m beyond each shape (`ZoneIndex.MaxMargin`).
+Zone events are per tracker, not on `world.Events` (the T33-6 note about zone events on `WorldEvents` was left for when a
+need appears; BACKLOG).
+
+### T35-3 · Volume blender
+Each entry names a zone and a `Volume`; the weight is the zone's share in the **priority stack**
+(`ZoneIndex.GetStackWeights`: the highest-priority covering zone takes its feather weight, the next takes its weight of what
+is left, and so on), times the entry's *Max Weight*. Shares never sum above 1; a child zone replaces its parent's look; the
+feather gives a continuous ramp (tested: no step above the feather's slope). `FadeSeconds` (default 0.3 s) additionally
+smooths teleports and hard borders; 0 follows the zones exactly. An entry's optional `VolumeProfile` is assigned to its
+Volume at Start ("profiles"). The blender follows a transform or the main camera.
+
+### T35-4 · Ambience
+The text of a zone property (default "Ambient Audio") selects a sound by key (case-insensitive) from the component's list
+(clip, volume). The highest-priority covering zone decides (categorical rule). The wanted sound rises and every other falls by
+`dt / FadeSeconds` per frame, so a crossfade sums to exactly 1 and no step exceeds `dt / fade` (tested at 60 Hz: 120 steps,
+largest step 1/120). Silent sounds are stopped. Reverb zones driven by zones (the rest of WE-07) are not built (BACKLOG).
+
+### T35-5 · Scatter by rules and the map accessor
+- *Scatter by Rules* has a **Zone** region: each shape of the zone is scattered in turn as one undo step. Polygons and boxes
+  (with their yaw) are exact; spheres and hulls scatter over their bounding box (documented on
+  `FoliageScatterCommands.RegionsOf`), because the scatter regions are polygon or box volumes. Overlapping shapes of one
+  zone replace each other's instances with the same seed, so the result stays deterministic.
+- `ZoneIndex.MapEntries` (the accessor for the map overlay, T-37): one entry per shape with the zone, label, colour, closed
+  outline in world (x, z), label position and priority, sorted low to high priority (draw order). A box is its rotated
+  rectangle, a sphere a 24-gon, a hull its horizontal bounding rectangle.
+
 ## Product owner answers (2026-12-07, resolve Q-1 to Q-5)
 
 ### P-4 · World size and memory budget (Q-1, Q-2)

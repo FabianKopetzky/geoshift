@@ -6,6 +6,28 @@ using UnityEngine;
 
 namespace LowPolyWorldbuilder.Zones
 {
+    /// <summary>One zone outline for a map overlay (<see cref="ZoneIndex.MapEntries"/>).</summary>
+    public struct ZoneMapEntry
+    {
+        /// <summary>The zone.</summary>
+        public ZoneDefinition Zone;
+
+        /// <summary>Text to draw (the zone name).</summary>
+        public string Label;
+
+        /// <summary>Tint of the zone.</summary>
+        public Color Color;
+
+        /// <summary>Closed outline in world (x, z).</summary>
+        public float2[] Outline;
+
+        /// <summary>Where the label belongs, in world (x, z).</summary>
+        public float2 LabelPosition;
+
+        /// <summary>The zone's priority (entries are sorted low to high, the order to draw in).</summary>
+        public int Priority;
+    }
+
     /// <summary>One zone covering a point: the zone, how far inside it the point is and its influence there.</summary>
     public struct ZoneHit
     {
@@ -67,6 +89,7 @@ namespace LowPolyWorldbuilder.Zones
         private readonly bool[] _hasValue;
         private readonly int[] _depth;
         private readonly IZonePropertyType[] _custom;
+        private ZoneMapEntry[] _mapEntries;
 
         /// <summary>An index with no zones.</summary>
         public ZoneIndex()
@@ -172,6 +195,46 @@ namespace LowPolyWorldbuilder.Zones
 
         /// <summary>The schema properties this index knows.</summary>
         public IReadOnlyList<ZonePropertyDefinition> Properties => _properties;
+
+        /// <summary>
+        /// Outlines and labels of the zones for map overlays (T-35, ZN-08, MM-05), one entry per polygon, box, sphere or hull
+        /// shape (a box is its rotated rectangle, a sphere a 24-gon, a hull its horizontal bounding rectangle). Built once.
+        /// </summary>
+        public IReadOnlyList<ZoneMapEntry> MapEntries => _mapEntries ??= BuildMapEntries();
+
+        /// <summary>
+        /// The share of each of <paramref name="zones"/> that shows at <paramref name="position"/> when the covering zones are
+        /// stacked by priority: the highest-priority zone takes its weight, the next one takes its weight of what is left, and so
+        /// on. Weights are continuous across feathered borders and never sum above 1. Used by <c>ZoneVolumeBlender</c>.
+        /// </summary>
+        /// <param name="position">World position.</param>
+        /// <param name="zones">The zones to weigh.</param>
+        /// <param name="result">Receives one weight per zone (at least <c>zones.Count</c> long); zones not covering the point get 0.</param>
+        public unsafe void GetStackWeights(float3 position, IReadOnlyList<ZoneDefinition> zones, float[] result)
+        {
+            for (int i = 0; i < zones.Count; i++)
+            {
+                result[i] = 0f;
+            }
+
+            Candidate* buffer = stackalloc Candidate[MaxStack];
+            int n = Collect(position, 0f, buffer);
+            float remaining = 1f;
+            for (int k = 0; k < n && remaining > 1e-5f; k++)
+            {
+                ZoneDefinition z = _zones[buffer[k].Zone];
+                float w = WeightOf(z, buffer[k].Distance) * remaining;
+                for (int i = 0; i < zones.Count; i++)
+                {
+                    if (ReferenceEquals(zones[i], z))
+                    {
+                        result[i] += w;
+                    }
+                }
+
+                remaining -= w;
+            }
+        }
 
         /// <summary>The zone with the id, or null (<c>GetZoneById</c>).</summary>
         public ZoneDefinition GetZoneById(string id) => id != null && _byId.TryGetValue(id, out ZoneDefinition z) ? z : null;
@@ -459,6 +522,74 @@ namespace LowPolyWorldbuilder.Zones
 
             value = default;
             has = false;
+        }
+
+        private ZoneMapEntry[] BuildMapEntries()
+        {
+            var list = new List<ZoneMapEntry>();
+            foreach (ZoneDefinition zone in _zones)
+            {
+                foreach (ZoneShape shape in zone.Shapes)
+                {
+                    float2[] outline = OutlineOf(shape);
+                    if (outline.Length < 3)
+                    {
+                        continue;
+                    }
+
+                    float2 centre = (new float2(shape.BoundsMin.x, shape.BoundsMin.z) + new float2(shape.BoundsMax.x, shape.BoundsMax.z)) * 0.5f;
+                    list.Add(new ZoneMapEntry { Zone = zone, Label = zone.Name, Color = zone.Color, Outline = outline, LabelPosition = centre, Priority = zone.Priority });
+                }
+            }
+
+            list.Sort((a, b) => a.Priority.CompareTo(b.Priority)); // low priority first: draw order
+            return list.ToArray();
+        }
+
+        private static float2[] OutlineOf(ZoneShape s)
+        {
+            switch (s.Kind)
+            {
+                case ZoneShapeKind.Polygon:
+                    return (float2[])s.Points.Clone();
+                case ZoneShapeKind.Box:
+                {
+                    float2 sc = s.BoxSinCos;
+                    float2 half = new float2(math.abs(s.Size.x), math.abs(s.Size.z)) * 0.5f;
+                    var corners = new float2[4];
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float2 l = new float2((i == 0 || i == 3) ? -half.x : half.x, i < 2 ? -half.y : half.y);
+                        corners[i] = new float2(s.Center.x + sc.y * l.x + sc.x * l.y, s.Center.z - sc.x * l.x + sc.y * l.y);
+                    }
+
+                    return corners;
+                }
+
+                case ZoneShapeKind.Sphere:
+                {
+                    var ring = new float2[24];
+                    for (int i = 0; i < ring.Length; i++)
+                    {
+                        float a = i / (float)ring.Length * math.PI * 2f;
+                        ring[i] = new float2(s.Center.x + math.cos(a) * s.Radius, s.Center.z + math.sin(a) * s.Radius);
+                    }
+
+                    return ring;
+                }
+
+                default:
+                    if (s.HullPoints.Length == 0)
+                    {
+                        return Array.Empty<float2>();
+                    }
+
+                    return new[]
+                    {
+                        new float2(s.BoundsMin.x, s.BoundsMin.z), new float2(s.BoundsMax.x, s.BoundsMin.z),
+                        new float2(s.BoundsMax.x, s.BoundsMax.z), new float2(s.BoundsMin.x, s.BoundsMax.z),
+                    };
+            }
         }
 
         private static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
