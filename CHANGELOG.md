@@ -4,6 +4,30 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-38 · Advanced terraforming tools
+- Six new tools in **Tools > Low Poly Worldbuilder**: **Terrace**, **Erode**, **Naturalize**, **Roughen**, **Path Ramp** and **Stamp**.
+  Ops in `Terrain.Fields.Ops` (`TerraceOp`, `ErodeOp`, `RoughenOp` (also Naturalize), `RampOp`, `StampOp`), tools in `Editor.Tools`,
+  settings in `BrushSession.Terraform` (`TerraformSettings`), one overlay section per tool.
+- Terrace: stepped shelves at a height interval, shelf offset and riser share. Erode: thermal (talus angle) and hydraulic
+  approximation, per dab or over a whole disc with progress and cancel. Naturalize: fractal detail, at most half a voxel.
+  Roughen: Perlin, ridged or Voronoi noise, raise, lower or both. Path Ramp: road bed along a curve with cut and fill embankments.
+  Stamp: sphere, box, capsule or cone, add, subtract or smooth union, with move, rotate and scale handles.
+- Gate (tests): a 20° slope becomes shelves (most columns on a shelf, steeper risers); 30 erosion iterations cut the
+  roughness of a rough sculpt to under 60 %; Naturalize changes the surface by at most 0.5 m plus tolerance and adds detail; a
+  road between 8 m and 16 m follows its grade within 0.6 m, is flat across its width, cuts through a bump and fills a hollow, banks
+  rise at the set angle and meet the terrain without steps; stamp volumes match the shapes; every tool is one undo step and
+  keeps the mesh watertight.
+
+**How to use:**
+- Open a scene with a world, pick a tool from Tools > Low Poly Worldbuilder; the Brush overlay shows its settings.
+- Terrace, Naturalize, Roughen: paint over the terrain (Shift smooths, Ctrl swaps raise and lower in Roughen). Terrace: set
+  *Interval*; small *Risers* gives flat shelves with steep steps.
+- Erode: paint for one iteration per dab, or tick *Region*, set radius and iterations and click once: the run shows
+  progress in the overlay, Esc cancels and restores the terrain, and it is one undo step.
+- Path Ramp: click nodes on the terrain (the node height is the road height), drag a node's radius handle for the width and
+  move nodes up or down for the grade; Enter commits, Esc cancels.
+- Stamp: click to place, W / E / R (or the overlay buttons) switch the move, rotate and scale handle; Enter commits, Esc cancels.
+
 ### T-37 · Map markers, runtime API and UI
 - `Maps.MapMarkerType` assets (Assets > Create > Low Poly Worldbuilder > Map Marker Type): icon, colour, label style, category,
   min and max zoom, scale with zoom, clamp to edge, rotate with owner. List them on the map asset (`MapAsset.MarkerTypes`).

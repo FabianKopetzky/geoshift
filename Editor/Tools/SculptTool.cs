@@ -77,7 +77,14 @@ namespace LowPolyWorldbuilder.Editor.Tools
         /// Surface point whose material new terrain far from other solid voxels takes (<see cref="FieldOpSettings.AtSurface"/>),
         /// or null for the default material.
         /// </param>
-        protected FieldOpResult ApplyOp<TOp>(AuthoringContext context, TOp op, float3? materialSource = null) where TOp : unmanaged, IFieldOp
+        protected FieldOpResult ApplyOp<TOp>(AuthoringContext context, TOp op, float3? materialSource = null) where TOp : unmanaged, IFieldOp =>
+            ApplyOp(context, op, materialSource, _undo);
+
+        /// <summary>
+        /// Like <see cref="ApplyOp{TOp}(AuthoringContext, TOp, float3?)"/> but records into <paramref name="recorder"/>: for work
+        /// that spans several frames outside a stroke (T-38: erosion runs).
+        /// </summary>
+        protected FieldOpResult ApplyOp<TOp>(AuthoringContext context, TOp op, float3? materialSource, FieldUndoStack recorder) where TOp : unmanaged, IFieldOp
         {
             _runner ??= new FieldOpRunner(Scope);
             FieldOpSettings settings = materialSource.HasValue ? FieldOpSettings.AtSurface(context.Field, materialSource.Value) : FieldOpSettings.Default;
@@ -87,7 +94,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 settings.MaterialOverride = paint.ActiveMaterial; // ST-17: the active material override (T-14)
             }
 
-            FieldOpResult result = _runner.Apply(context.Field, op, context.Extent, settings, _undo);
+            FieldOpResult result = _runner.Apply(context.Field, op, context.Extent, settings, recorder);
             RecordTiming(context, result);
             return result;
         }
@@ -145,16 +152,26 @@ namespace LowPolyWorldbuilder.Editor.Tools
 
         private void FinishUndo()
         {
-            if (_undo != null && _undo.EndRecording(UndoName))
+            EndRecording(_undo, UndoName);
+            _undo = null;
+        }
+
+        /// <summary>Ends a recording started with <see cref="FieldUndoStack.BeginRecording"/> as one undo step and marks the scene dirty.</summary>
+        /// <returns>True if the step changed anything.</returns>
+        protected static bool EndRecording(FieldUndoStack stack, string name)
+        {
+            if (stack == null || !stack.EndRecording(name))
             {
-                WorldAuthoring world = UnityEngine.Object.FindAnyObjectByType<WorldAuthoring>();
-                if (world != null && !EditorApplication.isPlaying)
-                {
-                    EditorSceneManager.MarkSceneDirty(world.gameObject.scene);
-                }
+                return false;
             }
 
-            _undo = null;
+            WorldAuthoring world = UnityEngine.Object.FindAnyObjectByType<WorldAuthoring>();
+            if (world != null && !EditorApplication.isPlaying)
+            {
+                EditorSceneManager.MarkSceneDirty(world.gameObject.scene);
+            }
+
+            return true;
         }
 
         /// <inheritdoc/>

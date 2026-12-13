@@ -143,6 +143,7 @@ namespace LowPolyWorldbuilder.Editor.Brushes
     {
         [SerializeField] private BrushState _state = new BrushState();
         [SerializeField] private SculptSettings _sculpt = new SculptSettings();
+        [SerializeField] private TerraformSettings _terraform = new TerraformSettings();
         [SerializeField] private PaintSettings _paint = new PaintSettings();
         [SerializeField] private FoliagePaintSettings _foliage = new FoliagePaintSettings();
         [SerializeField] private List<ToolPreset> _presets = new List<ToolPreset>();
@@ -152,6 +153,9 @@ namespace LowPolyWorldbuilder.Editor.Brushes
 
         /// <summary>Settings of the sculpt tools.</summary>
         public SculptSettings Sculpt => _sculpt ??= new SculptSettings();
+
+        /// <summary>Settings of the advanced terraform tools (T-38).</summary>
+        public TerraformSettings Terraform => _terraform ??= new TerraformSettings();
 
         /// <summary>Settings of the material paint tools (T-14).</summary>
         public PaintSettings Paint => _paint ??= new PaintSettings();

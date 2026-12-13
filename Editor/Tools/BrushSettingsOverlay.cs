@@ -17,7 +17,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// terraform tool (T-10: Flatten, Level, Extrude, Undercut).
     /// </summary>
     [Overlay(typeof(SceneView), OverlayId, "Brush", true)]
-    public sealed class BrushSettingsOverlay : Overlay, ITransientOverlay
+    public sealed partial class BrushSettingsOverlay : Overlay, ITransientOverlay
     {
         /// <summary>Overlay identifier.</summary>
         public const string OverlayId = "lpw-brush-overlay";
@@ -116,6 +116,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
             root.Add(AddToolSection(typeof(UndercutTool), CreateUndercutSection()));
             root.Add(AddToolSection(typeof(CaveTool), CreateCaveSection()));
             root.Add(AddToolSection(typeof(CliffTool), CreateCliffSection()));
+            AddTerraformSections(root);
             ToolManager.activeToolChanged -= UpdateSections;
             ToolManager.activeToolChanged += UpdateSections;
             UpdateSections();

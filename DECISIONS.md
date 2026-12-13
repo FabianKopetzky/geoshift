@@ -2110,3 +2110,30 @@ Changes WA-03, WA-04 and ST-22 (the Requirements Specification is annotated):
 - **O-7 (resolved 2026-12-08, product owner):** BR-03 (Shift-click = straight line) and BR-08 (Shift held =
   smooth) both use Shift. Decision: **Shift held while dragging = smooth; Shift-click without dragging = straight line
   from the last dab of the previous stroke to the click.** Implement when stroke modes are built (BACKLOG, BR-03).
+
+## T-38
+
+### T38-1 · Column-shift ops (Terrace, Erode)
+Terrace and Erode treat the top surface as a height function: they find the height of each column near a voxel (`SurfaceColumn`,
+search of 12 voxels) and move the surface by sampling the old field shifted vertically. Only columns whose surface faces up
+change, so walls, ceilings and caves are left alone. Distances saturate at 2 voxels, so the gradient is read at the column's
+surface voxel. Terrace interval is limited to 10 voxels for the same reason.
+
+### T38-2 · Erosion approximations and runs
+The hydraulic mode is a slope-weighted diffusion (no water simulation). A region run applies one op per iteration as a parallel
+Burst job; the tool runs iterations on editor updates within 25 ms each, so progress and Esc-cancel work (the ticket's
+"asynchronous iterative jobs"). Cancelling restores the terrain through the undo recording. A run owns the world's undo recording,
+so strokes are ignored while it runs.
+
+### T38-3 · Roughen and Naturalize amplitude
+One application moves the surface by at most 1.5 voxels (Naturalize 0.5), because distances saturate at 2 voxels. Repeated dabs
+add up because the noise is a function of the world position.
+
+### T38-4 · Path Ramp is a pure distance combination
+The bed is `min(max(field, cut plane), fill plane)` of a plane that rises or falls from the bed edge at the embankment angle, so it
+needs no column search. Consequences: a fill also solidifies caves below it down to the op bounds, and the road height comes
+from the node heights (linear along the Catmull-Rom curve). Banks reach at most the *Reach* setting from the bed's edge.
+
+### T38-5 · Tests and review gate
+No before/after scenes (P-8); the gate evidence is the tests in `TerraformToolsTests`. Settings of the new tools are not part of
+tool presets yet (BACKLOG).
