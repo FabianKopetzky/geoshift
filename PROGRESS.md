@@ -49,8 +49,8 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-42 | Editor workflow polish | Done | EditMode WorkflowPolishTests 6/6, WorldSceneTests (incl. UnsavedEditsSurvivePlayMode), BrushTests, ArchitectureTests, FieldUndo (filtered); 0 warnings. **Mirrored strokes give a mirror-symmetric field (max difference < 0.001 m); a dropped session recovers its journalled terrain and foliage strokes to the exact hash; Play Mode with unsaved edits loses nothing.** Decisions T42-1 to T42-8 (World window first, overlays as fallback; icons drawn in code). Not driven by a test: the window's look and interaction, pen hardware, the recovery dialog. Manual: Tools > Low Poly Worldbuilder > World |
 
 ## Next session
-**T-24 to T-42 are done (awaiting product owner review).** Full suite at the end of the 2026-12-13 session: see the
-T-42 row. Next: **T-43**.
+**T-24 to T-42 are done (awaiting product owner review).** Full suite at the end of the 2026-12-14 session (after
+T-42): EditMode 401/401, PlayMode 49 passed, 1 skipped, 0 warnings. Next: **T-43**.
 
 1. **Read first for T-40:** the T-40 ticket, DECISIONS T34-0 to T37-4, `Runtime/Zones/ZoneIndex.cs` (`MapEntries`, the
    accessor for the zone overlay), `Runtime/Api/ZoneArchive.cs` (the always-resident archive section pattern: one entry
