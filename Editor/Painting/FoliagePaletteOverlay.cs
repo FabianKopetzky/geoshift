@@ -32,7 +32,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         private bool _loadingPreviews;
 
         /// <inheritdoc/>
-        public bool visible => ToolManager.activeToolType != null && typeof(FoliageTool).IsAssignableFrom(ToolManager.activeToolType);
+        public bool visible => !Windows.WorldWindow.IsOpen && ToolManager.activeToolType != null && typeof(FoliageTool).IsAssignableFrom(ToolManager.activeToolType);
 
         private static FoliagePaintSettings Settings => BrushSession.instance.Foliage;
 

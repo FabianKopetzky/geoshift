@@ -4,6 +4,34 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-42 · Editor workflow polish
+- **World window** (Tools > Low Poly Worldbuilder > World, also Window > Low Poly Worldbuilder > World): all tools and
+  world settings in one dockable window. Icon tabs on the left (Overview, Terrain, Materials, Foliage, Objects, Zones,
+  Map, Bake, Debug); in each tool tab the tools sit as icon tiles in groups (Terrain: Sculpt, Shape, Detail, Select &
+  measure; Materials: Paint, Fill & rules, View; Foliage: Brushes, Edit). The header shows the world, a status chip
+  (Saved / unsaved tile counts / Working…) and Save; the card under it always names the active tool. The active tile and
+  its tab are highlighted in the accent colour. While the window is open the tool overlays in the Scene view hide.
+- **Symmetry** for every brush tool: mirror X, Z, both, a vertical plane at an angle, or radial N copies around a centre.
+- **Pen pressure** to size and/or strength.
+- **Stroke journal and crash recovery**: completed strokes are journalled to `Library/LPW/Recovery`; after a crash the
+  next load offers to recover them.
+- **Save workflow**: a world with unsaved edits marks its scene dirty, so Ctrl+S saves scene and world data together;
+  unsaved tiles are outlined in the Scene view and the world root shows an *unsaved* badge in the Hierarchy.
+- **Tidy hierarchy**; **Esc** leaves a world tool; **UiText** string table for UI text.
+- Gate (tests): mirrored strokes give a mirror-symmetric terrain; a dropped (crashed) session recovers its journalled
+  terrain and foliage strokes exactly; entering Play Mode with unsaved edits loses nothing.
+
+**How to use:**
+- Open Tools > Low Poly Worldbuilder > World and dock it next to the Inspector. Pick a tab on the left, click a tool
+  tile; its settings appear under the tiles. Click the tile again, the ✕ on the active tool card or press Esc in the
+  Scene view to leave the tool. Hover a tile for a description.
+- Symmetry: in the tool settings open *Symmetry & pen pressure*, choose a mode, then *Centre at view pivot* (frame a
+  point with F first). Blue dotted lines show the planes, blue rings the mirrored brushes.
+- Pen: switch on *Pressure → size* or *Pressure → strength*; *At lightest pressure* sets the minimum.
+- Save with Ctrl+S or the window's Save button. Orange (terrain) and green (foliage) outlines show unsaved tiles; turn
+  them off in Overview > View. After a crash, Unity asks on the next load whether to recover the journalled strokes.
+- Overview > Workflow > *Tidy hierarchy* sorts placed objects and markers under the World root.
+
 ### T-41 · World validator, bake report and chunk cost heatmap
 - **World validator** (`Editor.Windows.WorldValidator`, Tools > Low Poly Worldbuilder > Validate World): runs every
   `IValidationCheck` (built in, plus any project class found through the type cache). Built-in checks: missing prefabs

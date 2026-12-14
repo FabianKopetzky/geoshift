@@ -27,6 +27,92 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         [SerializeField] private bool _invert;
         [SerializeField] private bool _airPlacement;
         [SerializeField] private float _airDistance = 20f;
+        [SerializeField] private SymmetryMode _symmetry;
+        [SerializeField] private Vector3 _symmetryCenter;
+        [SerializeField] private float _symmetryAngle;
+        [SerializeField] private int _radialCount = 4;
+        [SerializeField] private bool _pressureSize;
+        [SerializeField] private bool _pressureStrength = true;
+        [SerializeField] private float _pressureMinimum = 0.15f;
+
+        /// <summary>Symmetry of every brush stroke (BR-09, T-42).</summary>
+        public SymmetryMode Symmetry { get => _symmetry; set => _symmetry = value; }
+
+        /// <summary>Pivot of the symmetry: the mirror planes and the radial axis pass through it.</summary>
+        public Vector3 SymmetryCenter { get => _symmetryCenter; set => _symmetryCenter = value; }
+
+        /// <summary>Yaw in degrees of the vertical mirror plane of <see cref="SymmetryMode.Plane"/> (0 = the plane x = centre).</summary>
+        public float SymmetryAngle { get => _symmetryAngle; set => _symmetryAngle = value; }
+
+        /// <summary>Copies of <see cref="SymmetryMode.Radial"/>, 2 to 32.</summary>
+        public int RadialCount { get => _radialCount; set => _radialCount = math.clamp(value, 2, 32); }
+
+        /// <summary>Pen pressure scales the brush size (BR-10).</summary>
+        public bool PressureSize { get => _pressureSize; set => _pressureSize = value; }
+
+        /// <summary>Pen pressure scales the strength (BR-10).</summary>
+        public bool PressureStrength { get => _pressureStrength; set => _pressureStrength = value; }
+
+        /// <summary>Share of size and strength kept at the lightest pressure, 0 to 1.</summary>
+        public float PressureMinimum { get => _pressureMinimum; set => _pressureMinimum = math.saturate(value); }
+
+        /// <summary>Pen pressure of the current stroke, 0 to 1 (1 for the mouse). Set by the tools, not saved.</summary>
+        public float Pressure { get; set; } = 1f;
+
+        /// <summary>Scale pressure gives a mapped quantity: 1 when the mapping is off.</summary>
+        public float PressureScale(bool mapped) => mapped ? math.lerp(_pressureMinimum, 1f, math.saturate(Pressure)) : 1f;
+
+        /// <summary>
+        /// The symmetric copies of a dab (BR-09), the dab itself first. Mirrors reflect position, normal and view direction
+        /// across the plane; radial copies rotate them about the vertical axis through <see cref="SymmetryCenter"/>.
+        /// </summary>
+        /// <param name="dab">The dab under the cursor.</param>
+        /// <param name="view">Camera forward direction.</param>
+        /// <param name="output">Cleared, then filled with (dab, view direction) pairs.</param>
+        public void SymmetricDabs(in BrushDab dab, float3 view, List<(BrushDab Dab, float3 View)> output)
+        {
+            output.Clear();
+            output.Add((dab, view));
+            float3 c = _symmetryCenter;
+            switch (_symmetry)
+            {
+                case SymmetryMode.MirrorX:
+                    output.Add(Mirror(dab, view, c, new float3(1f, 0f, 0f)));
+                    break;
+                case SymmetryMode.MirrorZ:
+                    output.Add(Mirror(dab, view, c, new float3(0f, 0f, 1f)));
+                    break;
+                case SymmetryMode.MirrorXZ:
+                    (BrushDab Dab, float3 View) x = Mirror(dab, view, c, new float3(1f, 0f, 0f));
+                    output.Add(x);
+                    output.Add(Mirror(dab, view, c, new float3(0f, 0f, 1f)));
+                    output.Add(Mirror(x.Dab, x.View, c, new float3(0f, 0f, 1f)));
+                    break;
+                case SymmetryMode.Plane:
+                    float a = math.radians(_symmetryAngle);
+                    output.Add(Mirror(dab, view, c, new float3(math.cos(a), 0f, -math.sin(a))));
+                    break;
+                case SymmetryMode.Radial:
+                    for (int i = 1; i < _radialCount; i++)
+                    {
+                        quaternion q = quaternion.RotateY(i * 2f * math.PI / _radialCount);
+                        BrushDab copy = dab;
+                        copy.Position = c + math.mul(q, dab.Position - c);
+                        copy.Normal = math.mul(q, dab.Normal);
+                        output.Add((copy, math.mul(q, view)));
+                    }
+
+                    break;
+            }
+        }
+
+        private static (BrushDab, float3) Mirror(in BrushDab dab, float3 view, float3 center, float3 n)
+        {
+            BrushDab copy = dab;
+            copy.Position = dab.Position - 2f * math.dot(dab.Position - center, n) * n;
+            copy.Normal = dab.Normal - 2f * math.dot(dab.Normal, n) * n;
+            return (copy, view - 2f * math.dot(view, n) * n);
+        }
 
         /// <summary>Selected preset; may be null (a soft sphere is used).</summary>
         public BrushDefinition Brush { get => _brush; set => _brush = value; }
@@ -105,9 +191,9 @@ namespace LowPolyWorldbuilder.Editor.Brushes
             float sizeJitter = _brush != null && applyJitter ? _brush.SizeJitter : 0f;
             float rotationJitter = _brush != null && applyJitter ? _brush.RotationJitter : 0f;
             float strengthJitter = _brush != null && applyJitter ? _brush.StrengthJitter : 0f;
-            float radius = _size * (1f - sizeJitter * rng.NextFloat());
+            float radius = _size * (1f - sizeJitter * rng.NextFloat()) * (applyJitter ? PressureScale(_pressureSize) : 1f);
             float rotation = rotationJitter * rng.NextFloat(-1f, 1f);
-            strength = _strength * (1f - strengthJitter * rng.NextFloat());
+            strength = _strength * (1f - strengthJitter * rng.NextFloat()) * (applyJitter ? PressureScale(_pressureStrength) : 1f);
             uint noiseSeed = rng.NextUInt();
             quaternion frame = Frame(dab.Normal, viewDirection);
             if (_brush != null)
@@ -121,6 +207,28 @@ namespace LowPolyWorldbuilder.Editor.Brushes
             shape.SetFalloff(table);
             return shape;
         }
+    }
+
+    /// <summary>Symmetry of brush strokes (BR-09).</summary>
+    public enum SymmetryMode
+    {
+        /// <summary>No symmetry.</summary>
+        Off,
+
+        /// <summary>Mirror across the plane x = centre.</summary>
+        MirrorX,
+
+        /// <summary>Mirror across the plane z = centre.</summary>
+        MirrorZ,
+
+        /// <summary>Mirror across both (four copies).</summary>
+        MirrorXZ,
+
+        /// <summary>Mirror across a vertical plane through the centre at an angle.</summary>
+        Plane,
+
+        /// <summary>N copies rotated about the vertical axis through the centre.</summary>
+        Radial,
     }
 
     /// <summary>A named snapshot of the brush, sculpt and paint settings (UX-06).</summary>

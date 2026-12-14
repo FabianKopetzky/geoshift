@@ -69,6 +69,7 @@ namespace LowPolyWorldbuilder.Editor.Core
                 }
 
                 world.SetContext(new AuthoringContext(world.Asset, folder, world.transform, WorldResources.Load().TerrainShader), world.Asset);
+                StrokeJournal.OnWorldLoaded(world.Context); // T-42: crash recovery
             }
 
             AuthoringContext context = world.Context;
@@ -134,6 +135,7 @@ namespace LowPolyWorldbuilder.Editor.Core
             if (world.Context != null && world.Context.HasUnsavedChanges)
             {
                 world.Context.Save();
+                StrokeJournal.Discard(world.Asset);
             }
         }
 
@@ -175,7 +177,11 @@ namespace LowPolyWorldbuilder.Editor.Core
             {
                 foreach (WorldAuthoring world in root.GetComponentsInChildren<WorldAuthoring>())
                 {
-                    world.Context?.Save();
+                    if (world.Context != null)
+                    {
+                        world.Context.Save();
+                        StrokeJournal.Discard(world.Asset);
+                    }
                 }
             }
         }

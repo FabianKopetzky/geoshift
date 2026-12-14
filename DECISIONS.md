@@ -2232,3 +2232,63 @@ EditMode `WorldValidatorTests` (3): seeded problems (missing prefab asset, burie
 50,000 instances in one cell) are all detected and the fixes work (the hot spot thins to 10,000 and undoes to 50,000); a
 real bake writes `BakeReport.json`, lists the dense chunk first with a budget warning, and the heatmap's hottest chunk by
 instances, cost and draw calls is that chunk; project checks are found through the type cache.
+## T-42
+
+### T42-1 · World window first, overlays as fallback
+The product owner asked (2026-12-14) for the tools in an inspector-style window instead of Scene view overlays, with
+grouped tools, icons, an always visible active state and quick switching. `WorldWindow` (Tools or Window > Low Poly
+Worldbuilder > World) is a UI Toolkit window with an icon tab rail (the nine tabs of the ticket), grouped tool tiles, an
+"active tool" card under the header and the active tool's settings below the tiles. The settings are the existing overlay
+panels hosted in the window (`Overlay.CreatePanelContent`), so there is one implementation of every setting. While a
+World window is open the tool overlays (Brush, Foliage, Objects, Zones, LPW View, Low Poly World) hide; with the window
+closed they come back as before, so UX-03's overlays remain as the fallback. Clicking the active tile or pressing Esc in
+the Scene view leaves a tool (Esc only when the tool did not use it to cancel something). A tool switched elsewhere
+(shortcut, toolbar) moves the window to its tab.
+
+### T42-2 · Icons drawn in code
+No icon assets ship: `LpwIcons` holds about 60 glyphs as short vector paths on a 16 × 16 grid, rendered once with
+`Painter2D` into white `VectorImage`s and tinted by the stylesheet (`-unity-background-image-tint-color`), so they are
+sharp at any display scale and follow the active, hover and light or dark skin states.
+
+### T42-3 · Map and Bake tabs host the IMGUI windows
+The Map Capture and Bake windows are IMGUI. Their tabs draw a hidden instance of the window in an `IMGUIContainer`
+(`OnGUI` became internal) instead of a rewrite. Opening the window from its menu shows that same instance, so both views
+share their state. Protection, Resample, Scatter and the Zone list stay separate windows, opened from command tiles.
+
+### T42-4 · Symmetry and pen pressure
+Symmetry lives in `BrushState` (mode Off, Mirror X, Mirror Z, Mirror X and Z, vertical Plane at an angle, Radial with 2
+to 32 copies, around a centre that can snap to the Scene view pivot). `WorldTool.ApplyDabs` repeats every dab for every
+copy, reflecting or rotating position, normal and view direction, inside the same stroke and undo step; the mirror planes
+and the mirrored cursors are drawn in the Scene view. Drag tools (Cave, Ramp, Region …) do not use dabs and are not
+mirrored. Pen pressure (`Event.pressure` for `PointerType.Pen`) scales size and/or strength between a minimum share and
+full; the mouse is always full pressure. BR-05 projection modes were already complete since T-08 (`BrushAlignment`:
+surface normal, world up, view direction).
+
+### T42-5 · Stroke journal in Library, process id detects a crash
+After every completed stroke (a new revision of the terrain or foliage undo stack, no mouse button held, no job busy;
+polled twice a second) the changed tiles are written to `Library/LPW/Recovery/<world guid>` in the normal tile formats,
+then a manifest. Only terrain tiles touched since the last write are rewritten (from `StrokeRecorded` bounds; undo
+rewrites all), foliage dirty tiles are rewritten in full. Saving, a domain reload (which saves first), Play Mode (saves
+first) and a clean quit delete the journal. The manifest records the editor process id; a journal of the current process
+found at load time is stale and deleted, one of another process means a crash and the user is asked to recover or
+discard. Recovered tiles are imported and marked unsaved. Zones, protection volumes and markers are not journalled (they
+are small and saved with the scene); BACKLOG.
+
+### T42-6 · Ctrl+S, Play Mode and domain reload
+Unity saves only dirty scenes, and the scene save writes the world data (since T-07). The journal poll now marks a
+world's scene dirty while the world has unsaved edits, so Ctrl+S and Unity's save prompts cover the world data; the
+window's Save button saves the world, then the open scenes. Play Mode and domain reload already saved before (T-07,
+T-22); `WorldSceneTests.UnsavedEditsSurvivePlayMode` is the gate test.
+
+### T42-7 · Hierarchy, dirty tiles, string table
+*Tidy hierarchy* (Overview tab) moves placed objects under `Objects` (optionally one child per source prefab) and markers
+under `Markers`, as one undo step; system objects were already hidden. Unsaved terrain tiles are outlined orange and
+foliage tiles green in the Scene view, and the world root shows an "unsaved" badge in the Hierarchy. `UiText` is the
+string table; the new UI and the touched overlays use it, older windows move over as they are next changed (BACKLOG).
+
+### T42-8 · Tests and review gate
+EditMode `WorkflowPolishTests` (6): dab symmetry for every mode (positions, normals and view directions); pressure
+mapping; a mirrored Raise stroke leaves the field mirror-symmetric about the world's middle (max difference under 0.001 m
+over a 3D probe grid); crash recovery: a terrain and a foliage stroke are journalled, the world is dropped unsaved, and
+recovery restores the exact field hash and the foliage, saved afterwards; every icon parses and renders; the World window
+builds all nine tabs. Play Mode: `WorldSceneTests.UnsavedEditsSurvivePlayMode`.

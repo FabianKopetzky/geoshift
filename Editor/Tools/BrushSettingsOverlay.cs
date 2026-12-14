@@ -48,7 +48,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         private int _shownActive = -1;
 
         /// <inheritdoc/>
-        public bool visible => ToolManager.activeToolType != null && typeof(WorldTool).IsAssignableFrom(ToolManager.activeToolType);
+        public bool visible => !Windows.WorldWindow.IsOpen && ToolManager.activeToolType != null && typeof(WorldTool).IsAssignableFrom(ToolManager.activeToolType);
 
         /// <inheritdoc/>
         public override VisualElement CreatePanelContent()
@@ -97,6 +97,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
             root.Add(air);
             root.Add(airDistance);
 
+            root.Add(CreateSymmetrySection());
             root.Add(new Label("[ ] size · Shift+[ ] strength · hold Ctrl invert · hold Shift smooth")
             {
                 style = { opacity = 0.7f, whiteSpace = WhiteSpace.Normal, marginTop = 4 },
@@ -131,6 +132,61 @@ namespace LowPolyWorldbuilder.Editor.Tools
         {
             ToolManager.activeToolChanged -= UpdateSections;
             base.OnWillBeDestroyed();
+        }
+
+        private VisualElement CreateSymmetrySection()
+        {
+            // T-42: symmetry (BR-09) and pen pressure (BR-10).
+            BrushState state = BrushSession.instance.State;
+            var section = new Foldout { text = UiText.Brush.SymmetryAndPressure, value = state.Symmetry != SymmetryMode.Off };
+            section.style.marginTop = 4;
+            var mode = new EnumField(UiText.Brush.Symmetry, state.Symmetry) { tooltip = UiText.Brush.SymmetryTooltip };
+            var angle = new Slider(UiText.Brush.PlaneAngle, -180f, 180f) { showInputField = true, value = state.SymmetryAngle };
+            var count = new SliderInt(UiText.Brush.RadialCopies, 2, 16) { showInputField = true, value = state.RadialCount };
+            var center = new Vector3Field(UiText.Brush.SymmetryCenter) { value = state.SymmetryCenter };
+            var pivot = new Button(() =>
+            {
+                SceneView view = SceneView.lastActiveSceneView;
+                if (view != null)
+                {
+                    center.value = view.pivot;
+                }
+            }) { text = UiText.Brush.CenterAtPivot, tooltip = UiText.Brush.CenterAtPivotTooltip };
+
+            void UpdateVisibility()
+            {
+                SymmetryMode m = BrushSession.instance.State.Symmetry;
+                angle.style.display = m == SymmetryMode.Plane ? DisplayStyle.Flex : DisplayStyle.None;
+                count.style.display = m == SymmetryMode.Radial ? DisplayStyle.Flex : DisplayStyle.None;
+                center.SetEnabled(m != SymmetryMode.Off);
+                pivot.SetEnabled(m != SymmetryMode.Off);
+            }
+
+            mode.RegisterValueChangedCallback(e =>
+            {
+                Apply(s => s.Symmetry = (SymmetryMode)e.newValue);
+                UpdateVisibility();
+            });
+            angle.RegisterValueChangedCallback(e => Apply(s => s.SymmetryAngle = e.newValue));
+            count.RegisterValueChangedCallback(e => Apply(s => s.RadialCount = e.newValue));
+            center.RegisterValueChangedCallback(e => Apply(s => s.SymmetryCenter = e.newValue));
+            section.Add(mode);
+            section.Add(angle);
+            section.Add(count);
+            section.Add(center);
+            section.Add(pivot);
+
+            var size = new Toggle(UiText.Brush.PressureSize) { value = state.PressureSize, tooltip = UiText.Brush.PressureTooltip };
+            size.RegisterValueChangedCallback(e => Apply(s => s.PressureSize = e.newValue));
+            var strength = new Toggle(UiText.Brush.PressureStrength) { value = state.PressureStrength, tooltip = UiText.Brush.PressureTooltip };
+            strength.RegisterValueChangedCallback(e => Apply(s => s.PressureStrength = e.newValue));
+            var minimum = new Slider(UiText.Brush.PressureMinimum, 0f, 1f) { showInputField = true, value = state.PressureMinimum };
+            minimum.RegisterValueChangedCallback(e => Apply(s => s.PressureMinimum = e.newValue));
+            section.Add(size);
+            section.Add(strength);
+            section.Add(minimum);
+            UpdateVisibility();
+            return section;
         }
 
         private VisualElement CreateSculptSection()

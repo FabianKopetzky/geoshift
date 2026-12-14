@@ -51,7 +51,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
             }
         }
 
-        private void OnGUI()
+        internal void OnGUI()
         {
             if (_world == null)
             {

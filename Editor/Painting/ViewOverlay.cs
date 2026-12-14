@@ -28,6 +28,11 @@ namespace LowPolyWorldbuilder.Editor.Painting
         {
             get
             {
+                if (Windows.WorldWindow.IsOpen)
+                {
+                    return false; // the World window hosts the view settings (T-42)
+                }
+
                 System.Type active = ToolManager.activeToolType;
                 if (active != null && (typeof(WorldTool).IsAssignableFrom(active) || active == typeof(SectionViewTool)))
                 {

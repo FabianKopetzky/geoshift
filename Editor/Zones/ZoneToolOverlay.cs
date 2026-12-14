@@ -21,7 +21,7 @@ namespace LowPolyWorldbuilder.Editor.Zones
         private static readonly string[] s_Modes = { "Edit", "Polygon", "Box", "Sphere", "Hull" };
 
         /// <inheritdoc/>
-        public bool visible => ToolManager.activeToolType == typeof(ZoneTool);
+        public bool visible => !Windows.WorldWindow.IsOpen && ToolManager.activeToolType == typeof(ZoneTool);
 
         /// <inheritdoc/>
         public override VisualElement CreatePanelContent()

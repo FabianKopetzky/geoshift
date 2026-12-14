@@ -22,6 +22,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
     {
         private static readonly int s_ControlHint = "LowPolyWorldbuilder.WorldTool".GetHashCode();
         private readonly List<BrushDab> _dabs = new List<BrushDab>();
+        private readonly List<(BrushDab Dab, float3 View)> _symmetric = new List<(BrushDab, float3)>(4);
         private readonly BrushStrokeSampler _sampler = new BrushStrokeSampler();
         private readonly Vector3[] _ring = new Vector3[65];
         private NativeScope _scope;
@@ -186,8 +187,20 @@ namespace LowPolyWorldbuilder.Editor.Tools
             BrushState brush = Brush;
             brush.InvertHeld = EditorGUI.actionKey;
             brush.SmoothHeld = e.shift;
+            if (e.type == EventType.MouseDown || e.type == EventType.MouseDrag)
+            {
+                // Pen pressure (BR-10); the mouse always counts as full pressure.
+                brush.Pressure = e.pointerType == PointerType.Pen ? Mathf.Clamp01(e.pressure) : 1f;
+            }
             AuthoringContext context = FindContext();
             ToolGUI(context, view, e);
+            if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape && !InStroke)
+            {
+                // T-42: Esc leaves the tool unless the tool used it (to cancel a preview, a path or a selection).
+                ToolManager.RestorePreviousPersistentTool();
+                e.Use();
+                return;
+            }
 
             switch (e.GetTypeForControl(id))
             {
@@ -265,6 +278,11 @@ namespace LowPolyWorldbuilder.Editor.Tools
                         DrawCursor(brush);
                     }
 
+                    if (UsesDabs && brush.Symmetry != SymmetryMode.Off)
+                    {
+                        DrawSymmetry(brush);
+                    }
+
                     break;
             }
         }
@@ -315,8 +333,13 @@ namespace LowPolyWorldbuilder.Editor.Tools
             float sign = brush.EffectiveInvert ? -1f : 1f;
             foreach (BrushDab dab in _dabs)
             {
-                BrushShape shape = brush.CreateShape(dab, ViewDirection, _strokeSeed, out float strength);
-                Dab(_strokeContext, shape, dab, strength * sign);
+                // Symmetry (BR-09): every copy is a full dab with the same jitter.
+                brush.SymmetricDabs(dab, ViewDirection, _symmetric);
+                foreach ((BrushDab copy, float3 view) in _symmetric)
+                {
+                    BrushShape shape = brush.CreateShape(copy, view, _strokeSeed, out float strength);
+                    Dab(_strokeContext, shape, copy, strength * sign);
+                }
             }
 
             _dabs.Clear();
@@ -364,6 +387,51 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 float r = math.cmax(shape.Extents);
                 Handles.DrawLine(shape.Center, shape.Center + CursorHit.Normal * (r * 0.35f), 2f);
                 Handles.DrawWireDisc(shape.Center, CursorHit.Normal, r * 0.04f, 2f);
+            }
+        }
+
+        private void DrawSymmetry(BrushState brush)
+        {
+            // The symmetry pivot and planes, and a faint ring at every mirrored copy of the cursor.
+            Vector3 c = brush.SymmetryCenter;
+            float r = math.max(brush.Size * 3f, 8f);
+            using (new Handles.DrawingScope(new Color(0.55f, 0.8f, 1f, 0.8f)))
+            {
+                Handles.zTest = UnityEngine.Rendering.CompareFunction.Always;
+                Handles.DrawWireDisc(c, Vector3.up, r * 0.08f, 2f);
+                Handles.DrawLine(c, c + Vector3.up * r * 0.5f, 2f);
+                SymmetryMode mode = brush.Symmetry;
+                if (mode == SymmetryMode.MirrorX || mode == SymmetryMode.MirrorXZ)
+                {
+                    Handles.DrawDottedLine(c - Vector3.forward * r, c + Vector3.forward * r, 4f);
+                }
+
+                if (mode == SymmetryMode.MirrorZ || mode == SymmetryMode.MirrorXZ)
+                {
+                    Handles.DrawDottedLine(c - Vector3.right * r, c + Vector3.right * r, 4f);
+                }
+
+                if (mode == SymmetryMode.Plane)
+                {
+                    Vector3 along = Quaternion.Euler(0f, brush.SymmetryAngle, 0f) * Vector3.forward;
+                    Handles.DrawDottedLine(c - along * r, c + along * r, 4f);
+                }
+
+                if (!HasCursorHit)
+                {
+                    return;
+                }
+
+                var dab = new BrushDab { Position = CursorHit.Position, Normal = CursorHit.Normal };
+                brush.SymmetricDabs(dab, ViewDirection, _symmetric);
+                for (int i = 1; i < _symmetric.Count; i++)
+                {
+                    BrushShape shape = brush.CreateShape(_symmetric[i].Dab, _symmetric[i].View, 0u, out _, false);
+                    float3 x = math.mul(shape.Rotation, new float3(1f, 0f, 0f));
+                    float3 z = math.mul(shape.Rotation, new float3(0f, 0f, 1f));
+                    Handles.color = new Color(0.55f, 0.8f, 1f, 0.7f);
+                    Ring(shape.Center, x * shape.Extents.x, z * shape.Extents.z, shape.Kind == BrushShapeKind.Box, 1.5f);
+                }
             }
         }
 

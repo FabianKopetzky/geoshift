@@ -24,7 +24,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
         private Vector2 _scroll;
 
         /// <inheritdoc/>
-        public bool visible => ToolManager.activeToolType == typeof(ObjectPlacementTool);
+        public bool visible => !Windows.WorldWindow.IsOpen && ToolManager.activeToolType == typeof(ObjectPlacementTool);
 
         /// <inheritdoc/>
         public override VisualElement CreatePanelContent()

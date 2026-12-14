@@ -9,10 +9,13 @@ namespace LowPolyWorldbuilder.Editor.Core
     /// saving changed tiles.
     /// </summary>
     [Overlay(typeof(SceneView), OverlayId, "Low Poly World", true)]
-    public sealed class WorldSceneOverlay : IMGUIOverlay
+    public sealed class WorldSceneOverlay : IMGUIOverlay, ITransientOverlay
     {
         /// <summary>Overlay identifier.</summary>
         public const string OverlayId = "lpw-world-overlay";
+
+        /// <inheritdoc/>
+        public bool visible => !Windows.WorldWindow.IsOpen; // the World window replaces it (T-42)
 
         /// <inheritdoc/>
         public override void OnGUI()
@@ -20,10 +23,15 @@ namespace LowPolyWorldbuilder.Editor.Core
             WorldAuthoring world = Object.FindAnyObjectByType<WorldAuthoring>();
             if (world == null)
             {
-                GUILayout.Label("No World in the open scenes.");
+                GUILayout.Label(UiText.World.NoWorld);
                 if (GUILayout.Button("New World..."))
                 {
                     Windows.WorldSetupWizard.Open();
+                }
+
+                if (GUILayout.Button("Open World window"))
+                {
+                    Windows.WorldWindow.Open();
                 }
 
                 return;
@@ -58,10 +66,16 @@ namespace LowPolyWorldbuilder.Editor.Core
 
             using (new EditorGUI.DisabledScope(!context.HasUnsavedChanges))
             {
-                if (GUILayout.Button("Save terrain"))
+                if (GUILayout.Button(UiText.World.Save))
                 {
                     context.Save();
+                    StrokeJournal.Discard(world.Asset);
                 }
+            }
+
+            if (GUILayout.Button("Open World window"))
+            {
+                Windows.WorldWindow.Open();
             }
         }
     }

@@ -1,0 +1,336 @@
+/* World window (T-42). Dark skin by default; .lpw-light overrides for the light skin. */
+
+.lpw-root {
+    flex-grow: 1;
+    flex-direction: column;
+    --lpw-accent: #3D8BFF;
+    --lpw-accent-soft: rgba(61, 139, 255, 0.22);
+    --lpw-card: rgba(0, 0, 0, 0.16);
+    --lpw-line: rgba(255, 255, 255, 0.07);
+    --lpw-muted: rgba(255, 255, 255, 0.55);
+    --lpw-hover: rgba(255, 255, 255, 0.07);
+    --lpw-text: #D2D2D2;
+}
+
+.lpw-light {
+    --lpw-accent: #1F6FE0;
+    --lpw-accent-soft: rgba(31, 111, 224, 0.16);
+    --lpw-card: rgba(0, 0, 0, 0.05);
+    --lpw-line: rgba(0, 0, 0, 0.1);
+    --lpw-muted: rgba(0, 0, 0, 0.55);
+    --lpw-hover: rgba(0, 0, 0, 0.06);
+    --lpw-text: #202020;
+}
+
+/* Header: world name, status chip, save. */
+.lpw-header {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 8px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--lpw-line);
+    flex-shrink: 0;
+}
+
+.lpw-header__title {
+    -unity-font-style: bold;
+    font-size: 13px;
+    margin-left: 6px;
+    flex-shrink: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lpw-spacer {
+    flex-grow: 1;
+}
+
+.lpw-chip {
+    border-radius: 9px;
+    padding: 1px 8px;
+    margin: 0 4px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #FFFFFF;
+    background-color: rgba(70, 160, 90, 0.85);
+}
+
+.lpw-chip--warn {
+    background-color: rgba(225, 140, 40, 0.95);
+}
+
+.lpw-chip--busy {
+    background-color: var(--lpw-accent);
+}
+
+.lpw-button {
+    flex-direction: row;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin: 0 2px;
+    height: 22px;
+}
+
+.lpw-button > .lpw-icon {
+    margin-right: 4px;
+}
+
+/* Body: tab rail on the left, content on the right. */
+.lpw-body {
+    flex-grow: 1;
+    flex-direction: row;
+}
+
+.lpw-rail {
+    width: 44px;
+    flex-shrink: 0;
+    padding-top: 4px;
+    border-right-width: 1px;
+    border-right-color: var(--lpw-line);
+    align-items: center;
+}
+
+.lpw-rail-tab {
+    width: 36px;
+    height: 34px;
+    margin: 1px 0;
+    border-radius: 6px;
+    align-items: center;
+    justify-content: center;
+    color: var(--lpw-muted);
+    border-left-width: 3px;
+    border-left-color: rgba(0, 0, 0, 0);
+}
+
+.lpw-rail-tab:hover {
+    background-color: var(--lpw-hover);
+    color: var(--lpw-text);
+}
+
+.lpw-rail-tab--selected {
+    background-color: var(--lpw-accent-soft);
+    border-left-color: var(--lpw-accent);
+    color: var(--lpw-accent);
+}
+
+.lpw-rail-tab--has-tool {
+    color: var(--lpw-text);
+}
+
+.lpw-rail-tab__dot {
+    position: absolute;
+    right: 3px;
+    top: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--lpw-accent);
+    display: none;
+}
+
+.lpw-rail-tab--has-tool > .lpw-rail-tab__dot {
+    display: flex;
+}
+
+.lpw-content {
+    flex-grow: 1;
+}
+
+.lpw-page {
+    padding: 8px 10px 16px 10px;
+}
+
+.lpw-page__title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    margin-bottom: 2px;
+}
+
+.lpw-page__subtitle {
+    color: var(--lpw-muted);
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
+/* Active tool card: always visible under the header. */
+.lpw-active {
+    flex-direction: row;
+    align-items: center;
+    margin: 6px 8px 2px 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background-color: var(--lpw-card);
+    border-left-width: 3px;
+    border-left-color: var(--lpw-line);
+    flex-shrink: 0;
+    color: var(--lpw-muted);
+}
+
+.lpw-active--on {
+    background-color: var(--lpw-accent-soft);
+    border-left-color: var(--lpw-accent);
+    color: var(--lpw-accent);
+}
+
+.lpw-active__text {
+    margin-left: 8px;
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.lpw-active__name {
+    -unity-font-style: bold;
+    font-size: 12px;
+    color: var(--lpw-text);
+}
+
+.lpw-active__hint {
+    font-size: 10px;
+    color: var(--lpw-muted);
+    white-space: normal;
+}
+
+/* Tool groups and tiles. */
+.lpw-group {
+    margin-top: 8px;
+}
+
+.lpw-group__title {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: var(--lpw-muted);
+    margin-bottom: 3px;
+    margin-left: 2px;
+}
+
+.lpw-tiles {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.lpw-tile {
+    width: 70px;
+    height: 58px;
+    margin: 2px;
+    padding: 4px 2px 2px 2px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: var(--lpw-line);
+    background-color: var(--lpw-card);
+    align-items: center;
+    justify-content: center;
+    color: var(--lpw-text);
+}
+
+.lpw-tile:hover {
+    background-color: var(--lpw-hover);
+    border-color: var(--lpw-muted);
+}
+
+.lpw-tile--active {
+    background-color: var(--lpw-accent-soft);
+    border-color: var(--lpw-accent);
+    color: var(--lpw-accent);
+}
+
+.lpw-tile--active:hover {
+    background-color: var(--lpw-accent-soft);
+    border-color: var(--lpw-accent);
+}
+
+.lpw-tile--command {
+    border-color: rgba(0, 0, 0, 0);
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.lpw-tile__label {
+    margin-top: 4px;
+    font-size: 10px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    color: var(--lpw-text);
+}
+
+.lpw-tile--active > .lpw-tile__label {
+    -unity-font-style: bold;
+}
+
+/* Cards (settings, statistics, embedded windows). */
+.lpw-card {
+    margin-top: 10px;
+    padding: 8px;
+    border-radius: 6px;
+    background-color: var(--lpw-card);
+}
+
+.lpw-card__title {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+    color: var(--lpw-muted);
+}
+
+.lpw-card__title > Label {
+    -unity-font-style: bold;
+    margin-left: 6px;
+    color: var(--lpw-text);
+}
+
+.lpw-hint {
+    color: var(--lpw-muted);
+    white-space: normal;
+    font-size: 11px;
+}
+
+.lpw-stat {
+    flex-direction: row;
+    margin: 1px 0;
+}
+
+.lpw-stat__label {
+    width: 110px;
+    color: var(--lpw-muted);
+}
+
+/* Icons are white vector images tinted per state. */
+.lpw-icon {
+    -unity-background-image-tint-color: var(--lpw-text);
+}
+
+.lpw-rail-tab > .lpw-icon {
+    -unity-background-image-tint-color: var(--lpw-muted);
+}
+
+.lpw-rail-tab:hover > .lpw-icon,
+.lpw-rail-tab--has-tool > .lpw-icon {
+    -unity-background-image-tint-color: var(--lpw-text);
+}
+
+.lpw-rail-tab--selected > .lpw-icon,
+.lpw-rail-tab--selected:hover > .lpw-icon,
+.lpw-tile--active > .lpw-icon,
+.lpw-active.lpw-active--on .lpw-icon {
+    -unity-background-image-tint-color: var(--lpw-accent);
+}
+
+.lpw-card__title > .lpw-icon,
+.lpw-active .lpw-icon {
+    -unity-background-image-tint-color: var(--lpw-muted);
+}
+
+.lpw-tile--active > .lpw-tile__label {
+    color: var(--lpw-accent);
+}
+
+.lpw-active__leave {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 11px;
+    -unity-text-align: middle-center;
+}
+
+.lpw-chip--empty {
+    display: none;
+}

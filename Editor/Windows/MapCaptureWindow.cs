@@ -31,7 +31,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
         [MenuItem("Window/Low Poly Worldbuilder/Map Capture")]
         public static void Open() => GetWindow<MapCaptureWindow>("Map Capture");
 
-        private void OnGUI()
+        internal void OnGUI()
         {
             AuthoringContext context = WorldTool.FindContext();
             _scroll = EditorGUILayout.BeginScrollView(_scroll);

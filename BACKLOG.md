@@ -214,3 +214,8 @@ Things noticed outside the current ticket's scope. Each item names where it came
   textures too.
 - (T-41) Chunk triangle and instance budgets and the hot-spot limit are constants; expose them in the world settings.
 - (T-41) Validator: a *Replace prefab* action for missing prefabs.
+- (T-42) Move the remaining IMGUI windows (Bake, Map Capture, Protection, Resample, Scatter) and older overlays to UI
+  Toolkit and the `UiText` table; host Protection, Resample and Scatter in the World window instead of opening windows.
+- (T-42) Journal zones, protection volumes and markers too; journal foliage tiles incrementally like terrain.
+- (T-42) Symmetry for the drag tools (Cave, Ramp, Region, Stamp placement) and for object placement.
+- (T-42) Keyboard shortcuts to switch World window tabs and a searchable tool palette.
