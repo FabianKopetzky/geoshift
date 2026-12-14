@@ -46,9 +46,25 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         [SerializeField] private Vector3 _classBoxCenter;
         [SerializeField] private Vector3 _classBoxSize;
         [SerializeField] private float _classBoxYaw;
+        [SerializeField] private string _ruleSetGuid = "";
+        [SerializeField] private bool _rulePreview = true;
 
         /// <summary>Status line of the last Surface Classes application (session only, shown in the brush overlay).</summary>
         [NonSerialized] public string SurfaceClassesStatus = "Click a surface to centre the box, then press Enter or Apply.";
+
+        /// <summary>The material rule set used by the Rule Paint tool and the Material Rules panel (T-40), by asset GUID.</summary>
+        public Terrain.Materials.MaterialRuleSet RuleSet
+        {
+            get
+            {
+                string path = string.IsNullOrEmpty(_ruleSetGuid) ? null : UnityEditor.AssetDatabase.GUIDToAssetPath(_ruleSetGuid);
+                return string.IsNullOrEmpty(path) ? null : UnityEditor.AssetDatabase.LoadAssetAtPath<Terrain.Materials.MaterialRuleSet>(path);
+            }
+            set => _ruleSetGuid = value != null && UnityEditor.AssetDatabase.TryGetGUIDAndLocalFileIdentifier(value, out string guid, out long _) ? guid : "";
+        }
+
+        /// <summary>Show the coloured preview of the rule set in the visible region (T-40).</summary>
+        public bool RulePreview { get => _rulePreview; set => _rulePreview = value; }
 
         /// <summary>Palette index painted by Paint, Fill and Replace, and forced by sculpt tools when enabled.</summary>
         public int ActiveMaterial { get => _activeMaterial; set => _activeMaterial = math.clamp(value, 0, 31); }

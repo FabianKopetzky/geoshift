@@ -2158,3 +2158,43 @@ flip plants). Objects are found by transform position, zones by the centre of a 
 
 ### T39-5 · Tests and review gate
 No scenes (P-8). Evidence: `RegionAndProtectionTests` and `RegionCommandsTests`. Tool GUIs are not driven by tests.
+
+## T-40
+
+### T40-1 · Rule data and order
+`MaterialRule` and `MaterialRuleSet` assets live in `Terrain.Materials`; the job reads the blittable `MaterialRuleData`
+(`Terrain.Fields.Ops`). A set entry is either a shared rule asset or inline settings. Each condition is a range with a soft
+edge (`RuleRange`); a rule's weight is the product of its conditions, the mask, the noise and its opacity. Rules apply top
+to bottom and each one blends its material over the result so far (layer order); there is no "first match wins".
+
+### T40-2 · Curvature and enclosure
+Curvature is the Laplacian of the distance over two voxels (the divergence of the gradient of a distance field), in 1/m,
+positive on ridges. Enclosure casts 16 rays (configurable) over the normal hemisphere with `FieldRaycast.Cast` inside the
+Burst job and takes the blocked fraction. Two shortcuts keep a whole 4 × 4 km world under 10 s: rays stop once so many
+escaped that no enclosure rule can accept the voxel any more, and voxels of one 2³ cell whose normals agree (dot > 0.8)
+share the result. Rays run only when every cheaper condition of an enclosure rule already passed. Without the shortcuts the
+world took 124 s; with early exit alone 29 s; with both 8 s (Docs/Benchmarks/T-40_RulePaint.md).
+
+### T40-3 · Undo of a whole world
+Brick snapshots (Deflate) cannot hold 440,000 bricks within the 512 MB undo budget, and fills that large are not
+undoable (T14-4). Rule paint records a `MaterialDeltaLog` instead: per changed brick a bit mask and run-length coded
+previous materials (11 MB for the whole 4 × 4 km world). `FieldUndoStack.RegisterBulk` (additive) makes it one Unity
+undo step through `IBulkUndoDelta`; undo writes the old materials back, redo re-applies the rules (deterministic). The
+brush (Rule Paint tool) uses ordinary brick undo per stroke.
+
+### T40-4 · Zone and volume masks
+Rules cannot see the Zones module (Terrain may not reference Zones). A rule's world mask is a box, sphere or vertical
+cylinder (the zone footprint shape), optionally inverted with a soft border, set in the rule's fields. Filling a mask from an\nexisting zone with one click is in BACKLOG.
+Selections apply over the Region tool's selection bounds (a sphere selection uses its bounding box).
+
+### T40-5 · Preview
+The preview copies the bricks within 64 m horizontally and 40 m vertically of the Scene view pivot, applies the rules to the
+copy and draws it through `FieldPreviewLayer` coloured by palette material (new `_UsePalette` mode of the preview shader,
+the side tint of each palette entry). It is rebuilt at most twice a second when the view moved, the rules changed or a
+stroke was made.
+
+### T40-6 · Tests and review gate
+EditMode `MaterialRuleTests`: auto-painting a mountain (grass, rock by slope, snow by height) matches the expected material
+on 100 % of the scored surface voxels; the enclosure rule agrees with a hand-labelled cave world on 99.9 % of surface
+voxels (cave recall 100 %); a world application through `RulePaintTask` undoes to the exact previous hash and redoes to the
+applied hash. The 4 × 4 km timing is the benchmark (generation alone takes 20 s, too slow for the test suite).

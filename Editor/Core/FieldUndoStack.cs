@@ -55,6 +55,7 @@ namespace LowPolyWorldbuilder.Editor.Core
             public int Revision;
             public string Name;
             public List<BrickDelta> Bricks;
+            public IBulkUndoDelta Bulk;
             public long Bytes;
         }
 
@@ -197,7 +198,7 @@ namespace LowPolyWorldbuilder.Editor.Core
             }
 
             // A new stroke after undo discards the redo branch, as Unity does.
-            _entries.RemoveAll(e => e.Revision > _applied);
+            DropRedo();
             entry.Revision = ++_counter;
             _entries.Add(entry);
             Trim();
@@ -278,8 +279,60 @@ namespace LowPolyWorldbuilder.Editor.Core
             }
         }
 
+        /// <summary>
+        /// Registers a change that was already applied and that keeps its own compact undo data (T-40: rule paint over a
+        /// whole world, far beyond what brick snapshots allow) as one Unity undo step named <paramref name="name"/>. The stack
+        /// owns <paramref name="delta"/> from now on and disposes it when the step is dropped.
+        /// </summary>
+        public void RegisterBulk(string name, IBulkUndoDelta delta, Aabb bounds)
+        {
+            if (delta == null)
+            {
+                throw new ArgumentNullException(nameof(delta));
+            }
+
+            var entry = new Entry { Name = name, Bricks = new List<BrickDelta>(), Bulk = delta, Bytes = delta.Bytes };
+            DropRedo();
+            entry.Revision = ++_counter;
+            _entries.Add(entry);
+            Trim();
+            Undo.IncrementCurrentGroup();
+            Undo.RecordObject(_proxy, name);
+            _proxy.Revision = entry.Revision;
+            _applied = entry.Revision;
+            StrokeRecorded?.Invoke(bounds, name);
+            Undo.SetCurrentGroupName(name);
+            Undo.IncrementCurrentGroup();
+        }
+
+        private void DropRedo()
+        {
+            for (int i = _entries.Count - 1; i >= 0; i--)
+            {
+                if (_entries[i].Revision > _applied)
+                {
+                    _entries[i].Bulk?.Dispose();
+                    _entries.RemoveAt(i);
+                }
+            }
+        }
+
         private void Restore(Entry entry, bool undo)
         {
+            if (entry.Bulk != null)
+            {
+                if (undo)
+                {
+                    entry.Bulk.Undo(_field);
+                }
+                else
+                {
+                    entry.Bulk.Redo(_field);
+                }
+
+                return;
+            }
+
             foreach (BrickDelta delta in entry.Bricks)
             {
                 Decompress(undo ? delta.Before : delta.After);
@@ -293,6 +346,7 @@ namespace LowPolyWorldbuilder.Editor.Core
             while (_entries.Count > 1 && (_entries.Count > MaxSteps || bytes > MaxBytes))
             {
                 bytes -= _entries[0].Bytes;
+                _entries[0].Bulk?.Dispose();
                 _entries.RemoveAt(0);
             }
         }
@@ -361,6 +415,11 @@ namespace LowPolyWorldbuilder.Editor.Core
 
             _disposed = true;
             Undo.undoRedoPerformed -= Synchronize;
+            foreach (Entry e in _entries)
+            {
+                e.Bulk?.Dispose();
+            }
+
             _entries.Clear();
             _scope.Free(ref _buffer);
             _scope.Dispose();
@@ -371,5 +430,21 @@ namespace LowPolyWorldbuilder.Editor.Core
                 UnityEngine.Object.DestroyImmediate(_proxy);
             }
         }
+    }
+
+    /// <summary>
+    /// Undo data of a change that keeps its own compact form (<see cref="FieldUndoStack.RegisterBulk"/>), for example the
+    /// previous materials of a whole-world rule paint.
+    /// </summary>
+    public interface IBulkUndoDelta : IDisposable
+    {
+        /// <summary>Memory held, counted against <see cref="FieldUndoStack.MaxBytes"/>.</summary>
+        long Bytes { get; }
+
+        /// <summary>Restores the field to its state before the change (without committing).</summary>
+        void Undo(TerrainField field);
+
+        /// <summary>Applies the change again (without committing).</summary>
+        void Redo(TerrainField field);
     }
 }

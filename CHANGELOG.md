@@ -4,6 +4,28 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-40 · Rule-based material painting
+- **Material rules** (`MaterialRule`, `MaterialRuleSet`, Create > Low Poly Worldbuilder): conditions on slope, altitude,
+  curvature, enclosure (cave detection), a noise mask and a box, sphere or cylinder world mask, each with a soft edge; the
+  output is a material and a blend strength. Rules apply top to bottom like layers. *New* creates a mountain preset (grass,
+  rock on steep slopes, snow above the snow line, cave interiors).
+- `RulePaintRunner` (runtime): Burst job over surface bricks in batches; curvature from the distance Laplacian; enclosure from
+  16 rays over the normal hemisphere with early exit and per-cell sharing. `MaterialDeltaLog` keeps compact undo data.
+- `RulePaintTask` (editor) applies a set to the whole world or the Region selection asynchronously with progress and cancel,
+  as one undo step (`FieldUndoStack.RegisterBulk`, additive). **Rule Paint** brush tool paints the set with the brush.
+- Preview: the region around the Scene view pivot is shown coloured by palette material while Rule Paint is active.
+- Gate (tests and benchmark): a mountain is auto-painted by slope and height (100 % of scored voxels); the enclosure rule
+  agrees with a hand-labelled cave world on 99.9 % of surface voxels; whole 4 × 4 km world in 3.9 s (slope and height) and
+  8.2 s (with enclosure), undo exact (Docs/Benchmarks/T-40_RulePaint.md).
+
+**How to use:**
+- Tools > Low Poly Worldbuilder > Paint > Material Rules… (from T-42 also the World window's Materials tab): press *New*
+  to create a rule set with the mountain preset, or pick one. Edit the rules (each condition has Enabled, Min, Max and
+  Softness).
+- *Apply to World* paints everything (progress bar in the window and the status bar, Ctrl+Z undoes it). *Apply to
+  Selection* uses the Region tool's box. *Rule Brush* selects the Rule Paint tool: brush strength scales the rules, and
+  the coloured preview around the view pivot shows what the set does (toggle *Preview in Scene view*).
+
 ### T-39 · Region operations, resample, protection and measurement
 - **Region** tool: box or sphere selection with handles; duplicate, move (offset, rotation, scale), mirror X/Z, delete, fill, copy and
   paste at the cursor. Foliage, placed objects and zones inside travel along (toggles); objects get new GUIDs. `RegionCommands`

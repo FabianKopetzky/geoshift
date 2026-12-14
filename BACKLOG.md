@@ -208,3 +208,7 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-37) The UI controls draw tiles as UI elements; a single-texture path (virtual texturing) for huge maps would cut element counts.
 - (T-39) Resample as a real Undo entry instead of a backup folder; a convex-volume editor for protection; protection volumes in
   the bake/runtime; region tool rotation handle and live preview of the placement; settings of the T-38 and T-39 tools in tool presets.
+- (T-40) Material rule masks: one-click *Mask from zone* / *Mask from protection volume* buttons (today the box, sphere or
+  cylinder is typed into the rule).
+- (T-40) The rule preview colours by the palette side tint only; a preview through the real terrain shader would show
+  textures too.

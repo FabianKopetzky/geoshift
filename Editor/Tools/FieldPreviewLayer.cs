@@ -34,6 +34,8 @@ namespace LowPolyWorldbuilder.Editor.Tools
         /// <summary>Bricks per side of a meshing chunk in x and z; chunks are meshed in parallel.</summary>
         public const int ChunkBricks = 4;
 
+        private readonly Vector4[] _paletteColors = new Vector4[32];
+
         /// <summary>Creates an empty preview.</summary>
         public FieldPreviewLayer()
         {
@@ -81,8 +83,26 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 throw new ObjectDisposedException(nameof(FieldPreviewLayer));
             }
 
+            CopyApplyMesh(source, op.Bounds, copy => _runner.Apply(copy, op, default, settings));
+        }
+
+        /// <summary>
+        /// Rebuilds the preview from the bricks inside <paramref name="bounds"/>: copies them, lets <paramref name="apply"/>
+        /// change the copy (T-40: material rules) and meshes it. Draw it with <see cref="DrawMaterials"/> to see materials.
+        /// </summary>
+        public void UpdateRegion(TerrainField source, Aabb bounds, Action<TerrainField> apply)
+        {
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(FieldPreviewLayer));
+            }
+
+            CopyApplyMesh(source, bounds, apply);
+        }
+
+        private void CopyApplyMesh(TerrainField source, Aabb bounds, Action<TerrainField> apply)
+        {
             var sw = Stopwatch.StartNew();
-            Aabb bounds = op.Bounds;
             int shift = source.BrickShift;
             int3 brickMin = (int3)math.floor(bounds.Min / source.VoxelSize) >> shift;
             int3 brickMax = (int3)math.ceil(bounds.Max / source.VoxelSize) >> shift;
@@ -90,7 +110,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
             int bricks = count.x * count.y * count.z;
             if (bricks > FieldOpRunner.MaxBricks)
             {
-                throw new ArgumentException($"Preview touches {bricks} bricks, more than {FieldOpRunner.MaxBricks}.", nameof(op));
+                throw new ArgumentException($"Preview touches {bricks} bricks, more than {FieldOpRunner.MaxBricks}.", nameof(bounds));
             }
 
             // Space outside the copy is air, so the mesh shows only what lies inside the copied bricks.
@@ -108,6 +128,11 @@ namespace LowPolyWorldbuilder.Editor.Tools
                             for (int x = brickMin.x; x <= brickMax.x; x++)
                             {
                                 var brick = new int3(x, y, z);
+                                if (source.GetBrickState(brick) == BrickState.Absent && copy.DefaultValue(brick).Equals(source.DefaultValue(brick)))
+                                {
+                                    continue;
+                                }
+
                                 source.ReadBrick(brick, buffer);
                                 copy.WriteBrick(brick, buffer);
                             }
@@ -121,7 +146,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
 
                 copy.CommitEdits();
                 LastCopyMs = sw.Elapsed.TotalMilliseconds;
-                _runner.Apply(copy, op, default, settings);
+                apply(copy);
                 LastOpMs = sw.Elapsed.TotalMilliseconds - LastCopyMs;
                 BuildMeshes(copy, brickMin, brickMax);
             }
@@ -221,19 +246,52 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 return;
             }
 
+            if (!EnsureMaterial())
+            {
+                return;
+            }
+
+            DrawPass(new Color(color.r, color.g, color.b, color.a * 0.35f), CompareFunction.Greater);
+            DrawPass(color, CompareFunction.LessEqual);
+        }
+
+        /// <summary>
+        /// Draws the preview coloured by its voxel materials (T-40): <paramref name="paletteColors"/> holds one colour per
+        /// palette index (up to 32); blends between two materials show as mixed colours.
+        /// </summary>
+        public void DrawMaterials(Color[] paletteColors, float alpha)
+        {
+            if (!HasPreview || _meshCount == 0 || !EnsureMaterial())
+            {
+                return;
+            }
+
+            for (int i = 0; i < _paletteColors.Length; i++)
+            {
+                _paletteColors[i] = paletteColors != null && i < paletteColors.Length ? (Vector4)paletteColors[i] : new Vector4(1f, 0f, 1f, 1f);
+            }
+
+            _material.SetVectorArray("_Palette", _paletteColors);
+            _material.SetFloat("_UsePalette", 1f);
+            DrawPass(new Color(1f, 1f, 1f, alpha * 0.3f), CompareFunction.Greater);
+            DrawPass(new Color(1f, 1f, 1f, alpha), CompareFunction.LessEqual);
+            _material.SetFloat("_UsePalette", 0f);
+        }
+
+        private bool EnsureMaterial()
+        {
             if (_material == null)
             {
                 Shader shader = Shader.Find("Hidden/LowPolyWorldbuilder/PreviewOverlay");
                 if (shader == null)
                 {
-                    return;
+                    return false;
                 }
 
                 _material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             }
 
-            DrawPass(new Color(color.r, color.g, color.b, color.a * 0.35f), CompareFunction.Greater);
-            DrawPass(color, CompareFunction.LessEqual);
+            return true;
         }
 
         private void DrawPass(Color color, CompareFunction zTest)
