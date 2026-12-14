@@ -4,6 +4,30 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-41 · World validator, bake report and chunk cost heatmap
+- **World validator** (`Editor.Windows.WorldValidator`, Tools > Low Poly Worldbuilder > Validate World): runs every
+  `IValidationCheck` (built in, plus any project class found through the type cache). Built-in checks: missing prefabs
+  (missing prefab assets, missing scripts, foliage variants without prefab, foliage instances of a missing type), objects
+  far outside the world, floating or buried objects, foliage hot spots (instances per 16 m cell), chunks over the triangle
+  or instance budget (from the bake report), non-readable foliage meshes, foliage materials without instancing or Custom
+  wind without the LPW wind code, and schema errors (palette, base material, tiles, missing or duplicate object GUIDs).
+  Click an issue to frame and select it; *Fix* where available (snap to ground, thin hot spot, delete, enable Read/Write,
+  enable instancing, remove missing scripts, new GUID), each one undoable; *Fix all*.
+- **Bake report**: `BakeReport.json` next to the archive after every bake: chunk and blob counts, triangles, foliage and
+  object instances, estimated draw calls and memory, budget warnings and the ten most expensive chunks. The bake manifest
+  now keeps sections, triangles and instances per blob (manifest version 3: the first bake after updating rebakes all).
+- **Chunk cost heatmap** in the Scene view, coloured by triangles, instances, draw calls, memory or estimated cost (blue
+  cheap to red expensive), with the ten most expensive chunks labelled.
+- Gate (tests): a missing prefab, a buried rock, a floating rock, a lost rock and 50,000 instances in one cell are all
+  detected; snapping, thinning (one undo step) and deleting fix them. After a bake the report lists the dense chunk first
+  with a budget warning, and the heatmap's hottest chunk is that chunk for instances, cost and draw calls.
+
+**How to use:**
+- Tools > Low Poly Worldbuilder > Validate World (from T-42 also in the World window's Overview tab): press *Run checks*.
+  Errors come first. Click a row to see it in the Scene view; press its fix button or *Fix all*. Ctrl+Z undoes a fix.
+- Bake the world (Tools > Low Poly Worldbuilder > Bake, from T-42 the World window's Bake tab). Under *Bake report* switch
+  on *Cost heatmap*, pick the metric and opacity; use *Focus* on one of the most expensive chunks.
+
 ### T-40 · Rule-based material painting
 - **Material rules** (`MaterialRule`, `MaterialRuleSet`, Create > Low Poly Worldbuilder): conditions on slope, altitude,
   curvature, enclosure (cave detection), a noise mask and a box, sphere or cylinder world mask, each with a soft edge; the

@@ -212,3 +212,5 @@ Things noticed outside the current ticket's scope. Each item names where it came
   cylinder is typed into the rule).
 - (T-40) The rule preview colours by the palette side tint only; a preview through the real terrain shader would show
   textures too.
+- (T-41) Chunk triangle and instance budgets and the hot-spot limit are constants; expose them in the world settings.
+- (T-41) Validator: a *Replace prefab* action for missing prefabs.

@@ -87,7 +87,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
     {
         private const string ManifestFile = "manifest.bin";
         private const uint ManifestMagic = 0x4D57504C; // "LPWM"
-        private const int ManifestVersion = 2;
+        private const int ManifestVersion = 3; // 3: per-chunk cost statistics (T-41)
 
         private readonly BakeContext _context;
         private readonly IReadOnlyList<IBakeStep> _steps;
@@ -109,6 +109,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
             public ulong Hash;
             public int Length;
             public int RawLength;
+            public int Sections;
+            public int Triangles;
+            public int Instances;
         }
 
         /// <summary>
@@ -467,7 +470,11 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 }
             }
 
-            _manifest[(layer, chunk)] = new ManifestEntry { Hash = _pendingHashes[(layer, chunk)], Length = blob.Length, RawLength = stats.RawBytes };
+            _manifest[(layer, chunk)] = new ManifestEntry
+            {
+                Hash = _pendingHashes[(layer, chunk)], Length = blob.Length, RawLength = stats.RawBytes, Sections = stats.Sections, Triangles = stats.Triangles,
+                Instances = stats.Instances,
+            };
             _pendingHashes.Remove((layer, chunk));
             _rebaked.Add((layer, chunk));
             Statistics.Sections += stats.Sections;
@@ -600,6 +607,10 @@ namespace LowPolyWorldbuilder.Editor.Baking
             {
                 WriteManifest();
                 File.WriteAllText(ReportPath(CacheFolder), Statistics.ToString());
+                if (!cancelled)
+                {
+                    BakeReport.Build(ManifestCosts(), Statistics, _context.Grid).Save(BakeReport.PathIn(CacheFolder));
+                }
                 for (int i = 0; i < _processors.Count; i++)
                 {
                     try
@@ -638,7 +649,11 @@ namespace LowPolyWorldbuilder.Editor.Baking
                     {
                         int layer = reader.ReadInt32();
                         var chunk = new ChunkCoord(reader.ReadInt32(), reader.ReadInt32());
-                        var entry = new ManifestEntry { Hash = reader.ReadUInt64(), Length = reader.ReadInt32(), RawLength = reader.ReadInt32() };
+                        var entry = new ManifestEntry
+                        {
+                            Hash = reader.ReadUInt64(), Length = reader.ReadInt32(), RawLength = reader.ReadInt32(), Sections = reader.ReadInt32(),
+                            Triangles = reader.ReadInt32(), Instances = reader.ReadInt32(),
+                        };
                         _manifest[(layer, chunk)] = entry;
                     }
                 }
@@ -649,6 +664,24 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 _manifest.Clear();
                 _archiveInSync = false;
             }
+        }
+
+        /// <summary>Per-blob statistics of the current manifest (T-41), in a stable order.</summary>
+        public List<ChunkCostRecord> ManifestCosts()
+        {
+            var list = new List<ChunkCostRecord>(_manifest.Count);
+            foreach (KeyValuePair<(int, ChunkCoord), ManifestEntry> pair in _manifest)
+            {
+                ManifestEntry e = pair.Value;
+                list.Add(new ChunkCostRecord
+                {
+                    Layer = pair.Key.Item1, X = pair.Key.Item2.X, Z = pair.Key.Item2.Z, RawBytes = e.RawLength, CompressedBytes = e.Length, Sections = e.Sections,
+                    Triangles = e.Triangles, Instances = e.Instances,
+                });
+            }
+
+            list.Sort((a, b) => a.Layer != b.Layer ? a.Layer.CompareTo(b.Layer) : a.Z != b.Z ? a.Z.CompareTo(b.Z) : a.X.CompareTo(b.X));
+            return list;
         }
 
         private void WriteManifest()
@@ -671,6 +704,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
                     writer.Write(e.Hash);
                     writer.Write(e.Length);
                     writer.Write(e.RawLength);
+                    writer.Write(e.Sections);
+                    writer.Write(e.Triangles);
+                    writer.Write(e.Instances);
                 }
             }
         }

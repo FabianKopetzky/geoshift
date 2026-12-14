@@ -132,6 +132,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
             }
 
             EditorGUILayout.HelpBox(string.IsNullOrEmpty(_report) ? "Not baked yet." : _report, MessageType.None);
+            DrawReport(_world);
             string archive = ArchivePaths.EditorArchive(_world.Guid);
             if (File.Exists(archive))
             {
@@ -139,6 +140,65 @@ namespace LowPolyWorldbuilder.Editor.Windows
                 if (GUILayout.Button("Show archive in Explorer"))
                 {
                     EditorUtility.RevealInFinder(archive);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Draws the bake report (T-41) of a world: totals, warnings, the ten most expensive chunks with a focus button, and
+        /// the chunk cost heatmap switch and metric. Also used by the World window's Bake tab.
+        /// </summary>
+        public static void DrawReport(WorldAsset world)
+        {
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("Bake report", EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                bool on = GUILayout.Toggle(ChunkCostHeatmap.Enabled, new GUIContent(" Cost heatmap", EditorGUIUtility.IconContent("d_SceneViewFx").image,
+                    "Colours every chunk in the Scene view by the chosen metric."), "Button", GUILayout.Height(22), GUILayout.Width(130));
+                if (on != ChunkCostHeatmap.Enabled)
+                {
+                    ChunkCostHeatmap.Enabled = on;
+                }
+
+                ChunkCostHeatmap.Metric = (ChunkMetric)EditorGUILayout.EnumPopup(ChunkCostHeatmap.Metric, GUILayout.Height(20));
+                ChunkCostHeatmap.Opacity = GUILayout.HorizontalSlider(ChunkCostHeatmap.Opacity, 0.05f, 1f, GUILayout.Width(70));
+            }
+
+            BakeReport report = world != null ? ChunkCostHeatmap.CurrentReportFor(world) : null;
+            if (report == null)
+            {
+                EditorGUILayout.HelpBox("No report yet: bake the world to see chunk costs.", MessageType.None);
+                return;
+            }
+
+            EditorGUILayout.LabelField("Chunks", $"{report.ChunkCount:N0} with data, {report.ChunkSize:0.##} m, {report.BlobCount:N0} blobs");
+            EditorGUILayout.LabelField("Triangles", $"{report.Triangles:N0} (full detail)");
+            EditorGUILayout.LabelField("Instances", $"{report.FoliageInstances:N0} foliage, {report.ObjectInstances:N0} objects");
+            EditorGUILayout.LabelField("Draw calls (est.)", $"{report.DrawCalls:N0}");
+            EditorGUILayout.LabelField("Memory (est.)", $"{report.MemoryBytes / 1048576.0:N1} MB baked data, archive {report.ArchiveBytes / 1048576.0:N1} MB");
+            foreach (string warning in report.Warnings.GetRange(0, Mathf.Min(8, report.Warnings.Count)))
+            {
+                EditorGUILayout.HelpBox(warning, MessageType.Warning);
+            }
+
+            if (report.Warnings.Count > 8)
+            {
+                EditorGUILayout.LabelField($"… and {report.Warnings.Count - 8} more warnings (see BakeReport.json).", EditorStyles.miniLabel);
+            }
+
+            EditorGUILayout.LabelField("Most expensive chunks", EditorStyles.miniBoldLabel);
+            for (int i = 0; i < report.TopChunks.Count; i++)
+            {
+                ChunkCost c = report.TopChunks[i];
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.LabelField($"#{i + 1}  ({c.X}, {c.Z})", GUILayout.Width(110));
+                    EditorGUILayout.LabelField($"{c.Triangles:N0} tris · {c.Instances:N0} inst · {c.DrawCalls:N0} dc · {c.MemoryBytes / 1048576.0:N1} MB", EditorStyles.miniLabel);
+                    if (GUILayout.Button("Focus", EditorStyles.miniButton, GUILayout.Width(48)) && SceneView.lastActiveSceneView != null)
+                    {
+                        SceneView.lastActiveSceneView.Frame(new Bounds(report.ChunkCenter(c), Vector3.one * report.ChunkSize * 1.5f), false);
+                    }
                 }
             }
         }

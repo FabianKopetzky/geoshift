@@ -2198,3 +2198,37 @@ EditMode `MaterialRuleTests`: auto-painting a mountain (grass, rock by slope, sn
 on 100 % of the scored surface voxels; the enclosure rule agrees with a hand-labelled cave world on 99.9 % of surface
 voxels (cave recall 100 %); a world application through `RulePaintTask` undoes to the exact previous hash and redoes to the
 applied hash. The 4 × 4 km timing is the benchmark (generation alone takes 20 s, too slow for the test suite).
+## T-41
+
+### T41-1 · Cost statistics live in the bake manifest
+The heatmap must read the bake manifest, which held only hashes and lengths. Manifest version 3 adds sections, triangles
+and instances per blob. An older manifest does not match the version, so the first bake after the update rebakes
+everything once (the source data is untouched). `WorldBaker.ManifestCosts` exposes the records; `BakeReport.Build` turns
+them into per-chunk costs after every finished bake.
+
+### T41-2 · Cost estimates
+Per chunk: triangles of LOD 0 terrain only (other LODs never draw at the same time); instances of foliage and objects;
+draw calls estimated as terrain sections plus one instanced batch per 1,023 instances per layer; memory as the
+uncompressed baked bytes of every layer; and a combined cost `triangles / 1 M + instances / 100 k + draw calls / 1,000`.
+Only the ranking matters. Budgets default to 60,000 triangles and 25,000 instances per chunk (constants on `BakeReport`;
+BACKLOG: expose them in the world settings).
+
+### T41-3 · Heatmap controls live in the window, not a Scene view overlay
+The ticket asks for a Scene view overlay with a metric selector. The product owner asked (2026-12-14) for tool controls
+in inspector-style windows rather than Scene view overlays, so the heatmap draws in the Scene view but its switch, metric
+and opacity sit in the Bake window's report section (and the World window's Bake tab from T-42). Settings are kept per
+editor session (`SessionState`).
+
+### T41-4 · Validator checks
+Grounding: an object is buried when the field is solid at the top centre of its bounds, and floating (grounded objects
+only) when a ray from its bottom centre finds no ground within 0.3 m. Objects outside the world's tiles are reported only
+by the outside check. Hot spots count foliage per 16 m cell (limit 10,000; both on `ValidationContext`); *Thin* removes a
+deterministic random subset down to the limit as one foliage undo step. Wind support of Custom-wind shaders is detected by
+the shader source including `LPWWind.hlsl` or the LPW Wind subgraph GUID. Missing prefabs have no automatic fix (the user
+must pick a replacement). Fix-all runs every fix once, then the checks again.
+
+### T41-5 · Tests and review gate
+EditMode `WorldValidatorTests` (3): seeded problems (missing prefab asset, buried rock, floating rock, rock 700 m outside,
+50,000 instances in one cell) are all detected and the fixes work (the hot spot thins to 10,000 and undoes to 50,000); a
+real bake writes `BakeReport.json`, lists the dense chunk first with a budget warning, and the heatmap's hottest chunk by
+instances, cost and draw calls is that chunk; project checks are found through the type cache.
