@@ -6,7 +6,7 @@ using UnityEngine;
 namespace LowPolyWorldbuilder.Editor.Tools
 {
     /// <summary>
-    /// Brush shortcuts (BR-08) in the Shortcut Manager under <i>Low Poly Worldbuilder/Brush</i>, active only while a
+    /// Brush shortcuts (BR-08) in the Shortcut Manager under <i>Geoshift/Brush</i>, active only while a
     /// <see cref="WorldTool"/> is the active tool, and rebindable. Defaults: <c>[</c> and <c>]</c> size, Shift + <c>[</c>
     /// and <c>]</c> strength. Holding Ctrl (invert) and Shift (smooth) while painting are mouse modifiers that the
     /// Shortcut Manager cannot bind (it does not take a bare modifier key); "Toggle Invert" is the rebindable form.
@@ -20,7 +20,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         public const float StrengthStep = 0.05f;
 
         /// <summary>Shortcut id prefix.</summary>
-        public const string Prefix = "Low Poly Worldbuilder/Brush/";
+        public const string Prefix = "Geoshift/Brush/";
 
         [Shortcut(Prefix + "Decrease Size", typeof(WorldToolShortcutContext), KeyCode.LeftBracket)]
         private static void DecreaseSize() => Change(s => s.ScaleSize(1f / SizeStep));

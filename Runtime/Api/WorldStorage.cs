@@ -71,7 +71,7 @@ namespace LowPolyWorldbuilder
                 }
                 catch (System.IO.InvalidDataException e)
                 {
-                    UnityEngine.Debug.LogError("[LPW] Could not read " + path + ": " + e.Message);
+                    UnityEngine.Debug.LogError("[Geoshift] Could not read " + path + ": " + e.Message);
                 }
             }
 
@@ -120,7 +120,7 @@ namespace LowPolyWorldbuilder
                 }
                 catch (System.IO.InvalidDataException e)
                 {
-                    UnityEngine.Debug.LogError("[LPW] Could not read " + path + ": " + e.Message);
+                    UnityEngine.Debug.LogError("[Geoshift] Could not read " + path + ": " + e.Message);
                 }
             }
 
@@ -163,7 +163,7 @@ namespace LowPolyWorldbuilder
                 }
                 catch (System.IO.InvalidDataException e)
                 {
-                    UnityEngine.Debug.LogError("[LPW] Could not read " + path + ": " + e.Message);
+                    UnityEngine.Debug.LogError("[Geoshift] Could not read " + path + ": " + e.Message);
                 }
             }
 

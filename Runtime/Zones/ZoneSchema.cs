@@ -188,11 +188,11 @@ namespace LowPolyWorldbuilder.Zones
     }
 
     /// <summary>
-    /// The properties zones can carry (ZN-02, T-34). Create it with <i>Assets > Create > Low Poly Worldbuilder > Zone Schema</i>
+    /// The properties zones can carry (ZN-02, T-34). Create it with <i>Assets > Create > Geoshift > Zone Schema</i>
     /// (the starter template has Temperature, Humidity, Danger Level and Ambient Audio) and assign it to the world.
     /// Values are stored per zone by property key, so adding or reordering properties keeps existing values.
     /// </summary>
-    [CreateAssetMenu(fileName = "ZoneSchema", menuName = "Low Poly Worldbuilder/Zone Schema")]
+    [CreateAssetMenu(fileName = "ZoneSchema", menuName = "Geoshift/Zone Schema")]
     public sealed class ZoneSchema : ScriptableObject
     {
         [SerializeField]

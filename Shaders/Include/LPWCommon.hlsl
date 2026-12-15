@@ -1,4 +1,4 @@
-// Low Poly Worldbuilder: shared shader code (vertex material decode, palette lookup, triplanar sampling, shading
+// Geoshift: shared shader code (vertex material decode, palette lookup, triplanar sampling, shading
 // normals). Reused by the terrain shader and later by foliage and object shaders.
 #ifndef LPW_COMMON_INCLUDED
 #define LPW_COMMON_INCLUDED

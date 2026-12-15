@@ -22,7 +22,7 @@ namespace LowPolyWorldbuilder
     /// The extent is a set of square terrain tiles (DECISIONS.md P-6) that also serve as storage tiles (DS-03). A tile is a
     /// whole number of bricks: about <see cref="TileSize"/> metres (exactly, when the brick size divides it).
     /// </remarks>
-    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/World", fileName = "NewWorld", order = 0)]
+    [CreateAssetMenu(menuName = "Geoshift/World", fileName = "NewWorld", order = 0)]
     public sealed class WorldAsset : ScriptableObject
     {
         /// <summary>Data folder suffix.</summary>
@@ -47,7 +47,7 @@ namespace LowPolyWorldbuilder
         [SerializeField] private MaterialPalette _palette;
         [SerializeField] private MaterialBlendMode _materialBlendMode = MaterialBlendMode.Blended;
         [SerializeField, Range(0, MaterialPalette.MaxEntries - 1)] private int _baseMaterial = 1;
-        [SerializeField, Tooltip("Runtime settings for this world; empty uses the project's (Project Settings > Low Poly Worldbuilder).")]
+        [SerializeField, Tooltip("Runtime settings for this world; empty uses the project's (Project Settings > Geoshift).")]
         private WorldSettings _settings;
         [SerializeField, Tooltip("Foliage types used by this world. The index is the type ID stored with every instance: entries are only appended, never reordered.")]
         private List<FoliageType> _foliageTypes = new List<FoliageType>();

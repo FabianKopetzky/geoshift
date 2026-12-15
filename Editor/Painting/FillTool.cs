@@ -17,7 +17,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
     public sealed class FillTool : WorldTool
     {
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Paint/Fill Material", false, 45)]
+        [MenuItem("Tools/Geoshift/Paint/Fill Material", false, 45)]
         public static void Select() => ToolManager.SetActiveTool<FillTool>();
 
         /// <summary>The paint op a fill uses: Paint with the active material (or Erase), opacity from the brush strength.</summary>
@@ -69,7 +69,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
     public sealed class EyedropperTool : WorldTool
     {
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Paint/Eyedropper", false, 46)]
+        [MenuItem("Tools/Geoshift/Paint/Eyedropper", false, 46)]
         public static void Select() => ToolManager.SetActiveTool<EyedropperTool>();
 
         /// <summary>Material at a world position, or -1 if no surface is there.</summary>

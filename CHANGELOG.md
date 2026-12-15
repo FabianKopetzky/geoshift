@@ -4,6 +4,15 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Rename · Geoshift
+- The tool is now called **Geoshift** wherever you see it: menus (Tools > Geoshift, Window > Geoshift), Create and Add
+  Component menus (Geoshift/…), Project Settings and Preferences pages, shortcuts (Geoshift/…), window and overlay titles,
+  console messages ([Geoshift]) and the shader names Geoshift/Terrain and Geoshift/FoliageLit.
+- Nothing serialized changes: class names, namespaces, assemblies, folders and file IDs stay, so scenes, worlds and
+  materials keep working. Custom key bindings of Geoshift shortcuts need to be set again (their ids changed).
+
+**How to use:** everything is where it was, under *Geoshift* instead of *Low Poly Worldbuilder*.
+
 ### T-42 follow-up · Editor feedback
 - Shift + mouse wheel changes the brush size; while placing single objects it scales the object.
 - Tool-specific settings (Erode, Cave, …) come first and the World window scrolls them into view.

@@ -17,7 +17,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override string UndoName => "Naturalize Terrain";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Naturalize", false, 32)]
+        [MenuItem("Tools/Geoshift/Naturalize", false, 32)]
         public static void Select() => ToolManager.SetActiveTool<NaturalizeTool>();
 
         /// <summary>Creates the op for a placed brush with the current settings.</summary>

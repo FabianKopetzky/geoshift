@@ -1,4 +1,4 @@
-// Wind for Low Poly Worldbuilder shaders (T-27, WI-02 to WI-04). Include it after URP's Core.hlsl.
+// Wind for Geoshift shaders (T-27, WI-02 to WI-04). Include it after URP's Core.hlsl.
 //
 // The wind is global shader data written by LowPolyWorldbuilder.Wind.WindSystem.Upload: time, quality, global wind, up to
 // 16 zones and a tileable gust noise texture. Any material that calls LPW_ApplyWind (or the "LPW Wind" Shader Graph

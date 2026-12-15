@@ -2332,3 +2332,14 @@ differs between neighbouring triangles, and vertices still kept two materials on
 merges slots holding the same material and shapes the weights with noise keyed by the material id plus a height-blend
 style band, so the colour depends only on the (material, weight) pairs and neighbouring triangles agree on every shared
 edge. `LPW_ShapeBlend` is kept for reference but no longer used by the terrain surface.
+
+## Rename
+
+### R-1 · Product name Geoshift (product owner, 2026-12-15)
+User-facing names use **Geoshift**: menu paths, Create and Add Component menus, settings and preference pages, shortcut
+ids, window and overlay titles, log prefix and the public shader names (`Geoshift/Terrain`, `Geoshift/FoliageLit`;
+materials reference shaders by GUID, so they keep working). Internal names stay *Low Poly Worldbuilder* / *LPW*:
+namespaces (`LowPolyWorldbuilder.*`), assemblies, class and file names, the tool folder, hidden shaders, shader
+properties (`_LPW_*`), file formats and extensions, runtime GameObject names, Library and Logs folders. Component
+classes were not renamed: their names carry no brand, and a rename would gain nothing visible. The specification and
+ticket documents and the history in this file keep the old name.

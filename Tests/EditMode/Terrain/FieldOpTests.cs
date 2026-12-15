@@ -182,7 +182,7 @@ namespace LowPolyWorldbuilder.Tests
 
                 float shrunk = before - Volume(plain, 12);
                 float kept = before - Volume(preserved, 12);
-                UnityEngine.Debug.Log($"[LPW] Smooth volume: before {before:F0}, plain lost {shrunk:F0}, preserving lost {kept:F0}");
+                UnityEngine.Debug.Log($"[Geoshift] Smooth volume: before {before:F0}, plain lost {shrunk:F0}, preserving lost {kept:F0}");
                 Assert.That(shrunk, Is.GreaterThan(before / 50f), "Plain smoothing rounds the cube off");
                 Assert.That(math.abs(kept), Is.LessThan(shrunk / 2), "Volume preserving smoothing keeps most of it");
 

@@ -144,7 +144,7 @@ namespace LowPolyWorldbuilder.Tests
                 }
 
                 float share = correct / (float)total;
-                Debug.Log($"[LPW] Mountain auto-paint: {correct}/{total} surface voxels match ({share:P1}), {result.BricksWritten} bricks, {result.Milliseconds:F1} ms");
+                Debug.Log($"[Geoshift] Mountain auto-paint: {correct}/{total} surface voxels match ({share:P1}), {result.BricksWritten} bricks, {result.Milliseconds:F1} ms");
                 Assert.That(total, Is.GreaterThan(5000));
                 Assert.That(share, Is.GreaterThan(0.97f));
 
@@ -231,7 +231,7 @@ namespace LowPolyWorldbuilder.Tests
 
             float agreement = (caveHit + openHit) / (float)(caveTotal + openTotal);
             float caveRecall = caveHit / (float)caveTotal;
-            Debug.Log($"[LPW] Enclosure: cave {caveHit}/{caveTotal}, open {openHit}/{openTotal}, agreement {agreement:P2}, cave recall {caveRecall:P1}");
+            Debug.Log($"[Geoshift] Enclosure: cave {caveHit}/{caveTotal}, open {openHit}/{openTotal}, agreement {agreement:P2}, cave recall {caveRecall:P1}");
             Assert.That(caveTotal, Is.GreaterThan(500));
             Assert.That(agreement, Is.GreaterThanOrEqualTo(0.95f));
             Assert.That(caveRecall, Is.GreaterThanOrEqualTo(0.95f), "Cave interiors themselves agree");
@@ -252,7 +252,7 @@ namespace LowPolyWorldbuilder.Tests
                 Assert.That(_context.IsBusy, Is.False);
                 ulong after = _context.Field.ComputeContentHash();
                 Assert.That(after, Is.Not.EqualTo(before));
-                Debug.Log($"[LPW] Rule task: {task.Status}");
+                Debug.Log($"[Geoshift] Rule task: {task.Status}");
 
                 Undo.PerformUndo();
                 FieldUndoStack.Of(_context).Synchronize();
@@ -322,7 +322,7 @@ namespace LowPolyWorldbuilder.Tests
                 RulePreview.Instance.Rebuild(_context, set.ToData(), set.Settings, Aabb.FromCenterExtents(new float3(96f, 20f, 32f), new float3(40f, 24f, 32f)));
                 Assert.That(RulePreview.Instance.HasPreview, Is.True);
                 Assert.That(_context.Field.ComputeContentHash(), Is.EqualTo(before));
-                Debug.Log($"[LPW] Rule preview of an 80 m region: {RulePreview.Instance.LastUpdateMs:F1} ms");
+                Debug.Log($"[Geoshift] Rule preview of an 80 m region: {RulePreview.Instance.LastUpdateMs:F1} ms");
             }
             finally
             {

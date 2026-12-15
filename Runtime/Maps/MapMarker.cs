@@ -9,7 +9,7 @@ namespace LowPolyWorldbuilder.Maps
     /// heading are baked with the world. Give it a type without an icon (label style <see cref="MapLabelStyle.TextOnly"/>) for
     /// a text label.
     /// </summary>
-    [AddComponentMenu("Low Poly Worldbuilder/Map Marker")]
+    [AddComponentMenu("Geoshift/Map Marker")]
     public sealed class MapMarker : MonoBehaviour
     {
         [SerializeField] private MapMarkerType _type;

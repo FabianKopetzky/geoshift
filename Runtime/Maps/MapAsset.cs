@@ -41,7 +41,7 @@ namespace LowPolyWorldbuilder.Maps
     /// <see cref="PixelsPerMetre"/>; x grows east and the map's v axis grows north (+z), so a tile's bottom row is its southern edge.
     /// Tiles are all <see cref="TilePixels"/> square; the last row and column may hold transparent padding.
     /// </summary>
-    [CreateAssetMenu(fileName = "Map", menuName = "Low Poly Worldbuilder/Map")]
+    [CreateAssetMenu(fileName = "Map", menuName = "Geoshift/Map")]
     public sealed class MapAsset : ScriptableObject
     {
         [SerializeField] private string _worldGuid = "";

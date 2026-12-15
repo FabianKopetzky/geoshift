@@ -61,7 +61,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         private readonly YawBoxHandle _box = new YawBoxHandle();
 
         /// <summary>Selects the tool (turning the cutaway on as a box around the scene view pivot if it is off).</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/View/Edit Cutaway", false, 60)]
+        [MenuItem("Tools/Geoshift/View/Edit Cutaway", false, 60)]
         public static void Select()
         {
             SectionViewController section = SectionViewController.instance;
@@ -76,7 +76,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         }
 
         /// <summary>Toggles the x-ray view.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/View/Toggle X-Ray", false, 61)]
+        [MenuItem("Tools/Geoshift/View/Toggle X-Ray", false, 61)]
         public static void ToggleXRay() => SectionViewController.instance.XRay = !SectionViewController.instance.XRay;
 
         /// <inheritdoc/>

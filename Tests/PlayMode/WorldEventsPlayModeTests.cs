@@ -105,7 +105,7 @@ namespace LowPolyWorldbuilder.Tests
                 Assert.That(tail[tail.Count - 1], Is.EqualTo("unloaded"));
                 Assert.That(unloadedChunks, Is.EqualTo(loadedCount), "every loaded chunk reports its unload");
                 Assert.That(tail.FindAll(e => e == "chunk-").Count, Is.EqualTo(tail.Count - 2), "only chunk unloads in between");
-                Debug.Log($"[LPW] T-33 events: loading, {loadedCount} chunk loads (area ready at #{area}), loaded; " +
+                Debug.Log($"[Geoshift] T-33 events: loading, {loadedCount} chunk loads (area ready at #{area}), loaded; " +
                           $"unloading, {unloadedChunks} chunk unloads, unloaded.");
             }
             finally

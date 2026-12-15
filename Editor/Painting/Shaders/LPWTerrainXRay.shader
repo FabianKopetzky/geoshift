@@ -1,4 +1,4 @@
-// Low Poly Worldbuilder x-ray terrain view (T-15, MP-21). Editor only: it lives in an Editor folder, so it never ships.
+// Geoshift x-ray terrain view (T-15, MP-21). Editor only: it lives in an Editor folder, so it never ships.
 // Front and back faces are drawn with a screen-space dither (opaque, depth-writing, no sorting) shifted per depth band,
 // so interior surfaces such as cave walls show through the terrain. Back faces (seen from inside the rock) are tinted cool to tell them apart.
 Shader "Hidden/LowPolyWorldbuilder/TerrainXRay"

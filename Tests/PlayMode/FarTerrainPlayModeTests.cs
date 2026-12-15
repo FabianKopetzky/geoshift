@@ -182,7 +182,7 @@ namespace LowPolyWorldbuilder.Tests
             var yaws = new[] { 0f, 45f, 90f, 135f, 180f, 225f, 270f, 315f };
             var proxyTops = new List<int[]>();
             var noProxyTops = new List<int[]>();
-            var report = new StringBuilder("[LPW] T-20 horizon:");
+            var report = new StringBuilder("[Geoshift] T-20 horizon:");
             float eye = 0f;
             WorldInstance world = null;
             yield return Load(Options(float3.zero, 600f, 3000f), w => world = w);
@@ -350,7 +350,7 @@ namespace LowPolyWorldbuilder.Tests
                 }
 
                 Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                    "[LPW] T-20 border: {0} views, proxy fills {1:N0} pixels beyond the loaded area, {2} pixels of loaded terrain changed by the proxy, {3} background pixels below terrain; {4} of {5} groups drawn",
+                    "[Geoshift] T-20 border: {0} views, proxy fills {1:N0} pixels beyond the loaded area, {2} pixels of loaded terrain changed by the proxy, {3} background pixels below terrain; {4} of {5} groups drawn",
                     views, filled, over, holes, world.FarLayer.DrawnGroupCount, world.FarLayer.GroupCount));
                 // Control: without the mask and the drop, the proxy shows through loaded terrain and the check sees it.
                 Material material = world.FarLayer.Material;
@@ -380,7 +380,7 @@ namespace LowPolyWorldbuilder.Tests
 
                 material.SetTexture("_LPW_FarMask", mask);
                 world.FarLayer.Drop = drop;
-                Debug.Log(string.Format(CultureInfo.InvariantCulture, "[LPW] T-20 border control without mask and drop: {0:N0} pixels of loaded terrain changed in 3 views", controlOver));
+                Debug.Log(string.Format(CultureInfo.InvariantCulture, "[Geoshift] T-20 border control without mask and drop: {0:N0} pixels of loaded terrain changed in 3 views", controlOver));
                 Assert.That(controlOver, Is.GreaterThan(3000), "control: the check sees a proxy drawn over loaded terrain");
                 Assert.That(filled, Is.GreaterThan(10000), "the views see the proxy");
                 Assert.That(holes, Is.Zero, "no gap at the border");

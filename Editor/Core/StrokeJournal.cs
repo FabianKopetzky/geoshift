@@ -67,7 +67,7 @@ namespace LowPolyWorldbuilder.Editor.Core
             }
             catch (Exception e)
             {
-                UnityEngine.Debug.LogWarning($"[LPW] Unreadable recovery journal of '{asset.name}': {e.Message}");
+                UnityEngine.Debug.LogWarning($"[Geoshift] Unreadable recovery journal of '{asset.name}': {e.Message}");
                 return null;
             }
         }
@@ -232,7 +232,7 @@ namespace LowPolyWorldbuilder.Editor.Core
             if (EditorUtility.DisplayDialog(UiText.Overview.RecoverTitle, message, UiText.Overview.Recover, UiText.Overview.Discard))
             {
                 int tiles = Recover(context);
-                UnityEngine.Debug.Log($"[LPW] Recovered {tiles} tiles of '{context.Asset.name}'. Save to keep them.");
+                UnityEngine.Debug.Log($"[Geoshift] Recovered {tiles} tiles of '{context.Asset.name}'. Save to keep them.");
             }
             else
             {
@@ -307,7 +307,7 @@ namespace LowPolyWorldbuilder.Editor.Core
                     }
                     catch (IOException e)
                     {
-                        UnityEngine.Debug.LogWarning($"[LPW] Could not write the recovery journal: {e.Message}");
+                        UnityEngine.Debug.LogWarning($"[Geoshift] Could not write the recovery journal: {e.Message}");
                     }
                 }
             }

@@ -17,7 +17,7 @@ namespace LowPolyWorldbuilder
     /// may not depend on it; DECISIONS T35-1). C# events carry the zone; the UnityEvents carry zone names so they can be
     /// wired in the inspector. Reacts to a world that loads later and resets when its world unloads.
     /// </remarks>
-    [AddComponentMenu("Low Poly Worldbuilder/Zone Tracker")]
+    [AddComponentMenu("Geoshift/Zone Tracker")]
     public sealed class ZoneTracker : MonoBehaviour
     {
         [SerializeField, Tooltip("The transform to follow; empty uses this GameObject.")] private Transform _target;

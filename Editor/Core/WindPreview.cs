@@ -12,12 +12,12 @@ namespace LowPolyWorldbuilder.Editor.Core
     /// Wind preview in the Scene view (T-27, WI-08): while on (and not in Play Mode), an editor-owned <see cref="WindSystem"/>
     /// animates every wind-capable material with the scene's <see cref="WorldWindZone"/> components and the global wind of
     /// the first <see cref="WorldAuthoring"/>'s settings. While off, wind-capable materials draw unmoved in Edit Mode.
-    /// Toggle: <i>Tools > Low Poly Worldbuilder > Wind > Preview Wind in Scene View</i>.
+    /// Toggle: <i>Tools > Geoshift > Wind > Preview Wind in Scene View</i>.
     /// </summary>
     public sealed class WindPreview : ScriptableSingleton<WindPreview>
     {
         /// <summary>Menu path of the toggle.</summary>
-        public const string MenuPath = "Tools/Low Poly Worldbuilder/Wind/Preview Wind in Scene View";
+        public const string MenuPath = "Tools/Geoshift/Wind/Preview Wind in Scene View";
 
         private const string PrefKey = "LowPolyWorldbuilder.WindPreview";
         private const double ScanInterval = 0.5;

@@ -7,7 +7,7 @@ namespace LowPolyWorldbuilder.Editor
     public static class UiText
     {
         /// <summary>Product name as shown in window titles.</summary>
-        public const string Product = "Low Poly Worldbuilder";
+        public const string Product = "Geoshift";
 
         /// <summary>The World window.</summary>
         public static class World

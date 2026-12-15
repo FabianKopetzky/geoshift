@@ -26,7 +26,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
     /// <summary>
     /// Scatter by rules (FO-14, T-28): fills a region with a foliage type or set, with filters, clumping and a seed. Running
     /// it again replaces the target's instances in the region (the same seed gives the same result). Scene-view handles
-    /// edit the region while the window is open. <i>Tools &gt; Low Poly Worldbuilder &gt; Foliage &gt; Scatter by Rules</i>.
+    /// edit the region while the window is open. <i>Tools &gt; Geoshift &gt; Foliage &gt; Scatter by Rules</i>.
     /// </summary>
     public sealed class FoliageScatterWindow : EditorWindow
     {
@@ -44,7 +44,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         private Vector2 _scroll;
 
         /// <summary>Opens the window.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Foliage/Scatter by Rules", false, 70)]
+        [MenuItem("Tools/Geoshift/Foliage/Scatter by Rules", false, 70)]
         public static void Open() => GetWindow<FoliageScatterWindow>("Scatter Foliage");
 
         private void OnEnable()
@@ -167,7 +167,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
             AuthoringContext context = WorldTool.FindContext();
             if (context == null || context.Zones.Zones.Count == 0)
             {
-                EditorGUILayout.HelpBox("This world has no zones yet (Tools > Low Poly Worldbuilder > Zones > Zone Tool).", MessageType.Info);
+                EditorGUILayout.HelpBox("This world has no zones yet (Tools > Geoshift > Zones > Zone Tool).", MessageType.Info);
                 return;
             }
 

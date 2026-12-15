@@ -59,8 +59,8 @@ namespace LowPolyWorldbuilder.Editor.Windows
         public static bool IsOpen => s_OpenCount > 0;
 
         /// <summary>Opens the window.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/World", false, 0)]
-        [MenuItem("Window/Low Poly Worldbuilder/World", false, 0)]
+        [MenuItem("Tools/Geoshift/World", false, 0)]
+        [MenuItem("Window/Geoshift/World", false, 0)]
         public static void Open()
         {
             var window = GetWindow<WorldWindow>();
@@ -632,7 +632,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
 
             var workflow = new VisualElement();
             var group = new Toggle(UiText.Overview.GroupByCategory) { tooltip = UiText.Overview.GroupByCategoryTooltip };
-            var tidy = new Button(() => Debug.Log($"[LPW] Tidied {WorldHierarchy.Tidy(world, group.value)} objects."))
+            var tidy = new Button(() => Debug.Log($"[Geoshift] Tidied {WorldHierarchy.Tidy(world, group.value)} objects."))
             {
                 text = UiText.Overview.TidyHierarchy,
                 tooltip = UiText.Overview.TidyHierarchyTooltip,

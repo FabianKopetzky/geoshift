@@ -11,7 +11,7 @@ namespace LowPolyWorldbuilder
     /// Zero-code world loading (T-17): loads the baked world when the component starts, streams it around a transform
     /// (the main camera by default) and unloads it when the component is destroyed.
     /// </summary>
-    [AddComponentMenu("Low Poly Worldbuilder/World Bootstrap")]
+    [AddComponentMenu("Geoshift/World Bootstrap")]
     public sealed class WorldBootstrap : MonoBehaviour
     {
         [SerializeField] private WorldAsset _world;
@@ -19,7 +19,7 @@ namespace LowPolyWorldbuilder
         [SerializeField, Min(0f), Tooltip("Metres around the interest that must be loaded before the world counts as loaded.")]
         private float _readyRadius = 128f;
         [SerializeField] private WorldContainerMode _container = WorldContainerMode.AdditiveScene;
-        [SerializeField, Tooltip("Runtime settings (radii, LOD, far distance, presets); empty uses the world's, else the project's (Project Settings > Low Poly Worldbuilder).")]
+        [SerializeField, Tooltip("Runtime settings (radii, LOD, far distance, presets); empty uses the world's, else the project's (Project Settings > Geoshift).")]
         private WorldSettings _settings;
         [SerializeField, Tooltip("Restores settings saved with WorldSettingsPrefs under this PlayerPrefs key (empty: none).")]
         private string _playerPrefsKey = "";

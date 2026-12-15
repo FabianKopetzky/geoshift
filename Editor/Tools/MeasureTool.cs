@@ -32,7 +32,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override bool UsesDabs => false;
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Measure", false, 37)]
+        [MenuItem("Tools/Geoshift/Measure", false, 37)]
         public static void Select() => ToolManager.SetActiveTool<MeasureTool>();
 
         /// <inheritdoc/>

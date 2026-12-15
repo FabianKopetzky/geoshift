@@ -14,7 +14,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override string UndoName => "Smooth Terrain";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Smooth", false, 21)]
+        [MenuItem("Tools/Geoshift/Smooth", false, 21)]
         public static void Select() => ToolManager.SetActiveTool<SmoothTool>();
     }
 }

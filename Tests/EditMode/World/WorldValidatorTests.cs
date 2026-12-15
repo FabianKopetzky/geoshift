@@ -154,7 +154,7 @@ namespace LowPolyWorldbuilder.Tests
             List<ValidationIssue> issues = WorldValidator.Run(WorldValidator.CreateContext(_context));
             foreach (ValidationIssue i in issues)
             {
-                Debug.Log($"[LPW] Validator: {i.Severity} [{i.Check}] {i.Message}");
+                Debug.Log($"[Geoshift] Validator: {i.Severity} [{i.Check}] {i.Message}");
             }
 
             Assert.That(issues.Exists(i => i.Check == "Missing prefabs" && i.Target == missing && i.Severity == ValidationSeverity.Error), "missing prefab");
@@ -208,7 +208,7 @@ namespace LowPolyWorldbuilder.Tests
 
             BakeReport report = BakeReport.Load(BakeReport.PathIn(_cache));
             Assert.That(report, Is.Not.Null, "BakeReport.json is written after every bake");
-            Debug.Log($"[LPW] Bake report: {report.ChunkCount} chunks, {report.Triangles:N0} triangles, {report.FoliageInstances:N0} instances, " +
+            Debug.Log($"[Geoshift] Bake report: {report.ChunkCount} chunks, {report.Triangles:N0} triangles, {report.FoliageInstances:N0} instances, " +
                       $"{report.DrawCalls:N0} draw calls, {report.MemoryBytes / 1048576.0:N2} MB, {report.Warnings.Count} warnings");
             int dense = (int)math.floor(168f / report.ChunkSize);
             ChunkCost top = report.TopChunks[0];

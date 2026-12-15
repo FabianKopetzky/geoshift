@@ -256,7 +256,7 @@ namespace LowPolyWorldbuilder.Editor.Core
 
                 if (_entries.Count > 0 && target < _entries[0].Revision - 1)
                 {
-                    Debug.LogWarning("[LPW] Terrain undo history is shorter than Unity's undo history (depth or memory limit); older strokes stay.");
+                    Debug.LogWarning("[Geoshift] Terrain undo history is shorter than Unity's undo history (depth or memory limit); older strokes stay.");
                 }
             }
             else

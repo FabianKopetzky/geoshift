@@ -16,7 +16,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
     /// Play Mode flow (T-22, BK-05, RT-05): before Play Mode starts, bakes the changed chunks of every world in the open
     /// scenes (with a cancellable progress bar; cancelling stays in Edit Mode). In Play Mode, World Scenes without a World
     /// Bootstrap get one, so the baked world streams around the main camera exactly as in a player (RT-18) and the
-    /// authoring view steps aside. Both are options on <i>Project Settings &gt; Low Poly Worldbuilder</i>.
+    /// authoring view steps aside. Both are options on <i>Project Settings &gt; Geoshift</i>.
     /// </summary>
     [InitializeOnLoad]
     public static class WorldPlayModeBridge
@@ -41,7 +41,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 List<WorldAsset> worlds = WorldsInOpenScenes();
                 if (worlds.Count > 0 && !BakeChanged(worlds, true, out double seconds))
                 {
-                    Debug.Log("[LPW] Play Mode cancelled: the bake was cancelled or failed.");
+                    Debug.Log("[Geoshift] Play Mode cancelled: the bake was cancelled or failed.");
                     EditorApplication.isPlaying = false;
                 }
             }
@@ -134,7 +134,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
             SessionState.SetFloat("LPW.PlayModeBakeSeconds", (float)seconds);
             if (ok && worlds.Count > 0)
             {
-                Debug.Log("[LPW] Play Mode bake check: " + worlds.Count + " world(s) in " + seconds.ToString("0.00") + " s");
+                Debug.Log("[Geoshift] Play Mode bake check: " + worlds.Count + " world(s) in " + seconds.ToString("0.00") + " s");
             }
 
             return ok;

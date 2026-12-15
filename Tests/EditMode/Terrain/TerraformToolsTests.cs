@@ -113,7 +113,7 @@ namespace LowPolyWorldbuilder.Tests
                     previous = h;
                 }
 
-                Debug.Log($"[LPW] Terrace: {onShelf} / {columns} columns on a shelf, steepest riser {maxJump:F2} m per metre (slope was 0.35)");
+                Debug.Log($"[Geoshift] Terrace: {onShelf} / {columns} columns on a shelf, steepest riser {maxJump:F2} m per metre (slope was 0.35)");
                 Assert.That(onShelf / (float)columns, Is.GreaterThan(0.6f), "Most columns lie on a shelf");
                 Assert.That(maxJump, Is.GreaterThan(0.9f), "The risers are steeper than the original slope");
             }
@@ -135,7 +135,7 @@ namespace LowPolyWorldbuilder.Tests
 
                 float rough1 = Roughness(field, 30, 50, 20, 40);
                 MaxHeightChange(before, field, 30, 50, 20, 40, out _, out float mean);
-                Debug.Log($"[LPW] Erode: roughness {rough0:F3} -> {rough1:F3} after 30 iterations, mean height change {mean:F2} m");
+                Debug.Log($"[Geoshift] Erode: roughness {rough0:F3} -> {rough1:F3} after 30 iterations, mean height change {mean:F2} m");
                 Assert.That(rough1, Is.LessThan(0.6f * rough0), "Clearly smoother");
                 Assert.That(math.abs(mean), Is.LessThan(0.6f), "The volume stays about the same");
             }
@@ -156,7 +156,7 @@ namespace LowPolyWorldbuilder.Tests
                 }
 
                 float slope1 = (TestFields.Height(field, 27, 20) - TestFields.Height(field, 23, 20)) * 0.25f;
-                Debug.Log($"[LPW] Thermal erosion: slope {slope0:F2} -> {slope1:F2} (talus tan 30° = 0.58)");
+                Debug.Log($"[Geoshift] Thermal erosion: slope {slope0:F2} -> {slope1:F2} (talus tan 30° = 0.58)");
                 Assert.That(slope0, Is.GreaterThan(1.4f));
                 Assert.That(slope1, Is.LessThan(0.85f * slope0), "The steep slope slumped");
                 Assert.That(TestFields.Height(field, 25, 20), Is.EqualTo(h0).Within(2.5f));
@@ -177,7 +177,7 @@ namespace LowPolyWorldbuilder.Tests
                 float change = MaxHeightChange(before, field, 15, 45, 10, 30, out _, out _);
                 float rough0 = Roughness(before, 15, 45, 10, 30);
                 float rough1 = Roughness(field, 15, 45, 10, 30);
-                Debug.Log($"[LPW] Naturalize: largest height change {change:F2} m, roughness {rough0:F3} -> {rough1:F3}");
+                Debug.Log($"[Geoshift] Naturalize: largest height change {change:F2} m, roughness {rough0:F3} -> {rough1:F3}");
                 Assert.That(change, Is.LessThanOrEqualTo(0.5f + 0.2f));
                 Assert.That(change, Is.GreaterThan(0.1f), "It changes something");
                 Assert.That(rough1, Is.GreaterThan(rough0 + 0.02f), "More detail than the smooth ground");
@@ -208,7 +208,7 @@ namespace LowPolyWorldbuilder.Tests
                     }
                 }
 
-                Debug.Log($"[LPW] Roughen {kind}: both {min[0]:F2}..{max[0]:F2}, raise mean {mean[1]:F2}, lower mean {mean[2]:F2}");
+                Debug.Log($"[Geoshift] Roughen {kind}: both {min[0]:F2}..{max[0]:F2}, raise mean {mean[1]:F2}, lower mean {mean[2]:F2}");
                 Assert.That(min[0], Is.LessThan(-0.2f), $"{kind} lowers somewhere");
                 Assert.That(max[0], Is.GreaterThan(0.2f), $"{kind} changes the ground");
                 Assert.That(mean[1], Is.GreaterThan(0.1f), $"{kind} raise raises");
@@ -345,7 +345,7 @@ namespace LowPolyWorldbuilder.Tests
                     var center = new float3(20f, 20f, 20f);
                     _runner.Apply(field, StampOp.Create(shape, StampMode.Add, center, quaternion.RotateX(0.3f), size, 0f, 1f));
                     int solid = CountSolid(field);
-                    Debug.Log($"[LPW] Stamp {shape}: {solid} solid voxels, volume {volume:F0}");
+                    Debug.Log($"[Geoshift] Stamp {shape}: {solid} solid voxels, volume {volume:F0}");
                     Assert.That(solid, Is.EqualTo(volume).Within(0.15f * volume), $"{shape} add");
                     Assert.That(field.GetVoxel(new int3(20, 20, 20)).IsSolid, Is.True);
 
@@ -474,7 +474,7 @@ namespace LowPolyWorldbuilder.Tests
                         break;
                 }
 
-                Debug.Log($"[LPW] {tool}: {r.TopologyFlips} topology flips corrected");
+                Debug.Log($"[Geoshift] {tool}: {r.TopologyFlips} topology flips corrected");
                 Assert.That(r.NonFiniteCount, Is.Zero);
                 TestFields.AssertWatertight(field);
             }

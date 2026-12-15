@@ -30,7 +30,7 @@ namespace LowPolyWorldbuilder.Core
     public static class WorldLog
     {
         /// <summary>Prefix written in front of every message.</summary>
-        public const string Prefix = "[LPW]";
+        public const string Prefix = "[Geoshift]";
 
         /// <summary>Compile symbol that enables <see cref="Verbose(string, string, Object)"/> messages.</summary>
         public const string VerboseSymbol = "LPW_LOG_VERBOSE";
@@ -92,7 +92,7 @@ namespace LowPolyWorldbuilder.Core
         /// <returns>For example <c>[LPW:Bake] Baked 12 chunks</c>.</returns>
         public static string Format(WorldLogLevel level, string category, string message)
         {
-            string head = string.IsNullOrEmpty(category) ? Prefix : "[LPW:" + category + "]";
+            string head = string.IsNullOrEmpty(category) ? Prefix : "[Geoshift:" + category + "]";
             return level == WorldLogLevel.Verbose ? head + " (v) " + message : head + " " + message;
         }
     }

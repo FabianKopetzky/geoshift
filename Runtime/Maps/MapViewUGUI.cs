@@ -15,7 +15,7 @@ namespace LowPolyWorldbuilder.Maps
     /// <see cref="MapViewModel"/>, so markers, tiles and clicks land exactly where the UI Toolkit control puts them. Set
     /// <see cref="Circular"/> and <see cref="Interactive"/> to make a minimap.
     /// </summary>
-    [AddComponentMenu("Low Poly Worldbuilder/Map View (uGUI)")]
+    [AddComponentMenu("Geoshift/Map View (uGUI)")]
     [RequireComponent(typeof(RectTransform))]
     public sealed class MapViewUGUI : MonoBehaviour, IDragHandler, IScrollHandler, IPointerClickHandler
     {

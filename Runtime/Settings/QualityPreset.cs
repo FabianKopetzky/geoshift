@@ -12,7 +12,7 @@ namespace LowPolyWorldbuilder.Settings
     /// The asset name is the preset's name for <see cref="WorldRuntimeSettings.ApplyPreset(string)"/>. Low, Medium, High
     /// and Ultra are created with the project settings; any further preset asset is a custom preset.
     /// </remarks>
-    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/Quality Preset", fileName = "QualityPreset", order = 21)]
+    [CreateAssetMenu(menuName = "Geoshift/Quality Preset", fileName = "QualityPreset", order = 21)]
     public sealed class QualityPreset : ScriptableObject
     {
         /// <summary>Names of the built-in presets, lowest first.</summary>

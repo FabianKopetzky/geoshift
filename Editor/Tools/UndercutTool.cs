@@ -21,7 +21,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override float TipFraction => BrushSession.instance.Sculpt.UndercutTip;
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Undercut", false, 25)]
+        [MenuItem("Tools/Geoshift/Undercut", false, 25)]
         public static void Select() => ToolManager.SetActiveTool<UndercutTool>();
 
         /// <inheritdoc/>

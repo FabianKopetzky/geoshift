@@ -19,7 +19,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
         private float _voxelSize = 1f;
 
         /// <summary>Opens the window.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Resample World", false, 39)]
+        [MenuItem("Tools/Geoshift/Resample World", false, 39)]
         public static void Open() => GetWindow<ResampleWindow>("Resample");
 
         private static string BackupFolder(string dataFolder) => dataFolder.TrimEnd('/', '\\') + "~resample_backup";
@@ -104,7 +104,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
                 }
 
                 resampled.Dispose();
-                Debug.Log($"[LPW] Resampled to {newVoxelSize} m: {stats.SourceBricks} -> {stats.NewBricks} bricks in {stats.Milliseconds:F0} ms" + (stats.GroundShifted ? " (ground level moved by up to half a brick)" : ""));
+                Debug.Log($"[Geoshift] Resampled to {newVoxelSize} m: {stats.SourceBricks} -> {stats.NewBricks} bricks in {stats.Milliseconds:F0} ms" + (stats.GroundShifted ? " (ground level moved by up to half a brick)" : ""));
             }
 
             AssetDatabase.SaveAssets();

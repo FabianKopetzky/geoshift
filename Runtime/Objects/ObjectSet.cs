@@ -21,7 +21,7 @@ namespace LowPolyWorldbuilder.Objects
     /// A weighted group of prefabs for the object placement tool (T-31, PO-04, decision T31-0), for example
     /// <i>Boulders</i>: three rock prefabs with their weights and the random rotation and scale to place them with.
     /// </summary>
-    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/Object Set", fileName = "NewObjectSet", order = 22)]
+    [CreateAssetMenu(menuName = "Geoshift/Object Set", fileName = "NewObjectSet", order = 22)]
     public sealed class ObjectSet : ScriptableObject
     {
         /// <summary>The prefabs and their weights.</summary>

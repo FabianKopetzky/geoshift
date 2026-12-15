@@ -405,7 +405,7 @@ namespace LowPolyWorldbuilder.Tests
                 }
 
                 double fillMs = fillSw.Elapsed.TotalMilliseconds;
-                UnityEngine.Debug.Log($"[LPW] T-14 100 m paint dab: median {median:F1} ms, worst {worst:F1} ms. Fill of 512 m field: {accepted:N0} voxels, " +
+                UnityEngine.Debug.Log($"[Geoshift] T-14 100 m paint dab: median {median:F1} ms, worst {worst:F1} ms. Fill of 512 m field: {accepted:N0} voxels, " +
                                       $"{fillResult.BricksWritten:N0} bricks in {fillMs:F0} ms.");
                 Assert.That(median, Is.LessThan(50.0), "100 m dab median");
                 Assert.That(worst, Is.LessThan(100.0), "100 m dab worst");

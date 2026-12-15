@@ -155,7 +155,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
 
             if (shown == 0)
             {
-                _list.Add(new HelpBox(types.Count == 0 ? "No foliage types yet: drop one into Add type (create them with Assets > Create > Low Poly Worldbuilder > Foliage Type from Prefab)." : "No type matches the search.",
+                _list.Add(new HelpBox(types.Count == 0 ? "No foliage types yet: drop one into Add type (create them with Assets > Create > Geoshift > Foliage Type from Prefab)." : "No type matches the search.",
                     HelpBoxMessageType.Info));
             }
 

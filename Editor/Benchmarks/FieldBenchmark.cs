@@ -59,26 +59,26 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const uint Seed = 20261207u;
 
         /// <summary>Runs the benchmark and writes the report. Menu entry for interactive use.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Development/Run Field Benchmark (T-02)")]
+        [MenuItem("Window/Geoshift/Development/Run Field Benchmark (T-02)")]
         public static void RunAndReport()
         {
             WarmUp();
             var results = new[] { Run(3, 2f, false), Run(4, 2f, false), Run(5, 2f, false) };
             string path = WriteReport(results, 2f, "T-02_BrickSize.md");
-            UnityEngine.Debug.Log("[LPW] Field benchmark written to " + path);
+            UnityEngine.Debug.Log("[Geoshift] Field benchmark written to " + path);
         }
 
         /// <summary>
         /// Runs the benchmark at the 1 m target resolution (DECISIONS.md P-3) with 8³ and 16³ bricks
         /// (32³ already fails the budget at 2 m) and writes <c>Docs/Benchmarks/T-02_BrickSize_1m.md</c>.
         /// </summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Development/Run Field Benchmark at 1 m (T-02)")]
+        [MenuItem("Window/Geoshift/Development/Run Field Benchmark at 1 m (T-02)")]
         public static void RunAndReportOneMetre()
         {
             WarmUp();
             var results = new[] { Run(3, 1f, false), Run(3, 1f, true), Run(4, 1f, true) };
             string path = WriteReport(results, 1f, "T-02_BrickSize_1m.md");
-            UnityEngine.Debug.Log("[LPW] Field benchmark written to " + path);
+            UnityEngine.Debug.Log("[Geoshift] Field benchmark written to " + path);
         }
 
         /// <summary>
@@ -205,7 +205,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             sb.AppendLine();
             sb.AppendLine($"Machine: {SystemInfo.processorType}, {SystemInfo.processorCount} threads, " +
                           $"{SystemInfo.systemMemorySize / 1024} GB RAM. Unity {Application.unityVersion}. " +
-                          $"Generated {DateTime.Now:yyyy-MM-dd} by `FieldBenchmark` (menu *Window > Low Poly Worldbuilder > Development*).");
+                          $"Generated {DateTime.Now:yyyy-MM-dd} by `FieldBenchmark` (menu *Window > Geoshift > Development*).");
             sb.AppendLine();
             sb.AppendLine("| Brick | Ground | Stored bricks | Dense | Uniform | Distance / palette / raw blocks | Dense data | Total memory | Generation | Random read | Trilinear sample | Content hash |");
             sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|");

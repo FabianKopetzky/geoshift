@@ -259,7 +259,7 @@ namespace LowPolyWorldbuilder.Tests
         [Test]
         public void TerrainShaderDeclaresTheClipKeywordAndBuildsStripIt()
         {
-            Shader terrain = Shader.Find("LowPolyWorldbuilder/Terrain");
+            Shader terrain = Shader.Find("Geoshift/Terrain");
             Assert.That(terrain, Is.Not.Null);
             Assert.That(Array.Exists(terrain.keywordSpace.keywordNames, k => k == SectionViewController.ClipKeyword), Is.True, "Keyword declared");
             Assert.That(ShaderUtil.ShaderHasError(terrain), Is.False);

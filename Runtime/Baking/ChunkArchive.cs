@@ -100,7 +100,7 @@ namespace LowPolyWorldbuilder.Baking
             {
                 if (stream.Length < HeaderBytes || reader.ReadUInt32() != Magic)
                 {
-                    throw new InvalidDataException("Not a Low Poly Worldbuilder chunk archive: " + path);
+                    throw new InvalidDataException("Not a Geoshift chunk archive: " + path);
                 }
 
                 ushort version = reader.ReadUInt16();

@@ -15,7 +15,7 @@ namespace LowPolyWorldbuilder.Samples.Tickets
     public static class TicketDemoSceneBuilder
     {
         /// <summary>Builds every ticket demo scene.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Development/Rebuild Ticket Demo Scenes")]
+        [MenuItem("Window/Geoshift/Development/Rebuild Ticket Demo Scenes")]
         public static void BuildAll()
         {
             Build("T-00", "Foundation", typeof(T00FoundationDemo));
@@ -93,7 +93,7 @@ namespace LowPolyWorldbuilder.Samples.Tickets
             configure?.Invoke(demo);
 
             EditorSceneManager.SaveScene(scene, path);
-            Debug.Log("[LPW] Built demo scene " + path);
+            Debug.Log("[Geoshift] Built demo scene " + path);
             return path;
         }
 

@@ -54,7 +54,7 @@ namespace LowPolyWorldbuilder.Editor.Zones
         public string Status { get; private set; } = "";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Zones/Zone Tool", false, 60)]
+        [MenuItem("Tools/Geoshift/Zones/Zone Tool", false, 60)]
         public static void Select() => ToolManager.SetActiveTool<ZoneTool>();
 
         /// <summary>Starts drawing a shape of <paramref name="kind"/>.</summary>

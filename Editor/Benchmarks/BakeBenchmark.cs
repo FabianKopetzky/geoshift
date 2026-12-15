@@ -27,7 +27,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const uint Seed = 20261207u;
 
         /// <summary>Runs the benchmark and writes the report.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Development/Run Bake Benchmark (T-16)")]
+        [MenuItem("Window/Geoshift/Development/Run Bake Benchmark (T-16)")]
         public static void RunAndReport()
         {
             string root = Path.Combine(Path.GetTempPath(), "LPW_T16_Bench_" + Guid.NewGuid().ToString("N"));
@@ -140,7 +140,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             Directory.CreateDirectory(folder);
             string path = folder + "/T-16_Bake.md";
             File.WriteAllText(path, string.Join("\n", lines) + "\n");
-            UnityEngine.Debug.Log("[LPW] Bake benchmark written to " + path);
+            UnityEngine.Debug.Log("[Geoshift] Bake benchmark written to " + path);
         }
 
         /// <summary>Entry point for <c>-executeMethod</c>.</summary>
@@ -155,7 +155,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             using (var baker = new WorldBaker(context, cache))
             {
                 BakeStatistics stats = baker.RunToCompletion();
-                UnityEngine.Debug.Log("[LPW] " + stats);
+                UnityEngine.Debug.Log("[Geoshift] " + stats);
                 return stats;
             }
         }

@@ -27,7 +27,7 @@ namespace LowPolyWorldbuilder.Objects
     /// under the world's <c>Objects</c> child. The bake turns every active one into an <see cref="ObjectRecord"/>.
     /// </summary>
     [DisallowMultipleComponent]
-    [AddComponentMenu("Low Poly Worldbuilder/World Object")]
+    [AddComponentMenu("Geoshift/World Object")]
     public sealed class WorldObject : MonoBehaviour
     {
         [SerializeField, HideInInspector] private string _guid = "";

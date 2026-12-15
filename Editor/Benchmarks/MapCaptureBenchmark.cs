@@ -24,7 +24,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const float HalfExtent = 2000f;
 
         /// <summary>Runs the benchmark and writes the report.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Development/Run Map Capture Benchmark (T-36)")]
+        [MenuItem("Window/Geoshift/Development/Run Map Capture Benchmark (T-36)")]
         public static void RunAndReport()
         {
             var ci = CultureInfo.InvariantCulture;
@@ -92,7 +92,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                     string folder = PackagePaths.GetToolPath("Docs/Benchmarks");
                     Directory.CreateDirectory(folder);
                     File.WriteAllText(folder + "/T-36_MapCapture.md", sb.ToString().Replace("\r\n", "\n"));
-                    UnityEngine.Debug.Log("[LPW] Map capture benchmark: " + oneStyle.ToString("F2", ci) + " s one style, " + toAssets.ToString("F1", ci) + " s with assets");
+                    UnityEngine.Debug.Log("[Geoshift] Map capture benchmark: " + oneStyle.ToString("F2", ci) + " s one style, " + toAssets.ToString("F1", ci) + " s with assets");
                 }
                 finally
                 {

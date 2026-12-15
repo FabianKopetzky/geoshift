@@ -250,7 +250,7 @@ namespace LowPolyWorldbuilder.Tests
                 }
 
                 double ms = sw.Elapsed.TotalMilliseconds / rays;
-                UnityEngine.Debug.Log($"[LPW] Raycast on 512 m synthetic terrain: {ms:F4} ms per ray, {hits}/{rays} hits");
+                UnityEngine.Debug.Log($"[Geoshift] Raycast on 512 m synthetic terrain: {ms:F4} ms per ray, {hits}/{rays} hits");
                 Assert.That(hits, Is.GreaterThan(rays / 2));
                 Assert.That(ms, Is.LessThan(0.2), "T-08 gate: under 0.2 ms per raycast");
             }

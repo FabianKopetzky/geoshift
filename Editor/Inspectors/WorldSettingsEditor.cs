@@ -10,7 +10,7 @@ namespace LowPolyWorldbuilder.Editor.Inspectors
     /// <summary>
     /// UI Toolkit inspector of <see cref="WorldSettings"/> (T-21): the runtime-adjustable values grouped as
     /// <see cref="SettingsTable"/> lists them, the quality presets and the start preset. Also used inline by the
-    /// <i>Project Settings &gt; Low Poly Worldbuilder</i> page.
+    /// <i>Project Settings &gt; Geoshift</i> page.
     /// </summary>
     [CustomEditor(typeof(WorldSettings))]
     public sealed class WorldSettingsEditor : UnityEditor.Editor

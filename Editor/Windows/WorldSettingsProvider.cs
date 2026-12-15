@@ -69,27 +69,27 @@ namespace LowPolyWorldbuilder.Editor.Windows
     }
 
     /// <summary>
-    /// The <i>Project Settings &gt; Low Poly Worldbuilder</i> page (UX-01, T-21): the project-wide runtime settings and quality
+    /// The <i>Project Settings &gt; Geoshift</i> page (UX-01, T-21): the project-wide runtime settings and quality
     /// presets (created on first use), and editor options of later tickets.
     /// </summary>
     public static class WorldSettingsProvider
     {
         /// <summary>Settings path of the page.</summary>
-        public const string Path = "Project/Low Poly Worldbuilder";
+        public const string Path = "Project/Geoshift";
 
         [SettingsProvider]
         private static SettingsProvider Create()
         {
             return new SettingsProvider(Path, SettingsScope.Project)
             {
-                label = "Low Poly Worldbuilder",
+                label = "Geoshift",
                 keywords = new[] { "world", "streaming", "radius", "LOD", "quality", "preset", "far distance", "bake" },
                 activateHandler = (search, root) => Build(root),
             };
         }
 
         /// <summary>Opens the page.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Project Settings", priority = 2000)]
+        [MenuItem("Window/Geoshift/Project Settings", priority = 2000)]
         public static void Open() => SettingsService.OpenProjectSettings(Path);
 
         private static void Build(VisualElement root)
@@ -97,7 +97,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
             root.Clear();
             var scroll = new ScrollView { style = { paddingLeft = 10, paddingRight = 10, paddingTop = 4 } };
             root.Add(scroll);
-            scroll.Add(new Label("Low Poly Worldbuilder") { style = { fontSize = 19, unityFontStyleAndWeight = FontStyle.Bold, marginBottom = 6 } });
+            scroll.Add(new Label("Geoshift") { style = { fontSize = 19, unityFontStyleAndWeight = FontStyle.Bold, marginBottom = 6 } });
 
             scroll.Add(new Label("Runtime settings") { style = { unityFontStyleAndWeight = FontStyle.Bold, fontSize = 14, marginTop = 4 } });
             WorldSettings settings = WorldSettingsAssets.FindProjectSettings();
@@ -143,7 +143,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
             var build = new Toggle("Bake on build") { value = s.BakeOnBuild, tooltip = "Bake the worlds a player build uses before building. Off: the build fails if a world was never baked." };
             build.RegisterValueChangedCallback(e => s.BakeOnBuild = e.newValue);
             var preview = new Slider("Preview view distance", 0.1f, 2f) { value = s.PreviewViewDistanceScale, showInputField = true,
-                tooltip = "Scales the view distances of the Streaming Preview (Window > Low Poly Worldbuilder > Streaming Preview)." };
+                tooltip = "Scales the view distances of the Streaming Preview (Window > Geoshift > Streaming Preview)." };
             preview.RegisterValueChangedCallback(e => s.PreviewViewDistanceScale = e.newValue);
             page.Add(bake);
             page.Add(stream);

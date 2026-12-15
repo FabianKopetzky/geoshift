@@ -103,7 +103,7 @@ namespace LowPolyWorldbuilder.Tests
                     yield return Settle(world);
                     int[] before = CheckRings(world, policy, half);
                     TerrainVisualLayer layer = world.TerrainLayer;
-                    var report = new StringBuilder("[LPW] LOD rings at the origin:");
+                    var report = new StringBuilder("[Geoshift] LOD rings at the origin:");
                     long sum = 0;
                     for (int lod = 0; lod < Levels; lod++)
                     {
@@ -217,7 +217,7 @@ namespace LowPolyWorldbuilder.Tests
                         }
                     }
 
-                    var report = new StringBuilder("[LPW] Seam renders:");
+                    var report = new StringBuilder("[Geoshift] Seam renders:");
                     var failed = new System.Collections.Generic.List<string>();
                     long total = 0;
                     foreach (var view in views)

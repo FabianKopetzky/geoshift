@@ -23,7 +23,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
         [SerializeField] private float _baseHeight;
 
         /// <summary>Opens the wizard.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/New World...", priority = 0)]
+        [MenuItem("Tools/Geoshift/New World...", priority = 0)]
         public static void Open()
         {
             var window = GetWindow<WorldSetupWizard>(true, "New Low Poly World");

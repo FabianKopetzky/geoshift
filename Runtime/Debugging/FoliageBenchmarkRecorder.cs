@@ -214,7 +214,7 @@ namespace LowPolyWorldbuilder.Debugging
                 Debug.LogException(e);
             }
 
-            Debug.Log("[LPW] Foliage benchmark:\n" + text);
+            Debug.Log("[Geoshift] Foliage benchmark:\n" + text);
             Done = true;
             if (_quitWhenDone && !Application.isEditor)
             {

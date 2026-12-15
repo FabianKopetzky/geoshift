@@ -21,7 +21,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         private readonly YawBoxHandle _box = new YawBoxHandle();
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Paint/Surface Classes", false, 47)]
+        [MenuItem("Tools/Geoshift/Paint/Surface Classes", false, 47)]
         public static void Select() => ToolManager.SetActiveTool<SurfaceClassesTool>();
 
         /// <inheritdoc/>

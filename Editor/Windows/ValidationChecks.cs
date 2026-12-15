@@ -604,7 +604,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
     public sealed class ShaderSupportCheck : IValidationCheck
     {
         /// <summary>Name of the converted foliage shader (instancing and wind built in).</summary>
-        public const string FoliageShaderName = "LowPolyWorldbuilder/FoliageLit";
+        public const string FoliageShaderName = "Geoshift/FoliageLit";
 
         /// <inheritdoc/>
         public string Name => "Shader support";

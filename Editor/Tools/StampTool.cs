@@ -53,7 +53,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override string UndoName => "Stamp Terrain";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Stamp", false, 35)]
+        [MenuItem("Tools/Geoshift/Stamp", false, 35)]
         public static void Select() => ToolManager.SetActiveTool<StampTool>();
 
         /// <summary>Places the stamp.</summary>

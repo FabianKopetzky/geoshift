@@ -41,7 +41,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override string UndoName => "Erode Terrain";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Erode", false, 31)]
+        [MenuItem("Tools/Geoshift/Erode", false, 31)]
         public static void Select() => ToolManager.SetActiveTool<ErodeTool>();
 
         /// <summary>Creates one iteration for a placed brush with the current settings.</summary>

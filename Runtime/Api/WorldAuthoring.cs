@@ -10,7 +10,7 @@ namespace LowPolyWorldbuilder
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
-    [AddComponentMenu("Low Poly Worldbuilder/World Authoring")]
+    [AddComponentMenu("Geoshift/World Authoring")]
     public sealed class WorldAuthoring : MonoBehaviour
     {
         [SerializeField] private WorldAsset _asset;

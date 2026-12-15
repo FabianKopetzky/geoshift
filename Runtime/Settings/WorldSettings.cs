@@ -10,10 +10,10 @@ namespace LowPolyWorldbuilder.Settings
     /// </summary>
     /// <remarks>
     /// One project-wide asset lives at <c>Resources/LowPolyWorldbuilderSettings</c> (created and edited on
-    /// <i>Project Settings &gt; Low Poly Worldbuilder</i>, saved under <c>Assets/_WorldData/Resources/</c>). A world asset or a World
+    /// <i>Project Settings &gt; Geoshift</i>, saved under <c>Assets/_WorldData/Resources/</c>). A world asset or a World
     /// Bootstrap may reference another <see cref="WorldSettings"/> asset to override it (product owner 2026-12-09).
     /// </remarks>
-    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/World Settings", fileName = "WorldSettings", order = 20)]
+    [CreateAssetMenu(menuName = "Geoshift/World Settings", fileName = "WorldSettings", order = 20)]
     public sealed class WorldSettings : ScriptableObject
     {
         /// <summary>Resources path of the project-wide settings asset.</summary>

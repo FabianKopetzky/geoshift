@@ -203,7 +203,7 @@ namespace LowPolyWorldbuilder.Tests
                         }
                     }
 
-                    Debug.Log($"[LPW] Duplicate: worst height difference between original and copy {worst:F2} m");
+                    Debug.Log($"[Geoshift] Duplicate: worst height difference between original and copy {worst:F2} m");
                     Assert.That(worst, Is.LessThan(0.5f));
                     Assert.That(TestFields.Height(field, 70, 30, 50f), Is.GreaterThan(Mountain(new float2(30f, 30f)) - 0.6f), "The summit arrived");
                 }
@@ -231,7 +231,7 @@ namespace LowPolyWorldbuilder.Tests
                         }
                     }
 
-                    Debug.Log($"[LPW] Mirror: worst difference {worst:F2} m");
+                    Debug.Log($"[Geoshift] Mirror: worst difference {worst:F2} m");
                     Assert.That(worst, Is.LessThan(0.5f));
                 }
             }
@@ -330,7 +330,7 @@ namespace LowPolyWorldbuilder.Tests
                 using (TerrainField fine = FieldResampler.Resample(coarse, 1f, _scope, out ResampleStats up))
                 using (TerrainField back = FieldResampler.Resample(fine, 2f, _scope, out ResampleStats down))
                 {
-                    Debug.Log($"[LPW] Resample 2 m to 1 m: {up.SourceBricks} -> {up.NewBricks} bricks in {up.Milliseconds:F0} ms; back {down.NewBricks} bricks in {down.Milliseconds:F0} ms");
+                    Debug.Log($"[Geoshift] Resample 2 m to 1 m: {up.SourceBricks} -> {up.NewBricks} bricks in {up.Milliseconds:F0} ms; back {down.NewBricks} bricks in {down.Milliseconds:F0} ms");
                     Assert.That(fine.VoxelSize, Is.EqualTo(1f));
                     Assert.That(back.VoxelSize, Is.EqualTo(2f));
                     float[] fineHeights = Heights(fine, 1f);
@@ -343,7 +343,7 @@ namespace LowPolyWorldbuilder.Tests
                         worstBack = math.max(worstBack, math.abs(backHeights[i] - original[i]));
                     }
 
-                    Debug.Log($"[LPW] Resample: worst height change 2 -> 1 m {worstFine:F2} m, round trip {worstBack:F2} m");
+                    Debug.Log($"[Geoshift] Resample: worst height change 2 -> 1 m {worstFine:F2} m, round trip {worstBack:F2} m");
                     Assert.That(worstFine, Is.LessThan(2f), "Within one coarse voxel");
                     Assert.That(worstBack, Is.LessThan(2f), "Within one coarse voxel");
                     Assert.That(fine.BrickCount, Is.GreaterThan(coarse.BrickCount));

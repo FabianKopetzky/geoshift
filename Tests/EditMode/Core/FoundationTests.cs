@@ -25,9 +25,9 @@ namespace LowPolyWorldbuilder.Tests
         [Test]
         public void LogFormatUsesPrefixAndCategory()
         {
-            Assert.That(WorldLog.Format(WorldLogLevel.Info, null, "hi"), Is.EqualTo("[LPW] hi"));
-            Assert.That(WorldLog.Format(WorldLogLevel.Warning, "Bake", "hi"), Is.EqualTo("[LPW:Bake] hi"));
-            Assert.That(WorldLog.Format(WorldLogLevel.Verbose, "Bake", "hi"), Is.EqualTo("[LPW:Bake] (v) hi"));
+            Assert.That(WorldLog.Format(WorldLogLevel.Info, null, "hi"), Is.EqualTo("[Geoshift] hi"));
+            Assert.That(WorldLog.Format(WorldLogLevel.Warning, "Bake", "hi"), Is.EqualTo("[Geoshift:Bake] hi"));
+            Assert.That(WorldLog.Format(WorldLogLevel.Verbose, "Bake", "hi"), Is.EqualTo("[Geoshift:Bake] (v) hi"));
         }
 
         [Test]

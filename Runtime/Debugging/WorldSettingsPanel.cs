@@ -14,7 +14,7 @@ namespace LowPolyWorldbuilder.Debugging
     /// A development tool, not a game options menu: it draws with IMGUI, which allocates a little per frame while it is
     /// shown. Hidden, it draws nothing. It needs no input package (keys are read from IMGUI events).
     /// </remarks>
-    [AddComponentMenu("Low Poly Worldbuilder/World Settings Panel")]
+    [AddComponentMenu("Geoshift/World Settings Panel")]
     public sealed class WorldSettingsPanel : MonoBehaviour
     {
         [SerializeField, Tooltip("World to edit; empty uses the first World Bootstrap's world, else the first loaded world.")]

@@ -32,7 +32,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override string UndoName => "Flatten Terrain";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Flatten", false, 22)]
+        [MenuItem("Tools/Geoshift/Flatten", false, 22)]
         public static void Select() => ToolManager.SetActiveTool<FlattenTool>();
 
         /// <summary>Sets the plane (as a first click would).</summary>

@@ -41,7 +41,7 @@ namespace LowPolyWorldbuilder.Tests
             }
 
             double average = stopwatch.Elapsed.TotalMilliseconds / frames;
-            UnityEngine.Debug.Log($"[LPW] T-04 carve demo: {average:F2} ms per frame on average, worst {worst:F2} ms ({frames} frames).");
+            UnityEngine.Debug.Log($"[Geoshift] T-04 carve demo: {average:F2} ms per frame on average, worst {worst:F2} ms ({frames} frames).");
             Assert.That(average, Is.LessThan(1000.0 / 60.0), "Average frame time in milliseconds");
         }
     }

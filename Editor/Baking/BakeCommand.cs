@@ -60,7 +60,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
             List<WorldAsset> worlds = FindWorlds(names);
             if (worlds.Count == 0)
             {
-                Debug.LogError("[LPW] BakeCommand: no world found" + (names.Count > 0 ? " for " + string.Join(", ", names) : " in the project") + ".");
+                Debug.LogError("[Geoshift] BakeCommand: no world found" + (names.Count > 0 ? " for " + string.Join(", ", names) : " in the project") + ".");
                 return 2;
             }
 
@@ -79,7 +79,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                     string problem = stats.Cancelled ? "bake cancelled" : Validate(archive, out int entries);
                     if (problem != null)
                     {
-                        Debug.LogError("[LPW] BakeCommand: " + world.name + ": " + problem);
+                        Debug.LogError("[Geoshift] BakeCommand: " + world.name + ": " + problem);
                         failed++;
                         continue;
                     }
@@ -90,7 +90,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                         File.Copy(archive, Path.Combine(output, world.Guid + ".lpwa"), true);
                     }
 
-                    Debug.Log("[LPW] BakeCommand: " + world.name + " OK, " + stats.DirtyChunks + " of " + stats.TotalChunks + " chunks baked in " +
+                    Debug.Log("[Geoshift] BakeCommand: " + world.name + " OK, " + stats.DirtyChunks + " of " + stats.TotalChunks + " chunks baked in " +
                               stats.TotalSeconds.ToString("0.00") + " s, archive " + (new FileInfo(archive).Length / 1048576.0).ToString("0.0") + " MB");
                 }
                 catch (Exception e)

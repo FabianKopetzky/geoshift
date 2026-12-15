@@ -9,7 +9,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
 {
     /// <summary>
     /// Bake window, first version (T-16): chunk size, Bake, Clean, progress with cancel, and the last bake's statistics.
-    /// Menu: Tools > Low Poly Worldbuilder > Bake.
+    /// Menu: Tools > Geoshift > Bake.
     /// </summary>
     public sealed class BakeWindow : EditorWindow
     {
@@ -20,10 +20,10 @@ namespace LowPolyWorldbuilder.Editor.Windows
         private WorldAsset _reportFor;
 
         /// <summary>Opens the window.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Bake", priority = 20)]
+        [MenuItem("Tools/Geoshift/Bake", priority = 20)]
         public static void Open()
         {
-            var window = GetWindow<BakeWindow>("LPW Bake");
+            var window = GetWindow<BakeWindow>("Geoshift Bake");
             window.minSize = new Vector2(360, 260);
         }
 

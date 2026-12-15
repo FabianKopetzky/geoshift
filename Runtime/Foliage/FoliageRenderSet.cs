@@ -264,7 +264,7 @@ namespace LowPolyWorldbuilder.Foliage
                 }
 
                 // BatchRendererGroup cannot draw it: fall back to the foliage shader without wind.
-                Debug.LogWarning("[LPW] Foliage material '" + source.name + "' has Custom wind but its shader does not support DOTS instancing; drawing it with the foliage shader without wind.");
+                Debug.LogWarning("[Geoshift] Foliage material '" + source.name + "' has Custom wind but its shader does not support DOTS instancing; drawing it with the foliage shader without wind.");
                 wind = default;
             }
 

@@ -220,7 +220,7 @@ namespace LowPolyWorldbuilder.Tests
                         }
 
                         Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                            "[LPW] 50 load/unload cycles: managed {0:N0} -> {1:N0} bytes, native {2:N0} -> {3:N0} bytes, meshes {4} -> {5}, objects {6} -> {7}",
+                            "[Geoshift] 50 load/unload cycles: managed {0:N0} -> {1:N0} bytes, native {2:N0} -> {3:N0} bytes, meshes {4} -> {5}, objects {6} -> {7}",
                             managedBase, managed, nativeBase, native, meshesBase, meshes, objectsBase, objects));
                         Assert.That(managed, Is.LessThanOrEqualTo(managedBase * 1.01), "managed memory within 1%");
                         Assert.That(native, Is.LessThanOrEqualTo(nativeBase * 1.01), "native memory within 1%");
@@ -375,13 +375,13 @@ namespace LowPolyWorldbuilder.Tests
                         }
 
                         Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                            "[LPW] 5 km flight at {0} m/frame: worst streaming tick {1:F2} ms during warm-up (scan {6:F2}, poll {7:F2}, start {8:F2}, " +
+                            "[Geoshift] 5 km flight at {0} m/frame: worst streaming tick {1:F2} ms during warm-up (scan {6:F2}, poll {7:F2}, start {8:F2}, " +
                             "activate {9:F2}), {2:F2} ms after (budget 2 ms), mean {3:F3} ms; GC in the measured pass {4:N0} bytes, in the control " +
                             "pass without streaming {5:N0} bytes; {10} renderers, {11} load buffers, {12} active chunks; distant terrain worst tick {13:F2} ms, {14} tiles.",
                             step, worstOut, worstBack, total / frames, allocatedMeasured, allocatedControl, worstPhases.x, worstPhases.y, worstPhases.z,
                             worstPhases.w, world.TerrainLayer.Renderers.CountAll, world.TerrainLayer.ChunkDataCount,
                             world.Streamer.CountInState(world.TerrainLayerIndex, ChunkState.Active), worstFar, world.FarLayer.LoadedTileCount));
-                        Debug.Log("[LPW] worst warm-up tick at frame " + worstFrame + ", x " + worstX + "; ticks above 2.5 ms: " + string.Join("; ", spikes));
+                        Debug.Log("[Geoshift] worst warm-up tick at frame " + worstFrame + ", x " + worstX + "; ticks above 2.5 ms: " + string.Join("; ", spikes));
                         // Per frame: the editor allocates a few hundred bytes in a handful of frames when run in the
                         // full suite (also before T-20, source outside the streaming code; BACKLOG). Streaming garbage
                         // would show in every streaming frame: the median frame must equal the control's, outliers
@@ -404,10 +404,10 @@ namespace LowPolyWorldbuilder.Tests
                             clippedControl += Math.Min(controlFrames[f], controlHigh + 128);
                         }
 
-                        Debug.Log("[LPW] Flight GC outlier frames (bytes): " + string.Join(", ", outlierLog));
+                        Debug.Log("[Geoshift] Flight GC outlier frames (bytes): " + string.Join(", ", outlierLog));
 
                         Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                            "[LPW] Flight GC per frame: median {0} B (control {1} B), {2} of {3} frames above the control's highest frame ({4} B)",
+                            "[Geoshift] Flight GC per frame: median {0} B (control {1} B), {2} of {3} frames above the control's highest frame ({4} B)",
                             medianMeasured, medianControl, outliers, measuredCount, controlHigh));
                         Assert.That(medianMeasured, Is.LessThanOrEqualTo(medianControl + 16), "no GC allocation per streaming frame");
                         Assert.That(outliers, Is.LessThanOrEqualTo(measuredCount / 50), "allocating frames are rare (editor noise)");
@@ -420,7 +420,7 @@ namespace LowPolyWorldbuilder.Tests
                         // + 128 B: a small per-load allocation stays below the clip and counts fully, a large one makes every load
                         // frame an outlier (asserted above), and the few editor spikes of full-suite runs (up to 4.6 KB in 2 to 9
                         // frames, never when run alone) no longer decide the total (DECISIONS T22-12).
-                        Debug.Log(string.Format(CultureInfo.InvariantCulture, "[LPW] Flight GC clipped total: measured {0:N0} B, control {1:N0} B",
+                        Debug.Log(string.Format(CultureInfo.InvariantCulture, "[Geoshift] Flight GC clipped total: measured {0:N0} B, control {1:N0} B",
                             clippedMeasured, clippedControl));
                         Assert.That(clippedMeasured, Is.LessThanOrEqualTo(clippedControl + 8192), "no GC allocation by streaming after warm-up");
                     }

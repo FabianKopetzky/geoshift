@@ -6,7 +6,7 @@ namespace LowPolyWorldbuilder.Dynamics
     /// Defaults of dynamic objects (T-32, DY-03, DY-04): unload policies per mode, the pin detail of Keep Chunk Loaded, and
     /// the membership schedule. Assign one in <c>WorldLoadOptions.DynamicProfile</c>; without one the defaults apply.
     /// </summary>
-    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/Dynamic Profile", fileName = "DynamicProfile", order = 30)]
+    [CreateAssetMenu(menuName = "Geoshift/Dynamic Profile", fileName = "DynamicProfile", order = 30)]
     public sealed class DynamicProfile : ScriptableObject
     {
         /// <summary>Policy of Tracked objects without their own. Default Freeze.</summary>

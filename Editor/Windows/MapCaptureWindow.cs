@@ -9,7 +9,7 @@ using UnityEngine;
 namespace LowPolyWorldbuilder.Editor.Windows
 {
     /// <summary>
-    /// Window > Low Poly Worldbuilder > Map Capture (MM-01, T-36): choose the region, resolution, styles and contour lines,
+    /// Window > Geoshift > Map Capture (MM-01, T-36): choose the region, resolution, styles and contour lines,
     /// and render the loaded world into tiled textures and a <see cref="MapAsset"/>.
     /// </summary>
     public sealed class MapCaptureWindow : EditorWindow
@@ -28,7 +28,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
         private Vector2 _scroll;
 
         /// <summary>Opens the window.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Map Capture")]
+        [MenuItem("Window/Geoshift/Map Capture")]
         public static void Open() => GetWindow<MapCaptureWindow>("Map Capture");
 
         internal void OnGUI()

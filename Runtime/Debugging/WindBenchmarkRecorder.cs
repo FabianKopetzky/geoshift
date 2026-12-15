@@ -238,7 +238,7 @@ namespace LowPolyWorldbuilder.Debugging
                 Debug.LogException(e);
             }
 
-            Debug.Log("[LPW] Wind benchmark:\n" + text);
+            Debug.Log("[Geoshift] Wind benchmark:\n" + text);
             Done = true;
             if (_quitWhenDone && !Application.isEditor)
             {

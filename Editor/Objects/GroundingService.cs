@@ -208,7 +208,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
             }
 
             string notice = found == 1 ? "1 grounded object is now floating or buried." : found + " grounded objects are now floating or buried.";
-            Debug.Log("[LPW] " + notice + " See Tools > Low Poly Worldbuilder > Objects > Grounding.");
+            Debug.Log("[Geoshift] " + notice + " See Tools > Geoshift > Objects > Grounding.");
             SceneView view = SceneView.lastActiveSceneView;
             if (view != null)
             {
@@ -225,7 +225,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
         private Vector2 _scroll;
 
         /// <summary>Opens the window.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Objects/Grounding", priority = 220)]
+        [MenuItem("Tools/Geoshift/Objects/Grounding", priority = 220)]
         public static void Open() => GetWindow<GroundingWindow>(false, "Grounding", true);
 
         /// <summary>Shows the window without taking focus (after a stroke found issues).</summary>

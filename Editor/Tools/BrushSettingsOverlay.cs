@@ -59,7 +59,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
             List<BrushDefinition> brushes = BrushLibrary.FindAll();
             if (brushes.Count == 0)
             {
-                root.Add(new HelpBox("No brush assets found. Run Window > Low Poly Worldbuilder > Development > Rebuild Default Brushes.", HelpBoxMessageType.Warning));
+                root.Add(new HelpBox("No brush assets found. Run Window > Geoshift > Development > Rebuild Default Brushes.", HelpBoxMessageType.Warning));
             }
             else
             {

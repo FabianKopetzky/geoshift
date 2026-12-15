@@ -20,10 +20,10 @@ namespace LowPolyWorldbuilder.Maps
 
     /// <summary>
     /// A kind of map marker (MM-03, T-37): icon, colour, label style, category, zoom visibility, clamp-to-edge and
-    /// rotate-with-owner. Create with <i>Assets > Create > Low Poly Worldbuilder > Map Marker Type</i> and list it on the
+    /// rotate-with-owner. Create with <i>Assets > Create > Geoshift > Map Marker Type</i> and list it on the
     /// <see cref="MapAsset"/>. Zoom is screen pixels per map pixel (1 = the capture's own resolution).
     /// </summary>
-    [CreateAssetMenu(fileName = "MapMarkerType", menuName = "Low Poly Worldbuilder/Map Marker Type")]
+    [CreateAssetMenu(fileName = "MapMarkerType", menuName = "Geoshift/Map Marker Type")]
     public sealed class MapMarkerType : ScriptableObject
     {
         /// <summary>Icon sprite (none for a text label).</summary>

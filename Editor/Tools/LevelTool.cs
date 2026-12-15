@@ -21,7 +21,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override string UndoName => "Level Terrain";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Level", false, 23)]
+        [MenuItem("Tools/Geoshift/Level", false, 23)]
         public static void Select() => ToolManager.SetActiveTool<LevelTool>();
 
         /// <summary>Creates the level op for a placed brush with the current settings.</summary>

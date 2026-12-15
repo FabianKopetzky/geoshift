@@ -55,7 +55,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override string UndoName => "Build Cliff";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Cliff", false, 27)]
+        [MenuItem("Tools/Geoshift/Cliff", false, 27)]
         public static void Select() => ToolManager.SetActiveTool<CliffTool>();
 
         /// <summary>Builds the cliff op of the current line, fitted to the terrain of <paramref name="field"/>, or false with fewer than two nodes.</summary>

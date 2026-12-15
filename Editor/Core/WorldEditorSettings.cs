@@ -6,7 +6,7 @@ namespace LowPolyWorldbuilder.Editor.Core
     /// <summary>
     /// Project-wide editor options of the tool (T-22): what happens on entering Play Mode and on player builds, and the
     /// Streaming Preview's view distance. Stored in <c>ProjectSettings/LowPolyWorldbuilderEditor.asset</c> and shown on
-    /// <i>Project Settings &gt; Low Poly Worldbuilder</i>.
+    /// <i>Project Settings &gt; Geoshift</i>.
     /// </summary>
     [FilePath("ProjectSettings/LowPolyWorldbuilderEditor.asset", FilePathAttribute.Location.ProjectFolder)]
     public sealed class WorldEditorSettings : ScriptableSingleton<WorldEditorSettings>

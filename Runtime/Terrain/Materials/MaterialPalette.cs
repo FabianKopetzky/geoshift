@@ -114,7 +114,7 @@ namespace LowPolyWorldbuilder.Terrain.Materials
     /// Indices are stable: tools and saved worlds refer to entries by position. The default palette keeps the indices
     /// the earlier tickets use (0 default, 1 grass, 2 rock, 3 cave rock, 4 sand, 5 snow, 6 dirt, 7 moss).
     /// </remarks>
-    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/Material Palette", fileName = "NewMaterialPalette", order = 1)]
+    [CreateAssetMenu(menuName = "Geoshift/Material Palette", fileName = "NewMaterialPalette", order = 1)]
     public sealed class MaterialPalette : ScriptableObject
     {
         /// <summary>Largest number of entries (material indices 0 to 31).</summary>

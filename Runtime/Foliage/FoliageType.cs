@@ -61,10 +61,10 @@ namespace LowPolyWorldbuilder.Foliage
 
     /// <summary>
     /// A foliage type (FO-01, FO-02): one or more weighted prefab variants plus every placement and rendering setting.
-    /// Create one from a prefab with <i>Assets &gt; Create &gt; Low Poly Worldbuilder &gt; Foliage Type from Prefab</i>.
+    /// Create one from a prefab with <i>Assets &gt; Create &gt; Geoshift &gt; Foliage Type from Prefab</i>.
     /// Instances refer to a type through the world's type table, keyed by <see cref="Guid"/>.
     /// </summary>
-    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/Foliage Type", fileName = "NewFoliageType", order = 20)]
+    [CreateAssetMenu(menuName = "Geoshift/Foliage Type", fileName = "NewFoliageType", order = 20)]
     public sealed class FoliageType : ScriptableObject
     {
         [SerializeField, HideInInspector] private string _guid = "";

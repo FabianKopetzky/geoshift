@@ -135,7 +135,7 @@ namespace LowPolyWorldbuilder.Tests
                 }
             }
 
-            Debug.Log($"[LPW] Duplicate with extras: worst height difference {worst:F2} m, foliage {foliageBefore} -> {_context.Foliage.Count}");
+            Debug.Log($"[Geoshift] Duplicate with extras: worst height difference {worst:F2} m, foliage {foliageBefore} -> {_context.Foliage.Count}");
             Assert.That(worst, Is.LessThan(0.5f));
 
             // Foliage: every instance inside arrived, the outside one did not move.
@@ -209,7 +209,7 @@ namespace LowPolyWorldbuilder.Tests
                 }
             }
 
-            Debug.Log($"[LPW] Mirror with foliage: worst height difference {worst:F2} m");
+            Debug.Log($"[Geoshift] Mirror with foliage: worst height difference {worst:F2} m");
             Assert.That(worst, Is.LessThan(0.5f));
         }
 

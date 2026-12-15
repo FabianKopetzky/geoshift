@@ -11,7 +11,7 @@ namespace LowPolyWorldbuilder
     /// position the zone with the highest priority decides; the wanted sound fades in while the others fade out at the same
     /// rate, over <see cref="FadeSeconds"/> (a linear ramp per frame, no clicks). Silent sounds are stopped.
     /// </summary>
-    [AddComponentMenu("Low Poly Worldbuilder/Zone Ambience")]
+    [AddComponentMenu("Geoshift/Zone Ambience")]
     public sealed class ZoneAmbience : MonoBehaviour
     {
         /// <summary>One ambient sound.</summary>

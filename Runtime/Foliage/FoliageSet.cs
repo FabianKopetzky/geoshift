@@ -20,7 +20,7 @@ namespace LowPolyWorldbuilder.Foliage
     /// A group of foliage types with ratios (FO-03), for example <i>Forest Floor</i>: grass, ferns, flowers and
     /// mushrooms, so one stroke paints a natural mix.
     /// </summary>
-    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/Foliage Set", fileName = "NewFoliageSet", order = 21)]
+    [CreateAssetMenu(menuName = "Geoshift/Foliage Set", fileName = "NewFoliageSet", order = 21)]
     public sealed class FoliageSet : ScriptableObject
     {
         /// <summary>The types and their ratios.</summary>

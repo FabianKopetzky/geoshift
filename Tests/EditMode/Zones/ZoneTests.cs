@@ -306,7 +306,7 @@ namespace LowPolyWorldbuilder.Tests
                 collected = GC.CollectionCount(0) - collections;
             }
 
-            UnityEngine.Debug.Log($"[LPW] Zone queries with 200 zones: GetFloat {getFloatMicros:F2} µs, GetString/GetZoneAt {mixedMicros:F2} µs average over {Iterations} (sink {sink}).");
+            UnityEngine.Debug.Log($"[Geoshift] Zone queries with 200 zones: GetFloat {getFloatMicros:F2} µs, GetString/GetZoneAt {mixedMicros:F2} µs average over {Iterations} (sink {sink}).");
             Assert.That(getFloatMicros, Is.LessThan(5.0));
             Assert.That(mixedMicros, Is.LessThan(5.0));
             Assert.That(collected, Is.EqualTo(0), "queries allocate nothing");

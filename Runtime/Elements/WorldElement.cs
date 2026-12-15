@@ -11,7 +11,7 @@ namespace LowPolyWorldbuilder.Elements
     /// <see cref="EffectDistance"/> and can be prewarmed.
     /// </summary>
     [DisallowMultipleComponent]
-    [AddComponentMenu("Low Poly Worldbuilder/World Element")]
+    [AddComponentMenu("Geoshift/World Element")]
     public sealed class WorldElement : MonoBehaviour
     {
         [SerializeField, Tooltip("With chunk (default), By distance (loads within Load Distance of the player, regardless of chunks), or Always.")]

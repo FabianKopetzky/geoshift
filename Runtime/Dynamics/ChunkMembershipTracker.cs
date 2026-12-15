@@ -175,7 +175,7 @@ namespace LowPolyWorldbuilder.Dynamics
 
     /// <summary>
     /// The generic freeze of a dynamic object (DY-03, product owner T32-0): rigidbodies become kinematic with their velocities
-    /// saved; renderers, colliders and behaviours (animators and the object's scripts, not Low Poly Worldbuilder components)
+    /// saved; renderers, colliders and behaviours (animators and the object's scripts, not Geoshift components)
     /// are disabled. <see cref="IWorldFreezable"/> components get callbacks and may replace the generic part.
     /// <see cref="Resume"/> restores exactly what was changed.
     /// </summary>

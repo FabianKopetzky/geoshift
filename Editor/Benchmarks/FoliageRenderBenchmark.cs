@@ -91,12 +91,12 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         }
 
         /// <summary>Creates the world, bakes, builds and runs the player and writes the report. True on success.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Development/Run Foliage Render Benchmark (T-24)")]
+        [MenuItem("Window/Geoshift/Development/Run Foliage Render Benchmark (T-24)")]
         public static bool Run()
         {
             if (!FoliagePackAssets.Available)
             {
-                Debug.LogError("[LPW] Foliage benchmark: the Low Poly Nature Pack - Lite is not imported.");
+                Debug.LogError("[Geoshift] Foliage benchmark: the Low Poly Nature Pack - Lite is not imported.");
                 return false;
             }
 
@@ -110,7 +110,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             log.AppendLine("BakeCommand exit code " + bake + " at " + Seconds(clock) + " s");
             if (bake != 0)
             {
-                Debug.LogError("[LPW] Foliage benchmark: bake failed.\n" + log);
+                Debug.LogError("[Geoshift] Foliage benchmark: bake failed.\n" + log);
                 return false;
             }
 
@@ -126,7 +126,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             });
             if (report == null || report.summary.result != BuildResult.Succeeded)
             {
-                Debug.LogError("[LPW] Foliage benchmark: build failed.\n" + log);
+                Debug.LogError("[Geoshift] Foliage benchmark: build failed.\n" + log);
                 return false;
             }
 
@@ -147,7 +147,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                 if (player == null || !player.WaitForExit(8 * 60 * 1000))
                 {
                     player?.Kill();
-                    Debug.LogError("[LPW] Foliage benchmark: the player did not finish.\n" + log);
+                    Debug.LogError("[Geoshift] Foliage benchmark: the player did not finish.\n" + log);
                     return false;
                 }
             }
@@ -160,7 +160,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             }
 
             WriteReport(result, instances, types, log.ToString());
-            Debug.Log("[LPW] Foliage benchmark:\n" + log + result);
+            Debug.Log("[Geoshift] Foliage benchmark:\n" + log + result);
             return !result.Contains("ERROR");
         }
 

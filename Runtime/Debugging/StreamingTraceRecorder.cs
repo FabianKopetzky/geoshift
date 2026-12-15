@@ -19,7 +19,7 @@ namespace LowPolyWorldbuilder.Debugging
     /// Point the World Bootstrap's interest at this object. The output path comes from the command line
     /// (<c>-lpwTrace &lt;path&gt;</c>) or <see cref="OutputPath"/>; with <see cref="QuitWhenDone"/> a player exits afterwards.
     /// </remarks>
-    [AddComponentMenu("Low Poly Worldbuilder/Streaming Trace Recorder")]
+    [AddComponentMenu("Geoshift/Streaming Trace Recorder")]
     public sealed class StreamingTraceRecorder : MonoBehaviour
     {
         /// <summary>Command-line argument naming the output file.</summary>
@@ -212,7 +212,7 @@ namespace LowPolyWorldbuilder.Debugging
                 }
 
                 File.WriteAllText(path, trace);
-                Debug.Log("[LPW] Streaming trace written to " + path);
+                Debug.Log("[Geoshift] Streaming trace written to " + path);
             }
             catch (Exception e)
             {

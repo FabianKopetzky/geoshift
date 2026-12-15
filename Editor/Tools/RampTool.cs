@@ -40,7 +40,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override string UndoName => "Build Path";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Path Ramp", false, 34)]
+        [MenuItem("Tools/Geoshift/Path Ramp", false, 34)]
         public static void Select() => ToolManager.SetActiveTool<RampTool>();
 
         /// <summary>Builds the op of the current line, or false with fewer than two nodes.</summary>

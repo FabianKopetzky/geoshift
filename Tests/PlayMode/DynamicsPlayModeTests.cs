@@ -136,7 +136,7 @@ namespace LowPolyWorldbuilder.Tests
 
                 Assert.That(worstDepth, Is.LessThan(1.5f), "no rigidbody sank through the ground (collision follows the surface within the voxel) (worst cycle " + worstStep + ")");
                 Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                    "[LPW] T-32 guard: {0} spawns + {1} teleports ({2} into unloaded areas), {3} held until collision was ready, worst depth {4:F2} m.",
+                    "[Geoshift] T-32 guard: {0} spawns + {1} teleports ({2} into unloaded areas), {3} held until collision was ready, worst depth {4:F2} m.",
                     spawns, teleports, far, held, worstDepth));
                 Assert.That(spawns + teleports, Is.EqualTo(1000));
                 Assert.That(held, Is.GreaterThan(50), "teleports into unloaded areas were held");
@@ -239,7 +239,7 @@ namespace LowPolyWorldbuilder.Tests
                 Assert.That(freezer.GetComponent<Renderer>().enabled, "renderer back");
                 Assert.That(body.isKinematic, Is.False, "physics back");
                 Assert.That((Vector3)body.linearVelocity, Is.EqualTo(new Vector3(0f, 0f, 0.25f)), "velocity restored");
-                Debug.Log($"[LPW] T-32 patrol: {borders} borders crossed, 0 despawns, freezer frozen on {frozenSteps} steps ({probe.Freezes} freezes, {probe.Resumes} resumes); platform loaded on all {platformSteps} steps; {world.Streamer.PinnedChunkCount} chunks pinned at the end.");
+                Debug.Log($"[Geoshift] T-32 patrol: {borders} borders crossed, 0 despawns, freezer frozen on {frozenSteps} steps ({probe.Freezes} freezes, {probe.Resumes} resumes); platform loaded on all {platformSteps} steps; {world.Streamer.PinnedChunkCount} chunks pinned at the end.");
             }
             finally
             {
@@ -299,7 +299,7 @@ namespace LowPolyWorldbuilder.Tests
                 Assert.That(Vector3.Distance(again.transform.position, home), Is.LessThan(0.01f), "at its home position");
                 Assert.That(world.Dynamics.SpawnCount, Is.EqualTo(2));
                 Assert.That(world.Dynamics.DespawnCount, Is.EqualTo(1));
-                Debug.Log($"[LPW] T-32 spawned: spawned with 7, despawned holding 42, respawned with {again.GetComponent<DynamicsTestProbe>().Value} at home; pool created {world.PrefabPool.CreatedCount}.");
+                Debug.Log($"[Geoshift] T-32 spawned: spawned with 7, despawned holding 42, respawned with {again.GetComponent<DynamicsTestProbe>().Value} at home; pool created {world.PrefabPool.CreatedCount}.");
             }
             finally
             {

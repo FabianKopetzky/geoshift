@@ -72,7 +72,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override float TipFraction => 0.8f;
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Cave", false, 26)]
+        [MenuItem("Tools/Geoshift/Cave", false, 26)]
         public static void Select() => ToolManager.SetActiveTool<CaveTool>();
 
         /// <summary>Builds the tunnel op of the current path, or false with fewer than two nodes.</summary>

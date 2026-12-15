@@ -7,7 +7,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
     public sealed class MaterialRulesWindow : EditorWindow
     {
         /// <summary>Opens the window.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Paint/Material Rules…", false, 48)]
+        [MenuItem("Tools/Geoshift/Paint/Material Rules…", false, 48)]
         public static void Open() => GetWindow<MaterialRulesWindow>("Material Rules");
 
         private void CreateGUI()

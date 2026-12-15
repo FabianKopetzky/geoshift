@@ -132,7 +132,7 @@ namespace LowPolyWorldbuilder.Tests
             Assert.That(hits.Count, Is.EqualTo(before), "the foliage tree is back");
             Assert.That(next.FoliageCollisionLayer.HasEnabledCollider(felled.Chunk, felled.Index));
             Assert.That(next.State.Capture().Objects.Count + next.State.Capture().Foliage.Count, Is.Zero, "nothing left to save");
-            Debug.Log($"[LPW] T-33 chop: Merged oak and foliage tree {felled.Id} stayed chopped across unload/reload and a new session " +
+            Debug.Log($"[Geoshift] T-33 chop: Merged oak and foliage tree {felled.Id} stayed chopped across unload/reload and a new session " +
                       $"(snapshot {json.Length} B JSON, {binary.Length} B binary); both regrew.");
         }
 
@@ -194,7 +194,7 @@ namespace LowPolyWorldbuilder.Tests
             viewer.Position = Home;
             Settle(world);
             Assert.That(world.ObjectLayer.IsDrawn(WorldObject.KeyOf(oak)), Is.False, "and load disabled");
-            Debug.Log($"[LPW] T-33 coarse: {samples} samples, worst error {worst:F3} m (1 m voxels), {world.Terrain.Coarse.ChunkCount} chunks, " +
+            Debug.Log($"[Geoshift] T-33 coarse: {samples} samples, worst error {worst:F3} m (1 m voxels), {world.Terrain.Coarse.ChunkCount} chunks, " +
                       $"{world.Terrain.Coarse.Bytes / 1024f:F1} KiB resident; index of {world.Objects.Count} objects answered for an unloaded chunk.");
         }
 

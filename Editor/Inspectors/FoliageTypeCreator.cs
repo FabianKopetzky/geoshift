@@ -8,12 +8,12 @@ using UnityEngine;
 namespace LowPolyWorldbuilder.Editor.Inspectors
 {
     /// <summary>
-    /// Creates <see cref="FoliageType"/> assets from prefabs (FO-01): <i>Assets &gt; Create &gt; Low Poly Worldbuilder &gt;
+    /// Creates <see cref="FoliageType"/> assets from prefabs (FO-01): <i>Assets &gt; Create &gt; Geoshift &gt;
     /// Foliage Type from Prefab</i> makes one type per selected prefab, next to it, with defaults guessed from its size.
     /// </summary>
     public static class FoliageTypeCreator
     {
-        private const string MenuPath = "Assets/Create/Low Poly Worldbuilder/Foliage Type from Prefab";
+        private const string MenuPath = "Assets/Create/Geoshift/Foliage Type from Prefab";
 
         /// <summary>
         /// Creates a foliage type for a prefab, extracts its meshes and picks defaults by size: below 0.8 m grass, up to

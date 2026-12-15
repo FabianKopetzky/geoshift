@@ -80,7 +80,7 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
         /// <summary>Submesh index.</summary>
         public int SubMesh;
 
-        /// <summary>Material; must use a DOTS-instancing shader (such as <c>LowPolyWorldbuilder/FoliageLit</c>).</summary>
+        /// <summary>Material; must use a DOTS-instancing shader (such as <c>Geoshift/FoliageLit</c>).</summary>
         public Material Material;
     }
 

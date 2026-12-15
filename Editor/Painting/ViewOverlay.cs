@@ -10,9 +10,9 @@ namespace LowPolyWorldbuilder.Editor.Painting
 {
     /// <summary>
     /// Scene view overlay for looking into caves (T-15): cutaway mode, flip, edit and frame; x-ray; layer toggles and the
-    /// isolation presets. Shown while a Low Poly Worldbuilder tool is active or any of these views is on.
+    /// isolation presets. Shown while a Geoshift tool is active or any of these views is on.
     /// </summary>
-    [Overlay(typeof(SceneView), OverlayId, "LPW View", true)]
+    [Overlay(typeof(SceneView), OverlayId, "Geoshift View", true)]
     public sealed class ViewOverlay : Overlay, ITransientOverlay
     {
         /// <summary>Overlay identifier.</summary>

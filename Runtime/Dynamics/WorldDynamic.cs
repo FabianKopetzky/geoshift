@@ -12,7 +12,7 @@ namespace LowPolyWorldbuilder.Dynamics
     /// The equivalent code path is <c>WorldInstance.Dynamics.Register</c>.
     /// </summary>
     [DisallowMultipleComponent]
-    [AddComponentMenu("Low Poly Worldbuilder/World Dynamic")]
+    [AddComponentMenu("Geoshift/World Dynamic")]
     public sealed class WorldDynamic : MonoBehaviour
     {
         [SerializeField, HideInInspector] private string _guid = "";
@@ -100,7 +100,7 @@ namespace LowPolyWorldbuilder.Dynamics
     /// it with its own radii; with <see cref="LookAheadSeconds"/> above 0 its velocity also loads ahead in the direction
     /// of travel (DY-07).
     /// </summary>
-    [AddComponentMenu("Low Poly Worldbuilder/World Interest")]
+    [AddComponentMenu("Geoshift/World Interest")]
     public sealed class WorldInterest : MonoBehaviour, IInterestSource
     {
         [SerializeField, Tooltip("Radii of this source.")]

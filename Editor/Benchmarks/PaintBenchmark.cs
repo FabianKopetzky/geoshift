@@ -23,7 +23,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const uint Seed = 20261207u;
 
         /// <summary>Runs the benchmark and writes the report.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Development/Run Paint Benchmark (T-14)")]
+        [MenuItem("Window/Geoshift/Development/Run Paint Benchmark (T-14)")]
         public static void RunAndReport()
         {
             var sw = Stopwatch.StartNew();
@@ -83,7 +83,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
 
                     double fillSeconds = fillSw.Elapsed.TotalSeconds;
                     string path = WriteReport(field, generateSeconds, dabs, bricksPerDab / Math.Max(1, dabs.Count), walkMs, written, accepted, visited, fillSeconds);
-                    UnityEngine.Debug.Log("[LPW] Paint benchmark written to " + path);
+                    UnityEngine.Debug.Log("[Geoshift] Paint benchmark written to " + path);
                 }
                 finally
                 {

@@ -1,4 +1,4 @@
-// Low Poly Worldbuilder terrain shader (T-05, T-13): URP, palette materials from the vertex colour with triplanar
+// Geoshift terrain shader (T-05, T-13): URP, palette materials from the vertex colour with triplanar
 // texturing from global texture arrays, top/side variants, Blended or Hard-Edged material blending (global
 // _LPW_BlendMode) and a selectable shading style (Faceted, Smooth, Hybrid) as a material property, so every switch is
 // instant and needs no remesh. T-15: the editor cutaway (LPW_EDITOR_CLIP, stripped from builds) discards fragments
@@ -6,7 +6,7 @@
 // two terrain LODs into each other while a chunk switches level (set per renderer only during the fade). T-20: the
 // LPW_FAR_TERRAIN variant draws the distant terrain proxy: lowered by _LPW_FarDrop and clipped where the chunk mask
 // _LPW_FarMask says nearer terrain is shown, with a small depth offset.
-Shader "LowPolyWorldbuilder/Terrain"
+Shader "Geoshift/Terrain"
 {
     Properties
     {

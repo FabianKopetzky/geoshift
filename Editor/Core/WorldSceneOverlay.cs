@@ -8,7 +8,7 @@ namespace LowPolyWorldbuilder.Editor.Core
     /// Scene view overlay (UX-02, UX-04 partial, CH-06): statistics of the loaded world, grid and bounds toggles, and
     /// saving changed tiles.
     /// </summary>
-    [Overlay(typeof(SceneView), OverlayId, "Low Poly World", true)]
+    [Overlay(typeof(SceneView), OverlayId, "Geoshift World", true)]
     public sealed class WorldSceneOverlay : IMGUIOverlay, ITransientOverlay
     {
         /// <summary>Overlay identifier.</summary>

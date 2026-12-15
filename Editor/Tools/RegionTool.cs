@@ -41,7 +41,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         }
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Region", false, 36)]
+        [MenuItem("Tools/Geoshift/Region", false, 36)]
         public static void Select() => ToolManager.SetActiveTool<RegionTool>();
 
         /// <inheritdoc/>

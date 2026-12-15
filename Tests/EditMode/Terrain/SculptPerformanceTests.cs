@@ -89,7 +89,7 @@ namespace LowPolyWorldbuilder.Tests
                 worstCall = math.max(worstCall, call);
             }
 
-            UnityEngine.Debug.Log($"[LPW] 16-voxel dab visible after at most {worstTotal:F1} ms (worst single call {worstCall:F1} ms)");
+            UnityEngine.Debug.Log($"[Geoshift] 16-voxel dab visible after at most {worstTotal:F1} ms (worst single call {worstCall:F1} ms)");
             Assert.That(worstTotal, Is.LessThan(50.0), "ST-19: visible within 50 ms");
         }
 
@@ -98,7 +98,7 @@ namespace LowPolyWorldbuilder.Tests
         {
             DabUntilVisible(Surface(-40f, 10f), 16f, BrushOpMode.Raise); // warm up
             (double total, double call) = DabUntilVisible(Surface(60f, 40f), 48f, BrushOpMode.Raise);
-            UnityEngine.Debug.Log($"[LPW] 48-voxel dab visible after {total:F1} ms, worst single call {call:F1} ms");
+            UnityEngine.Debug.Log($"[Geoshift] 48-voxel dab visible after {total:F1} ms, worst single call {call:F1} ms");
             Assert.That(call, Is.LessThan(100.0), "ST-19: no call blocks for more than 100 ms");
         }
     }

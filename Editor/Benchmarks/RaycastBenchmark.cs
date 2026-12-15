@@ -45,7 +45,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const float MaxDistance = 6000f;
 
         /// <summary>Runs the benchmark and writes the report.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Development/Run Raycast Benchmark (T-08)")]
+        [MenuItem("Window/Geoshift/Development/Run Raycast Benchmark (T-08)")]
         public static void RunAndReport()
         {
             var sw = Stopwatch.StartNew();
@@ -73,7 +73,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                     };
 
                     string path = WriteReport(categories, field, generateSeconds);
-                    UnityEngine.Debug.Log("[LPW] Raycast benchmark written to " + path);
+                    UnityEngine.Debug.Log("[Geoshift] Raycast benchmark written to " + path);
                 }
                 finally
                 {

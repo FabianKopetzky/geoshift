@@ -1,10 +1,10 @@
-# Low Poly Worldbuilder
+# Geoshift
 
 A Unity 6 (URP) toolset for building and shipping volumetric low poly open worlds: sculpt one seamless world with
 caves and overhangs in the editor, bake it, and stream it at runtime through one API.
 
-- Requirements: `Docs/Low Poly Worldbuilder Requirements Specification.md`
-- Implementation plan: `Docs/Low Poly Worldbuilder Implementation Tickets.md`
+- Requirements: `Docs/Geoshift Requirements Specification.md`
+- Implementation plan: `Docs/Geoshift Implementation Tickets.md`
 - Progress: `PROGRESS.md` · Decisions: `DECISIONS.md` · Changes: `CHANGELOG.md` · Backlog: `BACKLOG.md`
 
 ## Installing into a project

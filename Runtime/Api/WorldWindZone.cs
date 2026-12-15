@@ -15,7 +15,7 @@ namespace LowPolyWorldbuilder
     /// <see cref="Radius"/>.
     /// </remarks>
     [ExecuteAlways]
-    [AddComponentMenu("Low Poly Worldbuilder/World Wind Zone")]
+    [AddComponentMenu("Geoshift/World Wind Zone")]
     public sealed class WorldWindZone : MonoBehaviour, IWindZoneSource
     {
         [SerializeField, Tooltip("Box, sphere, or global (everywhere).")] private WindZoneShape _shape = WindZoneShape.Box;

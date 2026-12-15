@@ -25,7 +25,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         protected override string UndoName => "Rule Paint";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Paint/Rule Paint", false, 47)]
+        [MenuItem("Tools/Geoshift/Paint/Rule Paint", false, 47)]
         public static void Select() => ToolManager.SetActiveTool<RulePaintTool>();
 
         /// <inheritdoc/>

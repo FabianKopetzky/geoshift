@@ -24,7 +24,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const uint Seed = 20261207u;
 
         /// <summary>Runs the benchmark and writes the report.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Development/Run Rule Paint Benchmark (T-40)")]
+        [MenuItem("Window/Geoshift/Development/Run Rule Paint Benchmark (T-40)")]
         public static void RunAndReport()
         {
             var ci = CultureInfo.InvariantCulture;
@@ -69,7 +69,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                     Directory.CreateDirectory(folder);
                     string path = folder + "/T-40_RulePaint.md";
                     File.WriteAllText(path, sb.ToString().Replace("\r\n", "\n"));
-                    UnityEngine.Debug.Log("[LPW] Rule paint benchmark written to " + path);
+                    UnityEngine.Debug.Log("[Geoshift] Rule paint benchmark written to " + path);
                 }
                 finally
                 {

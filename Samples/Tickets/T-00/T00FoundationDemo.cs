@@ -20,7 +20,7 @@ namespace LowPolyWorldbuilder.Samples.Tickets
         private void OnGUI()
         {
             GUILayout.BeginArea(new Rect(10, 10, 460, 140), GUI.skin.box);
-            GUILayout.Label("Low Poly Worldbuilder - T-00 Foundation");
+            GUILayout.Label("Geoshift - T-00 Foundation");
 #if UNITY_EDITOR
             GUILayout.Label("Tool root: " + PackagePaths.ToolRoot);
 #endif

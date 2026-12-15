@@ -10,14 +10,14 @@ namespace LowPolyWorldbuilder.Samples.BakeProcessors
     /// <summary>
     /// Sample <see cref="IWorldBakeProcessor"/> (BK-08, T-22): logs per-chunk statistics of every bake — sections,
     /// vertices, triangles and compressed size per chunk and layer, then a summary with the heaviest chunks. Turn it on with
-    /// <i>Tools &gt; Low Poly Worldbuilder &gt; Samples &gt; Log Chunk Statistics During Bake</i>.
+    /// <i>Tools &gt; Geoshift &gt; Samples &gt; Log Chunk Statistics During Bake</i>.
     /// </summary>
     public sealed class ChunkStatisticsBakeProcessor : IWorldBakeProcessor
     {
         /// <summary>EditorPrefs key of the on/off switch.</summary>
         public const string EnabledKey = "LowPolyWorldbuilder.Samples.ChunkStatisticsBakeProcessor";
 
-        private const string MenuPath = "Tools/Low Poly Worldbuilder/Samples/Log Chunk Statistics During Bake";
+        private const string MenuPath = "Tools/Geoshift/Samples/Log Chunk Statistics During Bake";
 
         private readonly List<ChunkBakeReport> _chunks = new List<ChunkBakeReport>();
         private readonly StringBuilder _log = new StringBuilder();

@@ -32,7 +32,7 @@ namespace LowPolyWorldbuilder.Editor.Zones
         private bool _syncingSelection;
 
         /// <summary>Opens the window.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Zones")]
+        [MenuItem("Window/Geoshift/Zones")]
         public static ZoneWindow Open()
         {
             var window = GetWindow<ZoneWindow>("Zones");
@@ -434,7 +434,7 @@ namespace LowPolyWorldbuilder.Editor.Zones
 
             if (selected.Count == 0)
             {
-                _details.Add(new Label("Select a zone, or draw one with the buttons above (Tools > Low Poly Worldbuilder > Zones > Zone Tool).") { style = { whiteSpace = WhiteSpace.Normal, marginTop = 6 } });
+                _details.Add(new Label("Select a zone, or draw one with the buttons above (Tools > Geoshift > Zones > Zone Tool).") { style = { whiteSpace = WhiteSpace.Normal, marginTop = 6 } });
                 AddSchemaHint(set);
                 return;
             }

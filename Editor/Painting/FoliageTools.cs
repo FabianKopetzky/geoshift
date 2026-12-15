@@ -148,7 +148,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
     /// <summary>Menu switch for terrain following (T-26): <see cref="FoliagePaintSettings.UpdateOnSculpt"/>.</summary>
     public static class FoliageSculptMenu
     {
-        private const string MenuPath = "Tools/Low Poly Worldbuilder/Foliage/Update Foliage on Sculpt";
+        private const string MenuPath = "Tools/Geoshift/Foliage/Update Foliage on Sculpt";
 
         /// <summary>Turns terrain following on or off for the session.</summary>
         [MenuItem(MenuPath, false, 80)]
@@ -200,7 +200,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         }
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Foliage/Paint Foliage", false, 60)]
+        [MenuItem("Tools/Geoshift/Foliage/Paint Foliage", false, 60)]
         public static void Select() => ToolManager.SetActiveTool<FoliagePaintTool>();
     }
 
@@ -222,7 +222,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
             Painter.Erase(context.Foliage, shape, math.abs(strength), StrokeTypes, DabSalt(dab));
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Foliage/Erase Foliage", false, 61)]
+        [MenuItem("Tools/Geoshift/Foliage/Erase Foliage", false, 61)]
         public static void Select() => ToolManager.SetActiveTool<FoliageEraseTool>();
     }
 
@@ -265,7 +265,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         }
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Foliage/Replace Foliage", false, 62)]
+        [MenuItem("Tools/Geoshift/Foliage/Replace Foliage", false, 62)]
         public static void Select() => ToolManager.SetActiveTool<FoliageReplaceTool>();
     }
 
@@ -297,7 +297,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         private bool _limitShown;
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Foliage/Modify Foliage", false, 63)]
+        [MenuItem("Tools/Geoshift/Foliage/Modify Foliage", false, 63)]
         public static void Select() => ToolManager.SetActiveTool<FoliageModifyTool>();
     }
 
@@ -321,7 +321,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
             Painter.Rerandomize(context.Foliage, shape, math.abs(strength), StrokeTypes, _salt);
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Foliage/Re-randomise Foliage", false, 64)]
+        [MenuItem("Tools/Geoshift/Foliage/Re-randomise Foliage", false, 64)]
         public static void Select() => ToolManager.SetActiveTool<FoliageRerandomizeTool>();
     }
 
@@ -532,7 +532,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         }
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Foliage/Select Foliage", false, 65)]
+        [MenuItem("Tools/Geoshift/Foliage/Select Foliage", false, 65)]
         public static void Select() => ToolManager.SetActiveTool<FoliageSelectTool>();
     }
 }

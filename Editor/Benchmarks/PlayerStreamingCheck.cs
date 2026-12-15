@@ -77,7 +77,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         }
 
         /// <summary>Creates the world and scene, bakes, builds the player and records its trace. True on success.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Development/Run Player Streaming Check (T-22)")]
+        [MenuItem("Window/Geoshift/Development/Run Player Streaming Check (T-22)")]
         public static bool Run()
         {
             Directory.CreateDirectory(OutputFolder);
@@ -91,7 +91,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             log.AppendLine("BakeCommand exit code " + bake + " at " + clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s");
             if (bake != 0)
             {
-                Debug.LogError("[LPW] Player check: bake failed.");
+                Debug.LogError("[Geoshift] Player check: bake failed.");
                 return false;
             }
 
@@ -108,7 +108,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             });
             if (report == null)
             {
-                Debug.LogError("[LPW] Player check: the build did not start.\n" + log);
+                Debug.LogError("[Geoshift] Player check: the build did not start.\n" + log);
                 return false;
             }
 
@@ -116,7 +116,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                            (report.summary.totalSize / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB");
             if (report.summary.result != BuildResult.Succeeded)
             {
-                Debug.LogError("[LPW] Player check: build failed.\n" + log);
+                Debug.LogError("[Geoshift] Player check: build failed.\n" + log);
                 return false;
             }
 
@@ -139,7 +139,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                 if (player == null || !player.WaitForExit(10 * 60 * 1000))
                 {
                     player?.Kill();
-                    Debug.LogError("[LPW] Player check: the player did not finish.\n" + log);
+                    Debug.LogError("[Geoshift] Player check: the player did not finish.\n" + log);
                     return false;
                 }
 
@@ -149,7 +149,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             bool ok = File.Exists(PlayerTracePath) && !File.ReadAllText(PlayerTracePath).Contains("ERROR") && !File.ReadAllText(PlayerTracePath).Contains("TIMEOUT");
             log.AppendLine("player trace " + (ok ? "written" : "missing or failed") + ": " + PlayerTracePath);
             File.WriteAllText(System.IO.Path.Combine(OutputFolder, "check.log"), log.ToString());
-            Debug.Log("[LPW] Player streaming check:\n" + log);
+            Debug.Log("[Geoshift] Player streaming check:\n" + log);
             return ok;
         }
 

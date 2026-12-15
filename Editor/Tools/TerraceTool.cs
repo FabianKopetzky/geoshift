@@ -17,7 +17,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override string UndoName => "Terrace Terrain";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Terrace", false, 30)]
+        [MenuItem("Tools/Geoshift/Terrace", false, 30)]
         public static void Select() => ToolManager.SetActiveTool<TerraceTool>();
 
         /// <summary>Creates the op for a placed brush with the current settings.</summary>

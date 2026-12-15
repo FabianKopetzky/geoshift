@@ -15,7 +15,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
     /// a map of the chunks coloured by state with loaded counts, triangles, draw calls, memory and queue lengths. In Play
     /// Mode it shows the first loaded world.
     /// </summary>
-    [Overlay(typeof(SceneView), Id, "LPW Streaming Preview")]
+    [Overlay(typeof(SceneView), Id, "Geoshift Streaming Preview")]
     public sealed class StreamingPreviewOverlay : Overlay
     {
         /// <summary>Overlay id.</summary>
@@ -31,7 +31,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
         private IVisualElementScheduledItem _refresh;
 
         /// <summary>Shows the overlay in the last active Scene view.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Streaming Preview", priority = 2002)]
+        [MenuItem("Window/Geoshift/Streaming Preview", priority = 2002)]
         public static void Show()
         {
             SceneView view = SceneView.lastActiveSceneView;

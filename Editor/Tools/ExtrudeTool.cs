@@ -23,7 +23,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override float TipFraction => BrushSession.instance.Sculpt.ExtrudeTip;
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Extrude", false, 24)]
+        [MenuItem("Tools/Geoshift/Extrude", false, 24)]
         public static void Select() => ToolManager.SetActiveTool<ExtrudeTool>();
 
         /// <summary>Unit extrude direction for a surface normal, a view direction and a direction setting.</summary>

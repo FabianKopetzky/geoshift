@@ -21,7 +21,7 @@ namespace LowPolyWorldbuilder.Tests
         public void ShaderCompilesWithoutErrors()
         {
             Shader shader = LoadShader();
-            Assert.That(shader.name, Is.EqualTo("LowPolyWorldbuilder/Terrain"));
+            Assert.That(shader.name, Is.EqualTo("Geoshift/Terrain"));
             Assert.That(ShaderUtil.ShaderHasError(shader), Is.False);
             foreach (ShaderMessage message in ShaderUtil.GetShaderMessages(shader))
             {

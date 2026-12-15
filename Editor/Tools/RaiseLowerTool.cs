@@ -14,7 +14,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override string UndoName => "Raise / Lower Terrain";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Raise or Lower", false, 20)]
+        [MenuItem("Tools/Geoshift/Raise or Lower", false, 20)]
         public static void Select() => ToolManager.SetActiveTool<RaiseLowerTool>();
     }
 }

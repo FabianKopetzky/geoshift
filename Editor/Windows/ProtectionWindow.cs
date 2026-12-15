@@ -16,7 +16,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
         private float _size = 10f;
 
         /// <summary>Opens the window.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Protection Volumes", false, 38)]
+        [MenuItem("Tools/Geoshift/Protection Volumes", false, 38)]
         public static void Open() => GetWindow<ProtectionWindow>("Protection");
 
         private void OnEnable() => SceneView.duringSceneGui += DrawVolumes;

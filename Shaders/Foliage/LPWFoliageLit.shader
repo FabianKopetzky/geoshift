@@ -5,7 +5,7 @@
 // when _WindMode is not None (a uniform branch; types without wind skip the wind code). Ground colour (T-28, FO-35): with
 // _GroundBlend above 0 the base of the mesh blends toward the palette colour of the ground material, whose index the
 // renderer stores in the alpha of _LPWInstanceTint.
-Shader "LowPolyWorldbuilder/FoliageLit"
+Shader "Geoshift/FoliageLit"
 {
     Properties
     {

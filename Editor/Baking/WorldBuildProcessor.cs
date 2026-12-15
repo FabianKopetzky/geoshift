@@ -65,7 +65,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 EditorUtility.ClearProgressBar();
                 if (stats.Cancelled)
                 {
-                    throw new BuildFailedException("Low Poly Worldbuilder: the bake of " + world.name + " was cancelled.");
+                    throw new BuildFailedException("Geoshift: the bake of " + world.name + " was cancelled.");
                 }
             }
 
@@ -73,8 +73,8 @@ namespace LowPolyWorldbuilder.Editor.Baking
             string problem = BakeCommand.Validate(archive, out int entries);
             if (problem != null)
             {
-                throw new BuildFailedException("Low Poly Worldbuilder: world " + world.name + ": " + problem +
-                                               (bake ? "" : " Bake it (Tools > Low Poly Worldbuilder > Bake) or turn on Bake On Build."));
+                throw new BuildFailedException("Geoshift: world " + world.name + ": " + problem +
+                                               (bake ? "" : " Bake it (Tools > Geoshift > Bake) or turn on Bake On Build."));
             }
 
             return archive;

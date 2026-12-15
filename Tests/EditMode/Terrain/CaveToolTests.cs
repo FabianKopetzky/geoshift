@@ -149,7 +149,7 @@ namespace LowPolyWorldbuilder.Tests
                     worst = math.max(worst, preview.LastUpdateMs);
                 }
 
-                Debug.Log($"[LPW] Tunnel preview: worst {worst:F1} ms, {preview.BricksCopied} bricks, {preview.TriangleCount} triangles");
+                Debug.Log($"[Geoshift] Tunnel preview: worst {worst:F1} ms, {preview.BricksCopied} bricks, {preview.TriangleCount} triangles");
                 Assert.That(preview.HasPreview, Is.True);
                 Assert.That(preview.TriangleCount, Is.GreaterThan(100));
                 Assert.That(worst, Is.LessThan(100.0), "Preview update per handle drag");

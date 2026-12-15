@@ -134,7 +134,7 @@ namespace LowPolyWorldbuilder.Tests
                     }
 
                     Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                        "[LPW] Collision grid: {0} downward rays over 140 m all hit terrain, worst height error {1:F2} m; {2} cave rays hit floor and ceiling; " +
+                        "[Geoshift] Collision grid: {0} downward rays over 140 m all hit terrain, worst height error {1:F2} m; {2} cave rays hit floor and ceiling; " +
                         "{3} colliders active.", rays, worstError, caveRays, world.CollisionLayer.ActiveColliderCount));
                 }
                 finally
@@ -211,7 +211,7 @@ namespace LowPolyWorldbuilder.Tests
 
                     float ground = SurfaceHeight(target.xz);
                     Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                        "[LPW] Rigidbody drop: collision ready after {0} frames, ball rests at y {1:F2} over ground {2:F2}, speed {3:F3} m/s; " +
+                        "[Geoshift] Rigidbody drop: collision ready after {0} frames, ball rests at y {1:F2} over ground {2:F2}, speed {3:F3} m/s; " +
                         "worst collision activation {4:F2} ms per frame.", frames, ball.transform.position.y, ground, body.linearVelocity.magnitude, worstActivate));
                     Assert.That(ball.transform.position.y, Is.InRange(ground - 0.5f, ground + 2f), "landed on the terrain, not through it");
                     Assert.That(worstActivate, Is.LessThan(StreamingSettings.Default.FrameBudgetMilliseconds), "cooking never spikes the main thread");

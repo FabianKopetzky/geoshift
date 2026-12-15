@@ -403,7 +403,7 @@ namespace LowPolyWorldbuilder.Tests
                 }
 
                 double ms = sw.Elapsed.TotalMilliseconds / dense.Count;
-                UnityEngine.Debug.Log($"[LPW] Surface Nets: {ms:F4} ms per dense {field.BrickSize}³ brick, " +
+                UnityEngine.Debug.Log($"[Geoshift] Surface Nets: {ms:F4} ms per dense {field.BrickSize}³ brick, " +
                                       $"{triangles / (double)dense.Count:F0} triangles on average ({dense.Count} bricks).");
                 Assert.That(triangles, Is.GreaterThan(0));
                 Assert.That(ms, Is.LessThan(0.5), "Milliseconds per dense brick");

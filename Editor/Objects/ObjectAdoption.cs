@@ -12,7 +12,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
     /// <summary>
     /// Editor auto-adoption of placed objects (T-29, PO-02): a GameObject with renderers dropped anywhere in a World Scene
     /// gets a <see cref="WorldObject"/> and moves under the world's <c>Objects</c> child, with a short notice. Children of
-    /// <c>Objects</c> get the component where they stay. Cameras, lights, Low Poly Worldbuilder components (managers,
+    /// <c>Objects</c> get the component where they stay. Cameras, lights, Geoshift components (managers,
     /// zones, volumes) and objects without renderers are left alone. Duplicated objects get a new GUID. Undoable.
     /// </summary>
     [InitializeOnLoad]
@@ -118,7 +118,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
 
         /// <summary>
         /// True if a root object should be adopted: it has a renderer or is a world element (T-30, <see cref="IsElement"/>),
-        /// has no camera or directional light, no Low Poly Worldbuilder component other than World Object and World Element,
+        /// has no camera or directional light, no Geoshift component other than World Object and World Element,
         /// and is a normal saved object.
         /// </summary>
         public static bool IsCandidate(GameObject root)
@@ -270,7 +270,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
 
             foreach (string notice in notices)
             {
-                Debug.Log("[LPW] " + notice);
+                Debug.Log("[Geoshift] " + notice);
             }
 
             SceneView view = SceneView.lastActiveSceneView;

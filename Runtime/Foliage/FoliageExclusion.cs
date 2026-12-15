@@ -7,7 +7,7 @@ namespace LowPolyWorldbuilder.Foliage
     /// instances in. Instances already inside stay until <i>Clear Foliage Inside</i> (inspector button) removes them, as
     /// one undo step. Add it to any GameObject in the World Scene, for example a building or a road segment.
     /// </summary>
-    [AddComponentMenu("Low Poly Worldbuilder/Foliage Exclusion")]
+    [AddComponentMenu("Geoshift/Foliage Exclusion")]
     [DisallowMultipleComponent]
     public sealed class FoliageExclusion : MonoBehaviour
     {

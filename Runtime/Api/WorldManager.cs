@@ -57,7 +57,7 @@ namespace LowPolyWorldbuilder
             string path = string.IsNullOrEmpty(options.ArchivePath) ? ArchivePaths.Resolve(asset.Guid) : options.ArchivePath;
             if (!File.Exists(path))
             {
-                throw new FileNotFoundException($"World '{asset.name}' has no baked data at {path}. Bake it first (Tools > Low Poly Worldbuilder > Bake).", path);
+                throw new FileNotFoundException($"World '{asset.name}' has no baked data at {path}. Bake it first (Tools > Geoshift > Bake).", path);
             }
 
             await Awaitable.BackgroundThreadAsync();

@@ -10,7 +10,7 @@ namespace LowPolyWorldbuilder.Terrain.Materials
     /// altitude, curvature, enclosure (caves), a noise mask and a world-position mask. Rules are combined in a
     /// <see cref="MaterialRuleSet"/>.
     /// </summary>
-    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/Material Rule", fileName = "MaterialRule", order = 30)]
+    [CreateAssetMenu(menuName = "Geoshift/Material Rule", fileName = "MaterialRule", order = 30)]
     public sealed class MaterialRule : ScriptableObject
     {
         /// <summary>Rule settings as the paint job reads them.</summary>
@@ -44,7 +44,7 @@ namespace LowPolyWorldbuilder.Terrain.Materials
     /// Ordered list of material rules (T-40, MP-13). Applied top to bottom: each rule blends its material over the result
     /// of the rules above it, like layers.
     /// </summary>
-    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/Material Rule Set", fileName = "MaterialRuleSet", order = 31)]
+    [CreateAssetMenu(menuName = "Geoshift/Material Rule Set", fileName = "MaterialRuleSet", order = 31)]
     public sealed class MaterialRuleSet : ScriptableObject
     {
         /// <summary>The rules in order.</summary>

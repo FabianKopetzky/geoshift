@@ -77,7 +77,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         protected override string UndoName => "Paint Material";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Paint/Paint Material", false, 40)]
+        [MenuItem("Tools/Geoshift/Paint/Paint Material", false, 40)]
         public static void Select() => ToolManager.SetActiveTool<MaterialPaintTool>();
     }
 
@@ -91,7 +91,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         protected override string UndoName => "Erase Material";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Paint/Erase Material", false, 41)]
+        [MenuItem("Tools/Geoshift/Paint/Erase Material", false, 41)]
         public static void Select() => ToolManager.SetActiveTool<EraseMaterialTool>();
     }
 
@@ -105,7 +105,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         protected override string UndoName => "Replace Material";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Paint/Replace Material", false, 42)]
+        [MenuItem("Tools/Geoshift/Paint/Replace Material", false, 42)]
         public static void Select() => ToolManager.SetActiveTool<ReplaceMaterialTool>();
     }
 
@@ -119,7 +119,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         protected override string UndoName => "Smooth Materials";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Paint/Smooth Materials", false, 43)]
+        [MenuItem("Tools/Geoshift/Paint/Smooth Materials", false, 43)]
         public static void Select() => ToolManager.SetActiveTool<SmoothMaterialTool>();
     }
 
@@ -133,7 +133,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
         protected override string UndoName => "Tint Paint";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Paint/Tint Paint", false, 44)]
+        [MenuItem("Tools/Geoshift/Paint/Tint Paint", false, 44)]
         public static void Select() => ToolManager.SetActiveTool<TintPaintTool>();
     }
 }

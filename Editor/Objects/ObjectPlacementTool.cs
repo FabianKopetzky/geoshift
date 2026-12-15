@@ -34,11 +34,11 @@ namespace LowPolyWorldbuilder.Editor.Objects
         protected override bool UsesDabs => true;
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Objects/Place Objects", false, 210)]
+        [MenuItem("Tools/Geoshift/Objects/Place Objects", false, 210)]
         public static void Select() => ToolManager.SetActiveTool<ObjectPlacementTool>();
 
         /// <summary>Snap to ground for the selected objects (PO-03).</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Objects/Snap Selection to Ground %#g", false, 211)]
+        [MenuItem("Tools/Geoshift/Objects/Snap Selection to Ground %#g", false, 211)]
         public static void SnapSelection()
         {
             AuthoringContext context = FindContext();
@@ -52,7 +52,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
             SceneView.lastActiveSceneView?.ShowNotification(new GUIContent(moved + " object(s) snapped to the ground."), 1.0);
         }
 
-        [MenuItem("Tools/Low Poly Worldbuilder/Objects/Snap Selection to Ground %#g", true)]
+        [MenuItem("Tools/Geoshift/Objects/Snap Selection to Ground %#g", true)]
         private static bool CanSnapSelection() => Selection.gameObjects.Length > 0 && FindContext() != null;
 
         /// <inheritdoc/>

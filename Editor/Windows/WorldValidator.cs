@@ -13,13 +13,13 @@ namespace LowPolyWorldbuilder.Editor.Windows
     /// <summary>
     /// World validator (T-41, UX-08): runs every <see cref="IValidationCheck"/> (built-in and project ones, found through the
     /// type cache) over the loaded world and lists the issues. Clicking an issue frames it in the Scene view and selects
-    /// its object; <i>Fix</i> applies the automatic fix where one exists (undoable). Menu: Tools > Low Poly Worldbuilder >
+    /// its object; <i>Fix</i> applies the automatic fix where one exists (undoable). Menu: Tools > Geoshift >
     /// Validate World, and the World window's Overview tab.
     /// </summary>
     public sealed class WorldValidator : EditorWindow
     {
         /// <summary>Opens the window and runs the checks.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Validate World", false, 22)]
+        [MenuItem("Tools/Geoshift/Validate World", false, 22)]
         public static void Open()
         {
             var window = GetWindow<WorldValidator>("Validate World");

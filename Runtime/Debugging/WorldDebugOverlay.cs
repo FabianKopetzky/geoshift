@@ -15,7 +15,7 @@ namespace LowPolyWorldbuilder.Debugging
     /// nothing. Draw calls come from the "Draw Calls Count" profiler counter where available (editor, development
     /// players), else an estimate (renderers in use). No input package is needed (keys come from IMGUI events).
     /// </remarks>
-    [AddComponentMenu("Low Poly Worldbuilder/World Debug Overlay")]
+    [AddComponentMenu("Geoshift/World Debug Overlay")]
     public sealed class WorldDebugOverlay : MonoBehaviour
     {
         [SerializeField, Tooltip("World to show; empty uses the first World Bootstrap's world, else the first loaded world.")]

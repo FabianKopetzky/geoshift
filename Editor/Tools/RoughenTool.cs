@@ -17,7 +17,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         protected override string UndoName => "Roughen Terrain";
 
         /// <summary>Selects the tool.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Roughen", false, 33)]
+        [MenuItem("Tools/Geoshift/Roughen", false, 33)]
         public static void Select() => ToolManager.SetActiveTool<RoughenTool>();
 
         /// <summary>Creates the op for a placed brush with the current settings; a negative strength swaps raise and lower.</summary>

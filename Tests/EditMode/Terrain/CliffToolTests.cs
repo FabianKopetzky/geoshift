@@ -102,7 +102,7 @@ namespace LowPolyWorldbuilder.Tests
                 CliffOp op = Cliff(CliffOpMode.Lift);
                 Assert.That(op.FitToTerrain(field), Is.True);
                 FieldOpResult r = _runner.Apply(field, op);
-                Debug.Log($"[LPW] Cliff commit: {r.Milliseconds:F1} ms, {r.BricksVisited} bricks visited, {r.BricksWritten} written, {r.TopologyFlips} topology flips");
+                Debug.Log($"[Geoshift] Cliff commit: {r.Milliseconds:F1} ms, {r.BricksVisited} bricks visited, {r.BricksWritten} written, {r.TopologyFlips} topology flips");
                 Assert.That(r.NonFiniteCount, Is.Zero);
 
                 int columns = 0;
@@ -172,7 +172,7 @@ namespace LowPolyWorldbuilder.Tests
                     steep += maxRise > math.tan(math.radians(60f)) ? 1 : 0;
                 }
 
-                Debug.Log($"[LPW] Cliff profile: {steep}/{columns} columns steeper than 60°, {withLedge}/{columns} with a ledge, {withTalus}/{columns} with a talus apron at least 2 m deep");
+                Debug.Log($"[Geoshift] Cliff profile: {steep}/{columns} columns steeper than 60°, {withLedge}/{columns} with a ledge, {withTalus}/{columns} with a talus apron at least 2 m deep");
                 Assert.That(withTalus, Is.GreaterThanOrEqualTo(columns * 8 / 10), "Talus apron");
                 Assert.That(steep, Is.GreaterThanOrEqualTo(columns * 9 / 10), "Steep face");
                 Assert.That(withLedge, Is.GreaterThanOrEqualTo(columns * 7 / 10), "Ledges");
@@ -224,10 +224,10 @@ namespace LowPolyWorldbuilder.Tests
                     double fitMs = sw.Elapsed.TotalMilliseconds;
                     preview.Update(field, op, CliffTool.PreviewSettings);
                     worst = math.max(worst, fitMs + preview.LastUpdateMs);
-                    Debug.Log($"[LPW] Cliff preview update: fit {fitMs:F1} ms, copy {preview.LastCopyMs:F1} ms, op {preview.LastOpMs:F1} ms, mesh {preview.LastMeshMs:F1} ms");
+                    Debug.Log($"[Geoshift] Cliff preview update: fit {fitMs:F1} ms, copy {preview.LastCopyMs:F1} ms, op {preview.LastOpMs:F1} ms, mesh {preview.LastMeshMs:F1} ms");
                 }
 
-                Debug.Log($"[LPW] Cliff preview: worst {worst:F1} ms, {preview.BricksCopied} bricks, {preview.TriangleCount} triangles");
+                Debug.Log($"[Geoshift] Cliff preview: worst {worst:F1} ms, {preview.BricksCopied} bricks, {preview.TriangleCount} triangles");
                 Assert.That(preview.HasPreview, Is.True);
                 Assert.That(preview.TriangleCount, Is.GreaterThan(1000));
                 Assert.That(worst, Is.LessThan(100.0), "Preview update per handle drag");

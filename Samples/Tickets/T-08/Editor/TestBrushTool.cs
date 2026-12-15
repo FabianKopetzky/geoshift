@@ -12,7 +12,7 @@ namespace LowPolyWorldbuilder.Samples.Tickets
     /// <summary>
     /// T-08 test brush: a <see cref="WorldTool"/> that does not edit the terrain. It shows the brush cursor and marks
     /// every dab of the last stroke, so picking, spacing and the stroke lifecycle can be checked by hand. Select it in
-    /// the scene view tool bar (or <i>Tools > Low Poly Worldbuilder > Test Brush</i>) in a scene with a World.
+    /// the scene view tool bar (or <i>Tools > Geoshift > Test Brush</i>) in a scene with a World.
     /// </summary>
     [EditorTool("LPW Test Brush")]
     public sealed class TestBrushTool : WorldTool
@@ -21,7 +21,7 @@ namespace LowPolyWorldbuilder.Samples.Tickets
         private readonly List<float3> _normals = new List<float3>();
 
         /// <summary>Selects the test brush.</summary>
-        [MenuItem("Tools/Low Poly Worldbuilder/Test Brush (T-08)")]
+        [MenuItem("Tools/Geoshift/Test Brush (T-08)")]
         public static void Select() => ToolManager.SetActiveTool<TestBrushTool>();
 
         /// <inheritdoc/>
@@ -41,7 +41,7 @@ namespace LowPolyWorldbuilder.Samples.Tickets
         /// <inheritdoc/>
         protected override void StrokeEnd(AuthoringContext context)
         {
-            Debug.Log($"[LPW] Test brush stroke: {_dabs.Count} dabs, spacing {Brush.SpacingMetres:F2} m");
+            Debug.Log($"[Geoshift] Test brush stroke: {_dabs.Count} dabs, spacing {Brush.SpacingMetres:F2} m");
         }
 
         /// <inheritdoc/>

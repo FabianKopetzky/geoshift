@@ -243,7 +243,7 @@ namespace LowPolyWorldbuilder.Editor.Core
 
                 if (_entries.Count > 0 && target < _entries[0].Revision - 1)
                 {
-                    Debug.LogWarning("[LPW] Foliage undo history is shorter than Unity's undo history (depth or memory limit); older strokes stay.");
+                    Debug.LogWarning("[Geoshift] Foliage undo history is shorter than Unity's undo history (depth or memory limit); older strokes stay.");
                 }
             }
             else

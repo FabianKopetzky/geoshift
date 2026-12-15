@@ -14,7 +14,7 @@ namespace LowPolyWorldbuilder
     /// feathered border fades one look into the other smoothly. An entry may also carry a <see cref="VolumeProfile"/>, which is
     /// assigned to its Volume at start (so the zone drives a profile without a profile-less Volume in the scene).
     /// </summary>
-    [AddComponentMenu("Low Poly Worldbuilder/Zone Volume Blender")]
+    [AddComponentMenu("Geoshift/Zone Volume Blender")]
     public sealed class ZoneVolumeBlender : MonoBehaviour
     {
         /// <summary>One zone and the look that applies in it.</summary>

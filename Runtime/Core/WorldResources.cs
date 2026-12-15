@@ -10,11 +10,11 @@ namespace LowPolyWorldbuilder.Core
     /// <remarks>Fields are added by later tickets (terrain shader in T-05, palette defaults in T-13, ...).</remarks>
     public sealed class WorldResources : ScriptableObject
     {
-        /// <summary>The terrain shader <c>LowPolyWorldbuilder/Terrain</c> (T-05). Referenced here so player builds include it.</summary>
+        /// <summary>The terrain shader <c>Geoshift/Terrain</c> (T-05). Referenced here so player builds include it.</summary>
         public Shader TerrainShader;
 
         /// <summary>
-        /// The foliage shader <c>LowPolyWorldbuilder/FoliageLit</c> (T-24): DOTS instancing for the batch renderer group.
+        /// The foliage shader <c>Geoshift/FoliageLit</c> (T-24): DOTS instancing for the batch renderer group.
         /// Foliage materials are converted to it in memory.
         /// </summary>
         public Shader FoliageShader;
@@ -27,7 +27,7 @@ namespace LowPolyWorldbuilder.Core
             if (resources == null)
             {
                 WorldLog.Error(null, "WorldResources asset not found at Resources/" + PackagePaths.WorldResourcesPath +
-                                     ". Reimport the Low Poly Worldbuilder folder.");
+                                     ". Reimport the Geoshift folder.");
             }
 
             return resources;

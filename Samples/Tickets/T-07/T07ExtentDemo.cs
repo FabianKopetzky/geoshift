@@ -11,7 +11,7 @@ namespace LowPolyWorldbuilder.Samples.Tickets
     /// T-07 demo: a world of 64 m tiles loaded through an <see cref="AuthoringContext"/>, the same object the editor
     /// host creates for the <c>World</c> root. Tile (0, -1) is flat at 16 m, the others at 0 m. The terrain ends with an
     /// open edge at the extent border. "Add tile" expands the world: new tiles start flat at the base height and blend
-    /// into their neighbours. For the editor workflow use <i>Tools > Low Poly Worldbuilder > New World...</i>.
+    /// into their neighbours. For the editor workflow use <i>Tools > Geoshift > New World...</i>.
     /// </summary>
     public sealed class T07ExtentDemo : MonoBehaviour
     {

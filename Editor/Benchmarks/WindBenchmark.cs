@@ -47,12 +47,12 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         }
 
         /// <summary>Creates the world, bakes, builds and runs the player and writes the report. True on success.</summary>
-        [MenuItem("Window/Low Poly Worldbuilder/Development/Run Wind Benchmark (T-27)")]
+        [MenuItem("Window/Geoshift/Development/Run Wind Benchmark (T-27)")]
         public static bool Run()
         {
             if (!FoliagePackAssets.Available)
             {
-                Debug.LogError("[LPW] Wind benchmark: the Low Poly Nature Pack - Lite is not imported.");
+                Debug.LogError("[Geoshift] Wind benchmark: the Low Poly Nature Pack - Lite is not imported.");
                 return false;
             }
 
@@ -71,7 +71,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             log.AppendLine("BakeCommand exit code " + bake + " at " + Seconds(clock) + " s");
             if (bake != 0)
             {
-                Debug.LogError("[LPW] Wind benchmark: bake failed.\n" + log);
+                Debug.LogError("[Geoshift] Wind benchmark: bake failed.\n" + log);
                 return false;
             }
 
@@ -98,7 +98,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
 
             if (report == null || report.summary.result != BuildResult.Succeeded)
             {
-                Debug.LogError("[LPW] Wind benchmark: build failed.\n" + log);
+                Debug.LogError("[Geoshift] Wind benchmark: build failed.\n" + log);
                 return false;
             }
 
@@ -119,14 +119,14 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                 if (player == null || !player.WaitForExit(8 * 60 * 1000))
                 {
                     player?.Kill();
-                    Debug.LogError("[LPW] Wind benchmark: the player did not finish.\n" + log);
+                    Debug.LogError("[Geoshift] Wind benchmark: the player did not finish.\n" + log);
                     return false;
                 }
             }
 
             string result = File.Exists(reportPath) ? File.ReadAllText(reportPath) : "ERROR no report";
             WriteReport(result, instances, log.ToString());
-            Debug.Log("[LPW] Wind benchmark:\n" + log + result);
+            Debug.Log("[Geoshift] Wind benchmark:\n" + log + result);
             return !result.Contains("ERROR");
         }
 

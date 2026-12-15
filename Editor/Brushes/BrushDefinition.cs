@@ -26,7 +26,7 @@ namespace LowPolyWorldbuilder.Editor.Brushes
     /// get a blittable <see cref="BrushShape"/> from <see cref="CreateShape"/>. Size and strength are not part of the
     /// preset; they live in <see cref="BrushState"/> and are shared across brushes.
     /// </summary>
-    [CreateAssetMenu(menuName = "Low Poly Worldbuilder/Brush", fileName = "New Brush", order = 2)]
+    [CreateAssetMenu(menuName = "Geoshift/Brush", fileName = "New Brush", order = 2)]
     public sealed unsafe class BrushDefinition : ScriptableObject
     {
         /// <summary>Largest image mask edge length; larger textures are downsampled.</summary>
