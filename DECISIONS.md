@@ -2323,3 +2323,12 @@ the three by their interpolated weights (noise-shaped and perceptual like the tw
 stores the extra word (versions 1 to 3 still decode, without it) and bake manifest version 4 rebakes once. Hard-Edged
 mode, surface lookups and the far terrain still use the dominant material. Four or more materials in one triangle keep
 the three strongest.
+
+### T42-11 · One order-independent blend for all triangles
+Feedback: junctions of three or more materials still showed triangle shapes. Causes: the three-material triangles used
+a different shaping than their two-material neighbours, the border noise was keyed to the slot (A, B, C) whose order
+differs between neighbouring triangles, and vertices still kept two materials only. Now vertices keep three
+(`Materials2` on plain vertices too, compared when sharing vertices), and the shader computes one weight per material,
+merges slots holding the same material and shapes the weights with noise keyed by the material id plus a height-blend
+style band, so the colour depends only on the (material, weight) pairs and neighbouring triangles agree on every shared
+edge. `LPW_ShapeBlend` is kept for reference but no longer used by the terrain surface.

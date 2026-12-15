@@ -330,49 +330,77 @@ LPWSurface LPW_TerrainSurface(LPWVertexMaterials m, LPWTriplanarInput t, float d
         blend = 0.0;
     }
 
-    if (_LPW_BlendMode <= 0.5 && m.matC != matA && m.matC != matB && m.weightC > 0.0)
+    // One blend for every triangle (T-42 follow-up): weights per material, merged when two slots hold the same
+    // material, then shaped by noise keyed by the material id. The result depends only on the (material, weight) pairs,
+    // never on their slot order, so neighbouring triangles agree along their shared edges and no triangle outlines show.
+    float matC = m.matC;
+    float3 w = float3(max(1.0 - blend - m.weightC, 0.0), blend, _LPW_BlendMode > 0.5 ? 0.0 : m.weightC);
+    if (matB == matA)
     {
-        // Three materials meet (seam triangles, T-42 follow-up): each gets its interpolated weight, shaped by noise and
-        // a contrast like the two-material border, then the colours mix perceptually.
-        float3 w = float3(max(1.0 - blend - m.weightC, 0.0), blend, m.weightC);
-        float amount = _LPW_BlendNoise.x;
-        if (amount > 0.0)
-        {
-            float3 p = t.positionWS * _LPW_BlendNoise.y;
-            float3 n = float3(LPW_ValueNoise(p), LPW_ValueNoise(p + 31.7), LPW_ValueNoise(p + 63.1));
-            w = saturate(w + (n - 0.5) * amount * 0.6);
-            w = pow(w + 1e-4, 1.0 + amount * 5.0);
-        }
-
-        w /= max(dot(w, float3(1.0, 1.0, 1.0)), 1e-5);
-        LPWSurface sa = LPW_SampleEntry(matA, t, defaultSmoothness);
-        LPWSurface sb = LPW_SampleEntry(matB, t, defaultSmoothness);
-        LPWSurface sc = LPW_SampleEntry(m.matC, t, defaultSmoothness);
-        LPWSurface r;
-        float3 g = sqrt(max(sa.albedo, 0.0)) * w.x + sqrt(max(sb.albedo, 0.0)) * w.y + sqrt(max(sc.albedo, 0.0)) * w.z;
-        r.albedo = g * g * m.tint;
-        r.normalWS = normalize(sa.normalWS * w.x + sb.normalWS * w.y + sc.normalWS * w.z);
-        r.metallic = dot(float3(sa.metallic, sb.metallic, sc.metallic), w);
-        r.occlusion = dot(float3(sa.occlusion, sb.occlusion, sc.occlusion), w);
-        r.smoothness = dot(float3(sa.smoothness, sb.smoothness, sc.smoothness), w);
-        return r;
+        w.x += w.y;
+        w.y = 0.0;
     }
 
-    if (matB != matA && _LPW_BlendMode <= 0.5)
+    if (matC == matA)
     {
-        blend = LPW_ShapeBlend(blend, t.positionWS);
+        w.x += w.z;
+        w.z = 0.0;
+    }
+    else if (matC == matB)
+    {
+        w.y += w.z;
+        w.z = 0.0;
     }
 
+    float amount = _LPW_BlendMode > 0.5 ? 0.0 : _LPW_BlendNoise.x;
+    if (amount > 0.0 && (w.y > 0.0 || w.z > 0.0))
+    {
+        float3 p = t.positionWS * _LPW_BlendNoise.y;
+        float3 ids = float3(matA, matB, matC);
+        float3 n;
+        n.x = LPW_ValueNoise(p + ids.x * float3(7.31, 3.17, 5.71)) * 0.65 + LPW_ValueNoise(p * 2.7 + ids.x * 11.3) * 0.35;
+        n.y = LPW_ValueNoise(p + ids.y * float3(7.31, 3.17, 5.71)) * 0.65 + LPW_ValueNoise(p * 2.7 + ids.y * 11.3) * 0.35;
+        n.z = LPW_ValueNoise(p + ids.z * float3(7.31, 3.17, 5.71)) * 0.65 + LPW_ValueNoise(p * 2.7 + ids.z * 11.3) * 0.35;
+        // Noise fades in with the weight, so a material at zero weight (an edge it does not reach) never appears.
+        float3 s3 = w + (n - 0.5) * amount * 0.9 * saturate(w * 8.0);
+        float top = max(s3.x, max(s3.y, s3.z));
+        float band = lerp(0.5, 0.1, amount);
+        w = max(s3 - (top - band), 0.0) * step(1e-4, w);
+    }
+
+    w /= max(dot(w, float3(1.0, 1.0, 1.0)), 1e-5);
     LPWSurface s = LPW_SampleEntry(matA, t, defaultSmoothness);
-    if (blend > 0.002 && matB != matA)
+    if (w.y > 0.002 || w.z > 0.002)
     {
-        LPWSurface b = LPW_SampleEntry(matB, t, defaultSmoothness);
-        float3 albedo = sqrt(max(s.albedo, 0.0));
-        s = LPW_LerpSurface(s, b, blend);
         // Colours mix in a perceptual (gamma 2) space: a linear-light mix of a dark and a light material looks much
         // lighter than either half way, which made blended borders glow.
-        albedo = lerp(albedo, sqrt(max(b.albedo, 0.0)), blend);
-        s.albedo = albedo * albedo;
+        float3 g = sqrt(max(s.albedo, 0.0)) * w.x;
+        float3 nrm = s.normalWS * w.x;
+        float3 mos = float3(s.metallic, s.occlusion, s.smoothness) * w.x;
+        if (w.y > 0.002)
+        {
+            LPWSurface b = LPW_SampleEntry(matB, t, defaultSmoothness);
+            g += sqrt(max(b.albedo, 0.0)) * w.y;
+            nrm += b.normalWS * w.y;
+            mos += float3(b.metallic, b.occlusion, b.smoothness) * w.y;
+        }
+
+        if (w.z > 0.002)
+        {
+            LPWSurface c = LPW_SampleEntry(matC, t, defaultSmoothness);
+            g += sqrt(max(c.albedo, 0.0)) * w.z;
+            nrm += c.normalWS * w.z;
+            mos += float3(c.metallic, c.occlusion, c.smoothness) * w.z;
+        }
+
+        float total = max(w.x + (w.y > 0.002 ? w.y : 0.0) + (w.z > 0.002 ? w.z : 0.0), 1e-5);
+        g /= total;
+        s.albedo = g * g;
+        s.normalWS = normalize(nrm);
+        mos /= total;
+        s.metallic = mos.x;
+        s.occlusion = mos.y;
+        s.smoothness = mos.z;
     }
 
     s.albedo *= m.tint;

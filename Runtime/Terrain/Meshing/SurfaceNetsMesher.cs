@@ -226,6 +226,7 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
 
                         float3 gradient = stride == 1 ? local.CellGradient(cell, offset) : FineGradient(((float3)cell + offset) * stride, ref sampler);
                         uint material = materials[local.Index(cell + Corner(SurfaceCorner(corners)))];
+                        uint material2 = 0;
                         if (stride > 1)
                         {
                             material = SurfaceMaterial(((float3)cell + offset) * stride, gradient, ref sampler, material);
@@ -234,7 +235,7 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                         {
                             // Weighted by every solid corner, not the nearest one only: painted borders and blends become
                             // smooth gradients instead of a staircase of cells (T-42 follow-up).
-                            material = CornerBlend(cell, offset, corners, materials, local, material);
+                            material = CornerBlend(cell, offset, corners, materials, local, material, out material2);
                         }
 
                         float3 position = ((float3)(cell - voxelMin) + offset) * voxelSize;
@@ -246,7 +247,8 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                         {
                             Position = position,
                             Normal = TerrainVertex.PackNormal(math.normalizesafe(gradient, new float3(0f, 1f, 0f))),
-                            Materials = VertexMaterials.Canonical(material),
+                            Materials = material2 != 0 ? material : VertexMaterials.Canonical(material),
+                            Materials2 = material2,
                         });
                     }
                 }
@@ -458,11 +460,14 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             uint ma = Vertices[a].Materials;
             uint mb = Vertices[b].Materials;
             uint mc = Vertices[c].Materials;
-            if (!VertexMaterials.SameSurface(ma, mb) || !VertexMaterials.SameSurface(mb, mc))
+            uint a2 = Vertices[a].Materials2;
+            uint b2 = Vertices[b].Materials2;
+            uint c2 = Vertices[c].Materials2;
+            if (!VertexMaterials.SameSurface(ma, mb) || !VertexMaterials.SameSurface(mb, mc) || a2 != b2 || b2 != c2)
             {
                 // Material seam: the triangle gets its own vertices in its three strongest materials (DECISIONS.md
                 // T13-1, three since the T-42 follow-up).
-                VertexMaterials.MergeTriangle(ref ma, ref mb, ref mc, out uint a2, out uint b2, out uint c2);
+                VertexMaterials.MergeTriangle(ref ma, ref mb, ref mc, ref a2, ref b2, ref c2);
                 a = CopyVertex(a, ma, a2);
                 b = CopyVertex(b, mb, b2);
                 c = CopyVertex(c, mc, c2);
@@ -608,8 +613,10 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
         /// The vertex material from all solid corners of its cell, each weighted trilinearly by the vertex position,
         /// reduced to the two strongest materials. The tint comes from <paramref name="nearest"/> (the nearest solid corner).
         /// </summary>
-        private static uint CornerBlend(int3 cell, float3 offset, float* corners, NativeArray<uint> materials, in LocalField local, uint nearest)
+        private static uint CornerBlend(int3 cell, float3 offset, float* corners, NativeArray<uint> materials, in LocalField local, uint nearest,
+            out uint second)
         {
+            second = 0;
             uint* ids = stackalloc uint[16];
             float* weights = stackalloc float[16];
             int n = 0;
@@ -629,7 +636,8 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                 n = AddWeight(ids, weights, n, (bits >> 8) & 0x7F, w * blend);
             }
 
-            int first = -1, second = -1;
+            // The three strongest (a junction core keeps all three; T-42 follow-up).
+            int i1 = -1, i2 = -1, i3 = -1;
             for (int i = 0; i < n; i++)
             {
                 if (weights[i] <= 0f)
@@ -637,32 +645,44 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                     continue;
                 }
 
-                if (first < 0 || weights[i] > weights[first] || (weights[i] == weights[first] && ids[i] < ids[first]))
+                if (Better(i, i1, ids, weights))
                 {
-                    second = first;
-                    first = i;
+                    i3 = i2;
+                    i2 = i1;
+                    i1 = i;
                 }
-                else if (second < 0 || weights[i] > weights[second] || (weights[i] == weights[second] && ids[i] < ids[second]))
+                else if (Better(i, i2, ids, weights))
                 {
-                    second = i;
+                    i3 = i2;
+                    i2 = i;
+                }
+                else if (Better(i, i3, ids, weights))
+                {
+                    i3 = i;
                 }
             }
 
-            if (first < 0)
+            if (i1 < 0)
             {
                 return nearest;
             }
 
             uint tint = nearest & 0xFF000000u;
-            uint m1 = ids[first];
-            if (second < 0)
+            uint m1 = ids[i1];
+            float total = weights[i1] + (i2 >= 0 ? weights[i2] : 0f) + (i3 >= 0 ? weights[i3] : 0f);
+            uint w2 = i2 >= 0 ? (uint)math.round(255f * weights[i2] / total) : 0u;
+            uint w3 = i3 >= 0 ? (uint)math.round(255f * weights[i3] / total) : 0u;
+            w3 = math.min(w3, 255u - w2);
+            if (w3 > 0)
             {
-                return m1 | (m1 << 8) | tint;
+                second = ids[i3] | (w3 << 8);
             }
 
-            uint b2 = (uint)math.round(255f * weights[second] / (weights[first] + weights[second]));
-            return b2 == 0 ? m1 | (m1 << 8) | tint : m1 | (ids[second] << 8) | (b2 << 16) | tint;
+            return w2 == 0 && w3 == 0 ? m1 | (m1 << 8) | tint : m1 | ((w2 > 0 ? ids[i2] : m1) << 8) | (w2 << 16) | tint;
         }
+
+        private static bool Better(int i, int current, uint* ids, float* weights) =>
+            current < 0 || weights[i] > weights[current] || (weights[i] == weights[current] && ids[i] < ids[current]);
 
         private static int AddWeight(uint* ids, float* weights, int n, uint id, float weight)
         {

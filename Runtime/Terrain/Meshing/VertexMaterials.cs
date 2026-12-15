@@ -80,14 +80,14 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
         /// and the weight of MatB; the second word (<see cref="TerrainVertex.Materials2"/>) holds MatC and its weight.
         /// MatA's weight is the rest.
         /// </summary>
-        public static unsafe void MergeTriangle(ref uint a, ref uint b, ref uint c, out uint a2, out uint b2, out uint c2)
+        public static unsafe void MergeTriangle(ref uint a, ref uint b, ref uint c, ref uint a2, ref uint b2, ref uint c2)
         {
-            uint* ids = stackalloc uint[6];
-            int* weights = stackalloc int[6];
+            uint* ids = stackalloc uint[9];
+            int* weights = stackalloc int[9];
             int count = 0;
-            Accumulate(a, ids, weights, ref count);
-            Accumulate(b, ids, weights, ref count);
-            Accumulate(c, ids, weights, ref count);
+            Accumulate3(a, a2, ids, weights, ref count);
+            Accumulate3(b, b2, ids, weights, ref count);
+            Accumulate3(c, c2, ids, weights, ref count);
 
             int first = Strongest(ids, weights, count, -1);
             int second = Strongest(ids, weights, count, first);
@@ -95,9 +95,53 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             uint m1 = ids[first];
             uint m2 = second < 0 ? m1 : ids[second];
             uint m3 = third < 0 ? m1 : ids[third];
-            Express3(ref a, out a2, m1, m2, m3);
-            Express3(ref b, out b2, m1, m2, m3);
-            Express3(ref c, out c2, m1, m2, m3);
+            Express3(ref a, ref a2, m1, m2, m3);
+            Express3(ref b, ref b2, m1, m2, m3);
+            Express3(ref c, ref c2, m1, m2, m3);
+        }
+
+        /// <summary>Weight (0 to 255) of a material in a vertex's two material words.</summary>
+        public static int WeightOf(uint bits, uint bits2, uint material)
+        {
+            uint a = bits & 0x7F;
+            uint b = (bits >> 8) & 0x7F;
+            int wb = (int)((bits >> 16) & 0xFF);
+            int wc = (int)((bits2 >> 8) & 0xFF);
+            uint c = bits2 & 0x7F;
+            int wa = 255 - wb - wc;
+            int w = 0;
+            if (a == material)
+            {
+                w += wa;
+            }
+
+            if (b == material && b != a)
+            {
+                w += wb;
+            }
+            else if (b == material)
+            {
+                w += wb;
+            }
+
+            if (wc > 0 && c == material)
+            {
+                w += wc;
+            }
+
+            return w;
+        }
+
+        private static unsafe void Accumulate3(uint bits, uint bits2, uint* ids, int* weights, ref int count)
+        {
+            int wb = (int)((bits >> 16) & 0xFF);
+            int wc = (int)((bits2 >> 8) & 0xFF);
+            Add(bits & 0x7F, 255 - wb - wc, ids, weights, ref count);
+            Add((bits >> 8) & 0x7F, wb, ids, weights, ref count);
+            if (wc > 0)
+            {
+                Add(bits2 & 0x7F, wc, ids, weights, ref count);
+            }
         }
 
         private static unsafe int Strongest2(uint* ids, int* weights, int count, int exclude1, int exclude2)
@@ -119,11 +163,11 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             return best;
         }
 
-        private static void Express3(ref uint bits, out uint second, uint m1, uint m2, uint m3)
+        private static void Express3(ref uint bits, ref uint second, uint m1, uint m2, uint m3)
         {
-            int w1 = WeightOf(bits, m1);
-            int w2 = m2 == m1 ? 0 : WeightOf(bits, m2);
-            int w3 = m3 == m1 || m3 == m2 ? 0 : WeightOf(bits, m3);
+            int w1 = WeightOf(bits, second, m1);
+            int w2 = m2 == m1 ? 0 : WeightOf(bits, second, m2);
+            int w3 = m3 == m1 || m3 == m2 ? 0 : WeightOf(bits, second, m3);
             int total = w1 + w2 + w3;
             uint b2 = 0, b3 = 0;
             if (total > 0)

@@ -30,7 +30,8 @@ namespace LowPolyWorldbuilder.Tests
         {
             // Rock (2), snow (5) and dirt (6) at the three corners: each corner keeps its own material at full weight.
             uint a = 2u | (2u << 8), b = 5u | (5u << 8), c = 6u | (6u << 8);
-            VertexMaterials.MergeTriangle(ref a, ref b, ref c, out uint a2, out uint b2, out uint c2);
+            uint a2 = 0, b2 = 0, c2 = 0;
+            VertexMaterials.MergeTriangle(ref a, ref b, ref c, ref a2, ref b2, ref c2);
             uint m1 = a & 0x7F, m2 = (a >> 8) & 0x7F, m3 = a2 & 0xFF;
             Assert.That(new[] { m1, m2, m3 }, Is.EquivalentTo(new uint[] { 2, 5, 6 }), "all three materials survive");
             Assert.That((b & 0xFFFF) == (a & 0xFFFF) && (c & 0xFFFF) == (a & 0xFFFF) && (b2 & 0xFF) == m3 && (c2 & 0xFF) == m3, Is.True, "same ids at every corner");
