@@ -67,6 +67,33 @@ namespace LowPolyWorldbuilder.Editor.Tools
         /// </summary>
         protected virtual bool UsesDabs => true;
 
+        /// <summary>The world tool that is active now, or null (the World window draws its settings).</summary>
+        public static WorldTool Active { get; private set; }
+
+        /// <summary>False for tools whose settings have no brush (Region, Measure): the World window hides the brush.</summary>
+        public virtual bool ShowsBrushSettings => true;
+
+        /// <summary>True if the tool draws extra IMGUI settings (<see cref="SettingsGUI"/>) in the World window.</summary>
+        public virtual bool HasSettingsGUI => false;
+
+        /// <summary>The tool's own settings, drawn in the World window (and in a Scene view panel while it is closed).</summary>
+        public virtual void SettingsGUI()
+        {
+        }
+
+        /// <summary>
+        /// Screen rectangle of a panel the tool draws in the Scene view; clicks inside never start a stroke (T-42 fix).
+        /// </summary>
+        protected virtual Rect ScenePanelRect => Rect.zero;
+
+        /// <summary>
+        /// Shift + mouse wheel (T-42): by default scales the brush size. <paramref name="steps"/> is positive for wheel up.
+        /// </summary>
+        protected virtual void ShiftScroll(AuthoringContext context, float steps)
+        {
+            Brush.ScaleSize(math.pow(1.1f, steps));
+        }
+
         /// <summary>Mouse position (GUI points) where the current stroke started.</summary>
         protected Vector2 StrokeStartMouse { get; private set; }
 
@@ -152,6 +179,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
         /// <inheritdoc/>
         public override void OnActivated()
         {
+            Active = this;
             EnsureNative();
             _shortcuts = new WorldToolShortcutContext { Tool = this };
             ShortcutManager.RegisterContext(_shortcuts);
@@ -164,6 +192,11 @@ namespace LowPolyWorldbuilder.Editor.Tools
         /// <inheritdoc/>
         public override void OnWillBeDeactivated()
         {
+            if (Active == this)
+            {
+                Active = null;
+            }
+
             FinishStroke();
             if (_shortcuts != null)
             {
@@ -193,7 +226,24 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 brush.Pressure = e.pointerType == PointerType.Pen ? Mathf.Clamp01(e.pressure) : 1f;
             }
             AuthoringContext context = FindContext();
+            if (e.type == EventType.ScrollWheel && e.shift && !e.alt && !InStroke)
+            {
+                // Shift + wheel; some platforms turn a shifted wheel into a horizontal one.
+                float delta = Mathf.Abs(e.delta.y) >= Mathf.Abs(e.delta.x) ? e.delta.y : e.delta.x;
+                if (delta != 0f)
+                {
+                    ShiftScroll(context, -Mathf.Sign(delta));
+                    e.Use();
+                    view.Repaint();
+                    return;
+                }
+            }
+
             ToolGUI(context, view, e);
+            if (e.type == EventType.Used)
+            {
+                return;
+            }
             if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape && !InStroke)
             {
                 // T-42: Esc leaves the tool unless the tool used it (to cancel a preview, a path or a selection).
@@ -219,7 +269,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
                         view.ShowNotification(new GUIContent("The world is busy (a fill is running)."), 1.5);
                         e.Use();
                     }
-                    else if (e.button == 0 && !e.alt && context != null && UpdateCursor(context, view, e.mousePosition))
+                    else if (e.button == 0 && !e.alt && context != null && !ScenePanelRect.Contains(e.mousePosition) && UpdateCursor(context, view, e.mousePosition))
                     {
                         GUIUtility.hotControl = id;
                         BeginStroke(context);

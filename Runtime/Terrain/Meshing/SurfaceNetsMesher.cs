@@ -230,6 +230,12 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                         {
                             material = SurfaceMaterial(((float3)cell + offset) * stride, gradient, ref sampler, material);
                         }
+                        else
+                        {
+                            // Weighted by every solid corner, not the nearest one only: painted borders and blends become
+                            // smooth gradients instead of a staircase of cells (T-42 follow-up).
+                            material = CornerBlend(cell, offset, corners, materials, local, material);
+                        }
 
                         float3 position = ((float3)(cell - voxelMin) + offset) * voxelSize;
                         boundsMin = math.min(boundsMin, position);
@@ -594,6 +600,92 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             }
 
             return fallback;
+        }
+
+        /// <summary>
+        /// The vertex material from all solid corners of its cell, each weighted trilinearly by the vertex position,
+        /// reduced to the two strongest materials. The tint comes from <paramref name="nearest"/> (the nearest solid corner).
+        /// </summary>
+        private static uint CornerBlend(int3 cell, float3 offset, float* corners, NativeArray<uint> materials, in LocalField local, uint nearest)
+        {
+            uint* ids = stackalloc uint[16];
+            float* weights = stackalloc float[16];
+            int n = 0;
+            for (int c = 0; c < 8; c++)
+            {
+                if (corners[c] >= 0f)
+                {
+                    continue;
+                }
+
+                int3 k = Corner(c);
+                float3 t = math.select(1f - offset, offset, k == 1);
+                float w = math.max(t.x * t.y * t.z, 1e-4f);
+                uint bits = materials[local.Index(cell + k)];
+                uint blend = (bits >> 16) & 0xFF;
+                n = AddWeight(ids, weights, n, bits & 0x7F, w * (255 - blend));
+                n = AddWeight(ids, weights, n, (bits >> 8) & 0x7F, w * blend);
+            }
+
+            int first = -1, second = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (weights[i] <= 0f)
+                {
+                    continue;
+                }
+
+                if (first < 0 || weights[i] > weights[first] || (weights[i] == weights[first] && ids[i] < ids[first]))
+                {
+                    second = first;
+                    first = i;
+                }
+                else if (second < 0 || weights[i] > weights[second] || (weights[i] == weights[second] && ids[i] < ids[second]))
+                {
+                    second = i;
+                }
+            }
+
+            if (first < 0)
+            {
+                return nearest;
+            }
+
+            uint tint = nearest & 0xFF000000u;
+            uint m1 = ids[first];
+            if (second < 0)
+            {
+                return m1 | (m1 << 8) | tint;
+            }
+
+            uint b2 = (uint)math.round(255f * weights[second] / (weights[first] + weights[second]));
+            return b2 == 0 ? m1 | (m1 << 8) | tint : m1 | (ids[second] << 8) | (b2 << 16) | tint;
+        }
+
+        private static int AddWeight(uint* ids, float* weights, int n, uint id, float weight)
+        {
+            if (weight <= 0f)
+            {
+                return n;
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                if (ids[i] == id)
+                {
+                    weights[i] += weight;
+                    return n;
+                }
+            }
+
+            if (n < 16)
+            {
+                ids[n] = id;
+                weights[n] = weight;
+                n++;
+            }
+
+            return n;
         }
 
         /// <summary>The solid corner closest to the surface (its material is the vertex material).</summary>

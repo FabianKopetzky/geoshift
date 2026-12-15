@@ -16,7 +16,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// background of the editor (a few iterations per editor update, each a parallel Burst job), shows its progress, is
     /// cancelled with Esc (which restores the terrain) and is one undo step when it finishes.
     /// </summary>
-    [EditorTool("Erode")]
     public sealed class ErodeTool : SculptTool
     {
         private const double TickBudgetMs = 25.0;

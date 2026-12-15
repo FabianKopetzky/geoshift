@@ -16,7 +16,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// <i>Commit</i> builds the road bed and its embankments (<see cref="RampOp"/>) as one undo step, Esc cancels. Move a
     /// node up or down to change the grade between two nodes.
     /// </summary>
-    [EditorTool("Path Ramp")]
     public sealed class RampTool : SculptTool
     {
         private static readonly Color s_PreviewColor = new Color(0.9f, 0.8f, 0.4f, 0.55f);

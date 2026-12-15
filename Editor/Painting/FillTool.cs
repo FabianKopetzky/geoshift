@@ -14,7 +14,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     /// angle, the clicked material and a distance (fill settings in the brush overlay). Runs asynchronously
     /// (<see cref="FillTask"/>); one undo step. Ctrl-click fills with the base material.
     /// </summary>
-    [EditorTool("Fill Material")]
     public sealed class FillTool : WorldTool
     {
         /// <summary>Selects the tool.</summary>
@@ -67,7 +66,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     /// Eyedropper (MP-10): click a surface to make its dominant material the active material, then returns to the
     /// previous tool.
     /// </summary>
-    [EditorTool("Material Eyedropper")]
     public sealed class EyedropperTool : WorldTool
     {
         /// <summary>Selects the tool.</summary>

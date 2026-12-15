@@ -5,7 +5,6 @@ using UnityEditor.EditorTools;
 namespace LowPolyWorldbuilder.Editor.Tools
 {
     /// <summary>Smooth (ST-02): relaxes the surface in 3D, optionally keeping the volume.</summary>
-    [EditorTool("Smooth")]
     public sealed class SmoothTool : SculptTool
     {
         /// <inheritdoc/>

@@ -17,7 +17,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     /// strength scaling every rule. While the tool is active the visible region shows a preview of the rule set coloured
     /// by palette material. Each stroke is one undo step.
     /// </summary>
-    [EditorTool("Rule Paint")]
     public sealed class RulePaintTool : SculptTool
     {
         private RulePaintRunner _rules;

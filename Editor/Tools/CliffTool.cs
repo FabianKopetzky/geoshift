@@ -17,7 +17,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// <see cref="CliffOpMode.AddedVolume"/>); Enter or <i>Commit</i> builds it as one undo step, Esc cancels. See
     /// DECISIONS T12-1 and T12-2.
     /// </summary>
-    [EditorTool("Cliff")]
     public sealed class CliffTool : SculptTool
     {
         private static readonly Color s_PreviewColor = new Color(1f, 0.6f, 0.25f, 0.55f);

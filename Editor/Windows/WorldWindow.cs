@@ -52,6 +52,8 @@ namespace LowPolyWorldbuilder.Editor.Windows
         private VisualElement _viewContent;
         private VisualElement _streamingContent;
         private Vector2 _imguiScroll;
+        private VisualElement _settingsCard;
+        private bool _scrollToSettings;
 
         /// <summary>True while a World window is open: the tool overlays hide then.</summary>
         public static bool IsOpen => s_OpenCount > 0;
@@ -218,6 +220,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
             _content.Clear();
             _tiles.Clear();
             _stats = null;
+            _settingsCard = null;
             Tab tab = _tabs[index];
             var page = new VisualElement();
             page.AddToClassList("lpw-page");
@@ -250,6 +253,19 @@ namespace LowPolyWorldbuilder.Editor.Windows
                 var scroll = new ScrollView(ScrollViewMode.Vertical) { style = { flexGrow = 1 } };
                 scroll.Add(page);
                 _content.Add(scroll);
+                if (_scrollToSettings && _settingsCard != null)
+                {
+                    // A tool was just picked: bring its settings into view (T-42 follow-up).
+                    VisualElement target = _settingsCard;
+                    _scrollToSettings = false;
+                    target.RegisterCallback<GeometryChangedEvent>(OnSettingsLaidOut);
+
+                    void OnSettingsLaidOut(GeometryChangedEvent _)
+                    {
+                        target.UnregisterCallback<GeometryChangedEvent>(OnSettingsLaidOut);
+                        scroll.ScrollTo(target);
+                    }
+                }
             }
 
             UpdateToolState();
@@ -330,6 +346,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
             }
 
             int tab = TabOf(ToolManager.activeToolType);
+            _scrollToSettings = tab >= 0;
             if (tab >= 0 && tab != _tab)
             {
                 Select(tab); // the tool was switched elsewhere (shortcut, toolbar): follow it
@@ -504,9 +521,24 @@ namespace LowPolyWorldbuilder.Editor.Windows
             // The active tool's settings, when it belongs to this tab.
             Type active = ToolManager.activeToolType;
             bool here = active != null && TabOf(active) == _tab;
-            if (here && typeof(WorldTool).IsAssignableFrom(active))
+            WorldTool tool = WorldTool.Active;
+            if (here && tool != null && tool.GetType() == active && tool.HasSettingsGUI)
             {
-                page.Add(Card("raise", UiText.World.ToolSettings, Hosted<BrushSettingsOverlay>(ref _brushContent)));
+                var gui = new IMGUIContainer(() => WorldTool.Active?.SettingsGUI());
+                VisualElement own = Card(FindEntry(active)?.Icon ?? "raise", FindEntry(active)?.Label ?? UiText.World.ToolSettings, gui);
+                page.Add(own);
+                _settingsCard ??= own;
+            }
+
+            if (here && typeof(WorldTool).IsAssignableFrom(active) && (tool == null || tool.ShowsBrushSettings))
+            {
+                VisualElement brush = Card("raise", UiText.World.ToolSettings, Hosted<BrushSettingsOverlay>(ref _brushContent));
+                page.Add(brush);
+                _settingsCard ??= brush;
+            }
+            else if (here && typeof(WorldTool).IsAssignableFrom(active))
+            {
+                return; // the tool's own panel above is all it has
             }
             else if (here && active == typeof(SectionViewTool))
             {
@@ -518,6 +550,47 @@ namespace LowPolyWorldbuilder.Editor.Windows
                 hint.AddToClassList("lpw-hint");
                 page.Add(Card("raise", UiText.World.ToolSettings, hint));
             }
+        }
+
+        private static VisualElement BlendSettings()
+        {
+            // Border noise and sharpness of blended materials (palette settings, T-42 follow-up).
+            var root = new VisualElement();
+            WorldAuthoring world = Object.FindAnyObjectByType<WorldAuthoring>();
+            Terrain.Materials.MaterialPalette palette = world != null && world.Context != null ? world.Context.Palette.Palette : null;
+            if (palette == null)
+            {
+                root.Add(new Label(UiText.World.NoWorld));
+                return root;
+            }
+
+            var noise = new Slider("Border noise", 0f, 1f) { showInputField = true, value = palette.BlendNoise,
+                tooltip = "Breaks material borders up with world-space noise and narrows the mixed band (0: plain linear blend)." };
+            noise.RegisterValueChangedCallback(e =>
+            {
+                Undo.RecordObject(palette, "Border Noise");
+                palette.BlendNoise = e.newValue;
+                EditorUtility.SetDirty(palette);
+                SceneView.RepaintAll();
+            });
+            var size = new Slider("Noise size (m)", 0.2f, 10f) { showInputField = true, value = palette.BlendNoiseScale };
+            size.RegisterValueChangedCallback(e =>
+            {
+                Undo.RecordObject(palette, "Border Noise Size");
+                palette.BlendNoiseScale = e.newValue;
+                EditorUtility.SetDirty(palette);
+                SceneView.RepaintAll();
+            });
+            root.Add(noise);
+            root.Add(size);
+            if (world.Asset.Palette == null)
+            {
+                var hint = new Label("This world uses the built-in default palette: changes here last for this session only. Assign a Material Palette to the World asset to keep them.");
+                hint.AddToClassList("lpw-hint");
+                root.Add(hint);
+            }
+
+            return root;
         }
 
         private void BuildOverview(VisualElement page)
@@ -652,6 +725,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
                 Build = page =>
                 {
                     ToolSettings(page);
+                    page.Add(Card("blur", "Blending", BlendSettings()));
                     var rules = new Foldout { text = "Material rules", value = ToolManager.activeToolType == typeof(RulePaintTool) };
                     rules.Add(new MaterialRulesPanel());
                     page.Add(Card("rules", "Material rules", rules));
@@ -700,6 +774,17 @@ namespace LowPolyWorldbuilder.Editor.Windows
                 },
                 Build = page =>
                 {
+                    var view = new VisualElement();
+                    var show = new Toggle("Show zones") { value = ZoneSession.instance.ShowOverlay, tooltip = "Draw the zones in the Scene view." };
+                    show.RegisterValueChangedCallback(e => ZoneSession.instance.ShowOverlay = e.newValue);
+                    var labels = new Toggle("Labels") { value = ZoneSession.instance.ShowLabels };
+                    labels.RegisterValueChangedCallback(e => ZoneSession.instance.ShowLabels = e.newValue);
+                    var isolate = new Toggle("Only selected") { value = ZoneSession.instance.Isolate, tooltip = "Draw only the zones selected in the zone list." };
+                    isolate.RegisterValueChangedCallback(e => ZoneSession.instance.Isolate = e.newValue);
+                    view.Add(show);
+                    view.Add(labels);
+                    view.Add(isolate);
+                    page.Add(Card("eye", UiText.Groups.View, view));
                     if (ToolManager.activeToolType == typeof(ZoneTool))
                     {
                         page.Add(Card("zones", UiText.World.ToolSettings, Hosted<ZoneToolOverlay>(ref _zoneContent)));

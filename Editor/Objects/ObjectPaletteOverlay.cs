@@ -58,6 +58,8 @@ namespace LowPolyWorldbuilder.Editor.Objects
 
             EditorGUILayout.Space(4);
             EditorGUILayout.PropertyField(_settings.FindProperty(nameof(ObjectPlacementSettings.Mode)));
+            EditorGUILayout.PropertyField(_settings.FindProperty(nameof(ObjectPlacementSettings.ScaleMultiplier)),
+                new GUIContent("Scale ×", "Extra scale of placed objects. Shift + mouse wheel in the Scene view changes it in Click mode."));
             EditorGUILayout.PropertyField(_settings.FindProperty(nameof(ObjectPlacementSettings.Snap)));
             if (settings.Snap == ObjectSnapMode.Grid)
             {

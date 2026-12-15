@@ -11,7 +11,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// Naturalize (T-38, ST-10): adds small fractal detail so a sculpt looks less like a computer-generated blob. The
     /// amplitude is at most half a voxel (<see cref="RoughenOp.Naturalize"/>).
     /// </summary>
-    [EditorTool("Naturalize")]
     public sealed class NaturalizeTool : SculptTool
     {
         /// <inheritdoc/>

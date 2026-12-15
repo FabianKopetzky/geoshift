@@ -13,7 +13,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// the overlay or picked with the eyedropper (overlay button, then click the terrain). Optionally limits how far the
     /// surface moves down or up per stroke position (DECISIONS T10-2).
     /// </summary>
-    [EditorTool("Level")]
     public sealed class LevelTool : SculptTool
     {
         private static readonly Color s_TargetColor = new Color(1f, 0.75f, 0.3f, 1f);

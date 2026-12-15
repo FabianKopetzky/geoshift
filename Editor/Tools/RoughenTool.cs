@@ -11,7 +11,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// Roughen (T-38, ST-11): adds or subtracts procedural noise (Perlin, ridged or Voronoi) with a scale and an amplitude
     /// (<see cref="RoughenOp"/>). Ctrl swaps raise and lower when the direction is not "Both".
     /// </summary>
-    [EditorTool("Roughen")]
     public sealed class RoughenTool : SculptTool
     {
         /// <inheritdoc/>

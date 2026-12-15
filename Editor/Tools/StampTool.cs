@@ -14,7 +14,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// and scale (R) it with the usual handles. A preview shows the result; Enter or <i>Commit</i> adds or subtracts it
     /// (<see cref="StampOp"/>) as one undo step, Esc cancels. Clicking elsewhere moves the stamp there.
     /// </summary>
-    [EditorTool("Stamp")]
     public sealed class StampTool : SculptTool
     {
         private static readonly Color s_PreviewColor = new Color(0.5f, 0.8f, 1f, 0.55f);

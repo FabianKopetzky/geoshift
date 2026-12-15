@@ -16,7 +16,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     /// handles to size it; it starts from the cutaway box when that is on), then press Enter or <b>Apply</b> in the brush
     /// overlay: floors, walls and ceilings in the box get their materials by normal angle, as one undo step.
     /// </summary>
-    [EditorTool("Surface Classes")]
     public sealed class SurfaceClassesTool : WorldTool
     {
         private readonly YawBoxHandle _box = new YawBoxHandle();

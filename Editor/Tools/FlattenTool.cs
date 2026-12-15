@@ -15,7 +15,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// it by one voxel, also during a stroke. Escape or <see cref="ClearPlane"/> releases it, so the next click sets a
     /// new one (DECISIONS T10-1).
     /// </summary>
-    [EditorTool("Flatten")]
     public sealed class FlattenTool : SculptTool
     {
         private static readonly Color s_PlaneColor = new Color(0.4f, 0.9f, 1f, 1f);

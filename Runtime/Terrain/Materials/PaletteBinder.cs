@@ -43,6 +43,7 @@ namespace LowPolyWorldbuilder.Terrain.Materials
         private static readonly int NormalId = Shader.PropertyToID(NormalArrayName);
         private static readonly int MaskId = Shader.PropertyToID(MaskArrayName);
         private static readonly int BlendModeId = Shader.PropertyToID(BlendModeName);
+        private static readonly int BlendNoiseId = Shader.PropertyToID("_LPW_BlendNoise");
 
         private readonly Color[] _params = new Color[Size * ParamRows];
         private readonly TextureSlices _albedo = new TextureSlices(true);
@@ -157,6 +158,7 @@ namespace LowPolyWorldbuilder.Terrain.Materials
             Shader.SetGlobalTexture(NormalId, _normal.Array);
             Shader.SetGlobalTexture(MaskId, _mask.Array);
             Shader.SetGlobalFloat(BlendModeId, (float)_blendMode);
+            Shader.SetGlobalVector(BlendNoiseId, _palette != null ? new Vector4(_palette.BlendNoise, 1f / Mathf.Max(0.1f, _palette.BlendNoiseScale), 0f, 0f) : Vector4.zero);
         }
 
         /// <summary>The parameters of one entry as the shader sees them (row 0 to <see cref="ParamRows"/> - 1).</summary>

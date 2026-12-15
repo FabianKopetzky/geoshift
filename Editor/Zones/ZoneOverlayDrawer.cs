@@ -85,7 +85,7 @@ namespace LowPolyWorldbuilder.Editor.Zones
             foreach (ZoneDefinition zone in context.Zones.Zones)
             {
                 bool selected = session.IsSelected(zone.Id);
-                if (session.Isolate && !selected)
+                if ((session.Isolate && !selected) || session.IsHidden(zone.Id))
                 {
                     continue;
                 }

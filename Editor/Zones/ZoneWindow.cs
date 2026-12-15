@@ -64,7 +64,7 @@ namespace LowPolyWorldbuilder.Editor.Zones
             var isolate = new ToolbarToggle { text = "Isolate", value = ZoneSession.instance.Isolate, tooltip = "Draw only the selected zones in the Scene view." };
             isolate.RegisterValueChangedCallback(e => ZoneSession.instance.Isolate = e.newValue);
             bar2.Add(isolate);
-            var overlay = new ToolbarToggle { text = "Overlay", value = ZoneSession.instance.ShowOverlay };
+            var overlay = new ToolbarToggle { text = "Show zones", value = ZoneSession.instance.ShowOverlay, tooltip = "Draw the zones in the Scene view (the eye in each row hides single zones)." };
             overlay.RegisterValueChangedCallback(e => ZoneSession.instance.ShowOverlay = e.newValue);
             bar2.Add(overlay);
             var labels = new ToolbarToggle { text = "Labels", value = ZoneSession.instance.ShowLabels };
@@ -188,6 +188,15 @@ namespace LowPolyWorldbuilder.Editor.Zones
         private VisualElement MakeRow()
         {
             var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
+            var eye = new Toggle { name = "eye", tooltip = "Show this zone in the Scene view.", style = { marginRight = 4 } };
+            eye.RegisterValueChangedCallback(e =>
+            {
+                if (row.userData is string id)
+                {
+                    ZoneSession.instance.SetHidden(id, !e.newValue);
+                }
+            });
+            row.Add(eye);
             var swatch = new VisualElement { name = "swatch", style = { width = 12, height = 12, marginRight = 6 } };
             row.Add(swatch);
             row.Add(new Label { name = "name", style = { flexGrow = 1, overflow = Overflow.Hidden } });
@@ -203,6 +212,8 @@ namespace LowPolyWorldbuilder.Editor.Zones
             }
 
             ZoneDefinition z = _shown[index];
+            row.userData = z.Id;
+            row.Q<Toggle>("eye").SetValueWithoutNotify(!ZoneSession.instance.IsHidden(z.Id));
             row.Q<VisualElement>("swatch").style.backgroundColor = z.Color;
             row.Q<Label>("name").text = string.IsNullOrEmpty(z.ParentId) ? z.Name : "↳ " + z.Name;
             row.Q<Label>("meta").text = "P" + z.Priority + " · " + z.Shapes.Count + (z.Shapes.Count == 1 ? " shape" : " shapes");

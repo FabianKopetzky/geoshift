@@ -118,6 +118,15 @@ namespace LowPolyWorldbuilder.Editor.Tools
             root.Add(AddToolSection(typeof(CaveTool), CreateCaveSection()));
             root.Add(AddToolSection(typeof(CliffTool), CreateCliffSection()));
             AddTerraformSections(root);
+
+            // T-42: the active tool's own settings come first, above the brush, so they are visible without scrolling.
+            for (int i = _toolSections.Count - 1; i >= 0; i--)
+            {
+                VisualElement section = _toolSections[i].Section;
+                section.style.marginTop = 0;
+                section.style.marginBottom = 6;
+                root.Insert(0, section);
+            }
             ToolManager.activeToolChanged -= UpdateSections;
             ToolManager.activeToolChanged += UpdateSections;
             UpdateSections();
@@ -236,8 +245,14 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 value = PaintSettings.SculptWithActiveMaterial,
                 tooltip = "Sculpt tools give new terrain the active material instead of inheriting the material it grew from (ST-17).",
             };
-            _sculptOverride.RegisterValueChangedCallback(e => ApplyPaint(p => p.SculptWithActiveMaterial = e.newValue));
-            _palette.Add(_sculptOverride);
+            _sculptOverride.RegisterValueChangedCallback(e =>
+            {
+                ApplyPaint(p => p.SculptWithActiveMaterial = e.newValue);
+                UpdateSections();
+            });
+
+            // T-42: the swatches only matter to sculpt tools with this switch on; the switch sits with the sculpt settings.
+            (_sculpt ?? _palette).Add(_sculptOverride);
             return _palette;
         }
 
@@ -666,11 +681,11 @@ namespace LowPolyWorldbuilder.Editor.Tools
 
             if (_palette != null)
             {
-                bool painting = active != null && (typeof(SculptTool).IsAssignableFrom(active) || active == typeof(FillTool) || active == typeof(EyedropperTool));
-                _palette.style.display = painting ? DisplayStyle.Flex : DisplayStyle.None;
-                _sculptOverride.style.display = active != null && typeof(SculptTool).IsAssignableFrom(active) && !typeof(PaintTool).IsAssignableFrom(active)
-                    ? DisplayStyle.Flex
-                    : DisplayStyle.None;
+                bool sculpting = active != null && typeof(SculptTool).IsAssignableFrom(active) && !typeof(PaintTool).IsAssignableFrom(active) &&
+                                 active != typeof(Painting.RulePaintTool);
+                bool painting = active != null && (typeof(PaintTool).IsAssignableFrom(active) || active == typeof(FillTool) || active == typeof(EyedropperTool));
+                _palette.style.display = painting || (sculpting && PaintSettings.SculptWithActiveMaterial) ? DisplayStyle.Flex : DisplayStyle.None;
+                _sculptOverride.style.display = sculpting ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
             if (_paint != null)

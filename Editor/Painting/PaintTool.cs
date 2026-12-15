@@ -68,7 +68,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     }
 
     /// <summary>Paint (MP-10): blends the active material in; Ctrl held erases to the base material.</summary>
-    [EditorTool("Paint Material")]
     public sealed class MaterialPaintTool : PaintTool
     {
         /// <inheritdoc/>
@@ -83,7 +82,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     }
 
     /// <summary>Erase (MP-10): paints the world's base material back and clears the tint.</summary>
-    [EditorTool("Erase Material")]
     public sealed class EraseMaterialTool : PaintTool
     {
         /// <inheritdoc/>
@@ -98,7 +96,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     }
 
     /// <summary>Replace (MP-10): changes the "from" material into the active material, only where it exists.</summary>
-    [EditorTool("Replace Material")]
     public sealed class ReplaceMaterialTool : PaintTool
     {
         /// <inheritdoc/>
@@ -113,7 +110,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     }
 
     /// <summary>Smooth (MP-10): relaxes material blends.</summary>
-    [EditorTool("Smooth Materials")]
     public sealed class SmoothMaterialTool : PaintTool
     {
         /// <inheritdoc/>
@@ -128,7 +124,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     }
 
     /// <summary>Tint paint (MP-04): moves the tint towards the chosen hue and brightness; Ctrl held clears it.</summary>
-    [EditorTool("Tint Paint")]
     public sealed class TintPaintTool : PaintTool
     {
         /// <inheritdoc/>

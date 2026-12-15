@@ -18,7 +18,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// same way. <b>Entrance:</b> drag from the surface to carve inward along the view direction. <b>Freehand:</b> a brush
     /// that carves noisy spheres (Ctrl adds). See DECISIONS T11-1 and T11-2.
     /// </summary>
-    [EditorTool("Cave")]
     public sealed class CaveTool : SweepTool
     {
         private static readonly Color s_PreviewColor = new Color(0.35f, 0.85f, 1f, 0.55f);

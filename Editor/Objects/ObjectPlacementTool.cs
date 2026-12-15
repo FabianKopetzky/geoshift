@@ -18,7 +18,6 @@ namespace LowPolyWorldbuilder.Editor.Objects
     /// density and spacing. Prefabs, weights and random rotation and scale come from the palette overlay
     /// (<see cref="ObjectPaletteOverlay"/>). Every click or stroke is one undo step, including the foliage it clears.
     /// </summary>
-    [EditorTool("Place Objects")]
     public sealed class ObjectPlacementTool : WorldTool
     {
         private readonly List<GameObject> _placed = new List<GameObject>();
@@ -90,7 +89,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
                 Undo.IncrementCurrentGroup();
                 int group = Undo.GetCurrentGroup();
                 GameObject go = ObjectPlacement.Place(context, _raycaster, FindWorld(), next, _ghostHit, settings.ActiveVariation, seed, settings.Grounded,
-                    settings.ClearFoliageUnder);
+                    settings.ClearFoliageUnder, settings.ScaleMultiplier);
                 if (go != null)
                 {
                     Physics.SyncTransforms();
@@ -103,6 +102,22 @@ namespace LowPolyWorldbuilder.Editor.Objects
                 settings.Save();
                 e.Use();
             }
+        }
+
+        /// <inheritdoc/>
+        protected override void ShiftScroll(AuthoringContext context, float steps)
+        {
+            ObjectPlacementSettings settings = Settings;
+            if (settings.Mode != ObjectPlacementMode.Click)
+            {
+                base.ShiftScroll(context, steps); // Brush mode: the brush size
+                return;
+            }
+
+            // Click mode: scale the next object (T-42).
+            settings.ScaleMultiplier = Mathf.Clamp(settings.ScaleMultiplier * Mathf.Pow(1.1f, steps), 0.05f, 20f);
+            settings.Save();
+            SceneView.lastActiveSceneView?.ShowNotification(new GUIContent($"Object scale × {settings.ScaleMultiplier:0.00}"), 0.6);
         }
 
         /// <inheritdoc/>
@@ -178,7 +193,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
             }
 
             VariedTransform v = settings.ActiveVariation.Evaluate(settings.Seed, _ghostHit.Normal);
-            Matrix4x4 root = Matrix4x4.TRS(_ghostHit.Point + (Vector3)v.Offset, v.Rotation, v.Scale);
+            Matrix4x4 root = Matrix4x4.TRS(_ghostHit.Point + (Vector3)v.Offset, v.Rotation, v.Scale * settings.ScaleMultiplier);
             foreach ((Mesh mesh, int subMesh, Material material, Matrix4x4 local) in _ghost)
             {
                 if (material != null)

@@ -12,7 +12,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// a world axis, for ridges, ledges and overhangs. The drag distance sets the length; the brush size is the radius and
     /// the brush falloff shapes the profile towards the tip. Ctrl (invert) pushes the shape into the terrain instead.
     /// </summary>
-    [EditorTool("Extrude")]
     public sealed class ExtrudeTool : SweepTool
     {
         private bool _carve;

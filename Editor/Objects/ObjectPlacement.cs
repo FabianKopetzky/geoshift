@@ -72,6 +72,9 @@ namespace LowPolyWorldbuilder.Editor.Objects
         /// <summary>Next placement seed (advances with every placed object).</summary>
         public uint Seed = 1;
 
+        /// <summary>Extra scale of every placed object on top of the variation (Shift + mouse wheel in Click mode, T-42).</summary>
+        [Range(0.05f, 20f)] public float ScaleMultiplier = 1f;
+
         /// <summary>The variation in effect: the set's, else <see cref="Variation"/>.</summary>
         public TransformVariation ActiveVariation => Set != null ? Set.Variation : Variation;
 
@@ -181,7 +184,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
         /// Grounded only on the terrain), its ground reference recorded.
         /// </summary>
         public static GameObject Place(AuthoringContext context, FieldRaycaster raycaster, WorldAuthoring world, GameObject prefab, in PlacementHit hit,
-            in TransformVariation variation, uint seed, bool grounded, bool clearFoliageUnder)
+            in TransformVariation variation, uint seed, bool grounded, bool clearFoliageUnder, float scaleMultiplier = 1f)
         {
             if (prefab == null)
             {
@@ -198,7 +201,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
             }
 
             go.transform.SetPositionAndRotation(hit.Point + (Vector3)v.Offset, v.Rotation);
-            go.transform.localScale = v.Scale;
+            go.transform.localScale = v.Scale * scaleMultiplier;
             var obj = go.GetComponent<WorldObject>() ?? go.AddComponent<WorldObject>();
             obj.EnsureGuid();
             obj.Grounded = grounded && hit.OnTerrain;
@@ -250,7 +253,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
 
                 uint seed = settings.Seed++;
                 GameObject go = Place(context, raycaster, world, settings.PickPrefab(new Rng(seed, 0x9E1Bu).NextFloat()), hit, variation, seed, settings.Grounded,
-                    settings.ClearFoliageUnder);
+                    settings.ClearFoliageUnder, settings.ScaleMultiplier);
                 if (go == null)
                 {
                     continue;

@@ -122,6 +122,10 @@ namespace LowPolyWorldbuilder.Terrain.Materials
 
         [SerializeField] private PaletteTextureSize _textureSize = PaletteTextureSize.Size512;
         [SerializeField] private List<PaletteEntry> _entries = new List<PaletteEntry>();
+        [SerializeField, Range(0f, 1f), Tooltip("Breaks material borders up with world-space noise and sharpens them (0: plain linear blend).")]
+        private float _blendNoise = 0.4f;
+        [SerializeField, Min(0.1f), Tooltip("Size in metres of the noise that shapes material borders.")]
+        private float _blendNoiseScale = 1.5f;
 
         [NonSerialized] private int _version;
 
@@ -132,6 +136,31 @@ namespace LowPolyWorldbuilder.Terrain.Materials
             set
             {
                 _textureSize = value;
+                MarkChanged();
+            }
+        }
+
+        /// <summary>
+        /// Strength of the noise and sharpening at material borders in the Blended mode (T-42 follow-up): 0 is the plain
+        /// linear blend, higher values give irregular, more natural borders with a narrower mixed band.
+        /// </summary>
+        public float BlendNoise
+        {
+            get => _blendNoise;
+            set
+            {
+                _blendNoise = Mathf.Clamp01(value);
+                MarkChanged();
+            }
+        }
+
+        /// <summary>Size in metres of the border noise.</summary>
+        public float BlendNoiseScale
+        {
+            get => _blendNoiseScale;
+            set
+            {
+                _blendNoiseScale = Mathf.Max(0.1f, value);
                 MarkChanged();
             }
         }

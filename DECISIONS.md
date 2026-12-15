@@ -2292,3 +2292,24 @@ mapping; a mirrored Raise stroke leaves the field mirror-symmetric about the wor
 over a 3D probe grid); crash recovery: a terrain and a foliage stroke are journalled, the world is dropped unsaved, and
 recovery restores the exact field hash and the foliage, saved afterwards; every icon parses and renders; the World window
 builds all nine tabs. Play Mode: `WorldSceneTests.UnsavedEditsSurvivePlayMode`.
+
+### T42-9 · Follow-up after product owner feedback (2026-12-15)
+- Shift + mouse wheel scales the brush (10 % per notch); the Place Objects tool in Click mode scales the next object
+  instead (`ObjectPlacementSettings.ScaleMultiplier`, also in Brush mode scatter).
+- Tool settings: a tool's own section now sits above the generic brush settings, and the World window scrolls the
+  settings into view when a tool is picked. The material palette shows for sculpt tools only while *Sculpt with active
+  material* (ST-17, the one use case) is on.
+- Region tool: its Scene view panel took no clicks (the click handler ran first and placed the selection behind it, and
+  the base tool started a stroke). The panel now draws first and `WorldTool.ScenePanelRect` blocks strokes under it; with
+  the World window open the panel lives in the window instead (`WorldTool.SettingsGUI`). Measure got the same guard.
+- The world tools no longer carry `[EditorTool]`, so they are not listed in the Scene view Tools overlay; the World
+  window, menus and shortcuts activate them (`ToolManager.SetActiveTool` does not need the attribute).
+- Material borders. Cause of the hard, saw-tooth borders: a vertex took its material from the single nearest solid voxel,
+  so borders followed the voxel staircase. Cause of the bright, washed-out seams: colours mixed linearly in linear light,
+  which pushes the mixed band towards the lighter material. Fixes: the mesher weights all solid corners of a cell
+  trilinearly (LOD0; coarser LODs unchanged); the shader mixes albedo in gamma-2 space and shapes the blend with
+  world-space value noise and a contrast (`MaterialPalette.BlendNoise`, default 0.4, and `BlendNoiseScale`, 1.5 m; 0 is
+  the old linear blend). No case of out-of-range material ids (which would show the rainbow fallback colours of unused
+  palette slots) was found. Still limited: two materials per triangle, so three-material junctions stay crisp.
+- Zones: per-zone eye toggle in the Zone window list, the overlay switch renamed *Show zones*, and a View card in the
+  World window's Zones tab.

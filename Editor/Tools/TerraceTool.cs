@@ -11,7 +11,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// Terrace (T-38, ST-09): paint over a slope to turn it into stepped shelves at a fixed height interval
     /// (<see cref="TerraceOp"/>). Interval, shelf offset and riser share are in the overlay.
     /// </summary>
-    [EditorTool("Terrace")]
     public sealed class TerraceTool : SculptTool
     {
         /// <inheritdoc/>

@@ -23,6 +23,7 @@ SAMPLER(sampler_LPW_NormalArray);
 TEXTURE2D_ARRAY(_LPW_MaskArray);
 SAMPLER(sampler_LPW_MaskArray);
 float _LPW_BlendMode; // 0 Blended, 1 Hard-Edged (Terrain.Materials.MaterialBlendMode)
+float4 _LPW_BlendNoise; // x: border noise strength (0 off), y: 1 / noise scale in metres (T-42 follow-up)
 float _LPW_HideTint;  // editor isolation toggle (T-15): 1 shows materials without tint; unset (0) in players
 
 // Editor cutaway (T-15, MP-20). The LPW_EDITOR_CLIP keyword is only enabled by the editor's section view and its
@@ -268,6 +269,41 @@ LPWSurface LPW_SampleEntry(float index, LPWTriplanarInput t, float defaultSmooth
 }
 
 // The surface of a fragment: two materials blended (Blended) or the triangle's dominant one (Hard-Edged), then tinted.
+// Smooth 3D value noise in [0, 1] (border shaping; no texture needed).
+float LPW_Hash31(float3 p)
+{
+    p = frac(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return frac((p.x + p.y) * p.z);
+}
+
+float LPW_ValueNoise(float3 p)
+{
+    float3 i = floor(p);
+    float3 f = frac(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float n000 = LPW_Hash31(i), n100 = LPW_Hash31(i + float3(1, 0, 0)), n010 = LPW_Hash31(i + float3(0, 1, 0)), n110 = LPW_Hash31(i + float3(1, 1, 0));
+    float n001 = LPW_Hash31(i + float3(0, 0, 1)), n101 = LPW_Hash31(i + float3(1, 0, 1)), n011 = LPW_Hash31(i + float3(0, 1, 1)), n111 = LPW_Hash31(i + float3(1, 1, 1));
+    return lerp(lerp(lerp(n000, n100, f.x), lerp(n010, n110, f.x), f.y), lerp(lerp(n001, n101, f.x), lerp(n011, n111, f.x), f.y), f.z);
+}
+
+// Shapes the interpolated blend weight: world-space noise moves the border, a contrast narrows the mixed band, so
+// borders follow irregular natural lines instead of the triangle-shaped linear ramps of the mesh.
+float LPW_ShapeBlend(float blend, float3 positionWS)
+{
+    float amount = _LPW_BlendNoise.x;
+    if (amount <= 0.0)
+    {
+        return blend;
+    }
+
+    float3 p = positionWS * _LPW_BlendNoise.y;
+    float n = LPW_ValueNoise(p) * 0.65 + LPW_ValueNoise(p * 2.7 + 17.0) * 0.35;
+    float shifted = blend + (n - 0.5) * amount * 0.9;
+    float width = lerp(0.5, 0.12, amount); // half width of the mixed band
+    return smoothstep(0.5 - width, 0.5 + width, shifted);
+}
+
 LPWSurface LPW_TerrainSurface(LPWVertexMaterials m, LPWTriplanarInput t, float defaultSmoothness)
 {
     float matA = m.ids.x;
@@ -280,10 +316,21 @@ LPWSurface LPW_TerrainSurface(LPWVertexMaterials m, LPWTriplanarInput t, float d
         blend = 0.0;
     }
 
+    if (matB != matA && _LPW_BlendMode <= 0.5)
+    {
+        blend = LPW_ShapeBlend(blend, t.positionWS);
+    }
+
     LPWSurface s = LPW_SampleEntry(matA, t, defaultSmoothness);
     if (blend > 0.002 && matB != matA)
     {
-        s = LPW_LerpSurface(s, LPW_SampleEntry(matB, t, defaultSmoothness), blend);
+        LPWSurface b = LPW_SampleEntry(matB, t, defaultSmoothness);
+        float3 albedo = sqrt(max(s.albedo, 0.0));
+        s = LPW_LerpSurface(s, b, blend);
+        // Colours mix in a perceptual (gamma 2) space: a linear-light mix of a dark and a light material looks much
+        // lighter than either half way, which made blended borders glow.
+        albedo = lerp(albedo, sqrt(max(b.albedo, 0.0)), blend);
+        s.albedo = albedo * albedo;
     }
 
     s.albedo *= m.tint;

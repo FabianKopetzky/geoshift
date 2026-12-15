@@ -15,7 +15,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// panel in the Scene view: duplicate, move, mirror, rotate, scale, delete, fill, copy and paste, or protect the selection.
     /// Foliage, objects and zones inside travel with the terrain when their toggles are on. Every command is one undo step.
     /// </summary>
-    [EditorTool("Region")]
     public sealed class RegionTool : WorldTool
     {
         private FieldOpRunner _runner;
@@ -50,22 +49,60 @@ namespace LowPolyWorldbuilder.Editor.Tools
         {
         }
 
+        private static readonly Rect s_Panel = new Rect(10, 10, 270, 360);
+        private AuthoringContext _settingsContext;
+
+        /// <inheritdoc/>
+        public override bool ShowsBrushSettings => false;
+
+        /// <inheritdoc/>
+        public override bool HasSettingsGUI => true;
+
+        /// <inheritdoc/>
+        protected override Rect ScenePanelRect => _hasSelection && !Windows.WorldWindow.IsOpen ? s_Panel : Rect.zero;
+
+        /// <inheritdoc/>
+        public override void SettingsGUI()
+        {
+            AuthoringContext context = _settingsContext ?? FindContext();
+            if (context == null || !_hasSelection)
+            {
+                EditorGUILayout.HelpBox("Click the terrain in the Scene view to place a selection.", MessageType.Info);
+                return;
+            }
+
+            PanelContents(context);
+        }
+
         /// <inheritdoc/>
         protected override void ToolGUI(AuthoringContext context, SceneView view, Event e)
         {
+            _settingsContext = context;
             if (context == null)
             {
                 return;
             }
 
-            if (e.type == EventType.MouseDown && e.button == 0 && !e.alt && GUIUtility.hotControl == 0 && HasCursorHit && !e.shift)
+            // The panel is drawn first so its buttons get the click; a click elsewhere on the panel is ignored (the old
+            // order moved the selection to the terrain behind the panel instead).
+            if (_hasSelection && !Windows.WorldWindow.IsOpen)
+            {
+                DrawPanel(context, view);
+                if (e.type == EventType.Used)
+                {
+                    return;
+                }
+            }
+
+            if (e.type == EventType.MouseDown && e.button == 0 && !e.alt && GUIUtility.hotControl == 0 && HasCursorHit && !e.shift &&
+                !ScenePanelRect.Contains(e.mousePosition))
             {
                 _center = CursorHit.Position;
                 _hasSelection = true;
                 e.Use();
             }
 
-            if (!_hasSelection)
+            if (!_hasSelection && !Windows.WorldWindow.IsOpen)
             {
                 Handles.BeginGUI();
                 GUI.Label(new Rect(10, 10, 360, 20), "Region: click the terrain to place a selection", EditorStyles.helpBox);
@@ -73,8 +110,10 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 return;
             }
 
-            DrawSelection();
-            DrawPanel(context, view);
+            if (_hasSelection)
+            {
+                DrawSelection();
+            }
         }
 
         private void DrawSelection()
@@ -104,7 +143,14 @@ namespace LowPolyWorldbuilder.Editor.Tools
         private void DrawPanel(AuthoringContext context, SceneView view)
         {
             Handles.BeginGUI();
-            GUILayout.BeginArea(new Rect(10, 10, 270, 360), "Region", GUI.skin.window);
+            GUILayout.BeginArea(s_Panel, "Region", GUI.skin.window);
+            PanelContents(context);
+            GUILayout.EndArea();
+            Handles.EndGUI();
+        }
+
+        private void PanelContents(AuthoringContext context)
+        {
             _sphere = GUILayout.Toggle(_sphere, "Sphere (off: box)");
             if (_sphere)
             {
@@ -184,8 +230,10 @@ namespace LowPolyWorldbuilder.Editor.Tools
                 context.Protection.Add("Region " + (context.Protection.Entries.Count + 1), v);
             }
 
-            GUILayout.EndArea();
-            Handles.EndGUI();
+            if (GUI.changed)
+            {
+                SceneView.RepaintAll();
+            }
         }
 
         private RegionPlacement Placement(in RegionSelection sel)

@@ -4,6 +4,20 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-42 follow-up · Editor feedback
+- Shift + mouse wheel changes the brush size; while placing single objects it scales the object.
+- Tool-specific settings (Erode, Cave, …) come first and the World window scrolls them into view.
+- Region tool buttons work (its panel moves into the World window while that is open).
+- World tools are gone from the Scene view Tools overlay; use the World window.
+- The material swatches show for sculpt tools only with *Sculpt with active material* on.
+- Smoother, more natural material borders: per-vertex material from all surface voxels, perceptual colour mixing and
+  noise-shaped borders (palette *Border Noise* and *Border Noise Size*, also in World window > Materials > Blending).
+- Zones: show or hide every zone, or single zones with the eye in the Zone window list.
+
+**How to use:** hold Shift and scroll in the Scene view to size the brush (or scale the next object in Place Objects,
+Click mode). Tune material borders in World window > Materials > Blending (0 = old linear blend). Hide zones with
+*Show zones* (Zone window toolbar or World window > Zones) or the eye per zone.
+
 ### T-42 · Editor workflow polish
 - **World window** (Tools > Low Poly Worldbuilder > World, also Window > Low Poly Worldbuilder > World): all tools and
   world settings in one dockable window. Icon tabs on the left (Overview, Terrain, Materials, Foliage, Objects, Zones,

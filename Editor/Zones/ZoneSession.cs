@@ -13,6 +13,7 @@ namespace LowPolyWorldbuilder.Editor.Zones
     public sealed class ZoneSession : ScriptableSingleton<ZoneSession>
     {
         [SerializeField] private List<string> _selected = new List<string>();
+        [SerializeField] private List<string> _hidden = new List<string>();
         [SerializeField] private string _filter = "";
         [SerializeField] private bool _isolate;
         [SerializeField] private bool _showOverlay = true;
@@ -61,6 +62,30 @@ namespace LowPolyWorldbuilder.Editor.Zones
 
         /// <summary>Radius of a newly placed sphere.</summary>
         public float SphereRadius { get => _sphereRadius; set => _sphereRadius = Mathf.Max(0.5f, value); }
+
+        /// <summary>True if the zone is hidden in the Scene view (per zone eye toggle, T-42).</summary>
+        public bool IsHidden(string id) => _hidden.Contains(id);
+
+        /// <summary>Shows or hides one zone in the Scene view.</summary>
+        public void SetHidden(string id, bool hidden)
+        {
+            if (hidden == IsHidden(id))
+            {
+                return;
+            }
+
+            if (hidden)
+            {
+                _hidden.Add(id);
+            }
+            else
+            {
+                _hidden.Remove(id);
+            }
+
+            Changed?.Invoke();
+            SceneView.RepaintAll();
+        }
 
         /// <summary>True if the zone is selected.</summary>
         public bool IsSelected(string id) => _selected.Contains(id);

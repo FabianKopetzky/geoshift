@@ -13,9 +13,16 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// horizontal distance, rise and grade to the cursor. Optionally draws a height grid of labelled lines around the cursor.
     /// Shift+click clears the pin.
     /// </summary>
-    [EditorTool("Measure")]
     public sealed class MeasureTool : WorldTool
     {
+        private static readonly Rect s_Panel = new Rect(10, 10, 420, 100);
+
+        /// <inheritdoc/>
+        public override bool ShowsBrushSettings => false;
+
+        /// <inheritdoc/>
+        protected override Rect ScenePanelRect => s_Panel;
+
         private bool _pinned;
         private float3 _pin;
         private bool _grid;
@@ -72,7 +79,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
             }
 
             Handles.BeginGUI();
-            GUILayout.BeginArea(new Rect(10, 10, 420, 100), "Measure", GUI.skin.window);
+            GUILayout.BeginArea(s_Panel, "Measure", GUI.skin.window);
             GUILayout.Label(text);
             _grid = GUILayout.Toggle(_grid, "Height grid");
             if (_grid)

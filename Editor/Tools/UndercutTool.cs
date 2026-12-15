@@ -12,7 +12,6 @@ namespace LowPolyWorldbuilder.Editor.Tools
     /// overhangs and ledges. The drag distance sets the depth, the brush size the opening radius; the brush falloff
     /// narrows the carve towards the back, and an optional lip keeps a rim of rock at the top of the opening.
     /// </summary>
-    [EditorTool("Undercut")]
     public sealed class UndercutTool : SweepTool
     {
         /// <inheritdoc/>

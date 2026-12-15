@@ -5,7 +5,6 @@ using UnityEditor.EditorTools;
 namespace LowPolyWorldbuilder.Editor.Tools
 {
     /// <summary>Raise / Lower (ST-01): adds terrain, or removes it with Ctrl held or Invert on.</summary>
-    [EditorTool("Raise / Lower")]
     public sealed class RaiseLowerTool : SculptTool
     {
         /// <inheritdoc/>

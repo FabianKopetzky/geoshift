@@ -56,7 +56,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     /// Edit Cutaway (T-15, MP-20): moves the section plane (position and rotation handles) or box (position, face and
     /// yaw handles) of the <see cref="SectionViewController"/>. F flips the removed side.
     /// </summary>
-    [EditorTool("Edit Cutaway")]
     public sealed class SectionViewTool : EditorTool
     {
         private readonly YawBoxHandle _box = new YawBoxHandle();

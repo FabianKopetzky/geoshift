@@ -168,7 +168,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     }
 
     /// <summary>Paint foliage (FO-10): tops the selected types up to their density; Ctrl held erases them.</summary>
-    [EditorTool("Paint Foliage")]
     public sealed class FoliagePaintTool : FoliageTool
     {
         private List<FoliageBrushType> _types;
@@ -206,7 +205,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     }
 
     /// <summary>Erase foliage (FO-11): removes the selected types, or every enabled type (palette option).</summary>
-    [EditorTool("Erase Foliage")]
     public sealed class FoliageEraseTool : FoliageTool
     {
         /// <inheritdoc/>
@@ -229,7 +227,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     }
 
     /// <summary>Replace foliage (FO-11): turns the selected types into the palette's replace target.</summary>
-    [EditorTool("Replace Foliage")]
     public sealed class FoliageReplaceTool : FoliageTool
     {
         private FoliageType _target;
@@ -273,7 +270,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     }
 
     /// <summary>Modify foliage (FO-11): scales or turns the selected types inside the brush; Ctrl held reverses.</summary>
-    [EditorTool("Modify Foliage")]
     public sealed class FoliageModifyTool : FoliageTool
     {
         /// <inheritdoc/>
@@ -306,7 +302,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     }
 
     /// <summary>Re-randomise foliage (FO-11): draws variant, rotation and scale again for the selected types.</summary>
-    [EditorTool("Re-randomise Foliage")]
     public sealed class FoliageRerandomizeTool : FoliageTool
     {
         private uint _salt;
@@ -336,7 +331,6 @@ namespace LowPolyWorldbuilder.Editor.Painting
     /// standard handles (W move, E rotate). Delete removes the selection, Escape clears it. Moved instances snap back
     /// onto the surface when the palette's option is on.
     /// </summary>
-    [EditorTool("Select Foliage")]
     public sealed class FoliageSelectTool : FoliageTool
     {
         private readonly HashSet<FoliageSelectionItem> _selection = new HashSet<FoliageSelectionItem>();

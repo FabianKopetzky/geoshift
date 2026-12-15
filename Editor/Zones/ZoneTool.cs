@@ -28,7 +28,6 @@ namespace LowPolyWorldbuilder.Editor.Zones
     /// per click; Enter makes a new zone, Shift+Enter adds the shape to the selected zone, Backspace removes the last point,
     /// Esc cancels. Every edit is one undo step (a handle drag is one step).
     /// </summary>
-    [EditorTool("Zone")]
     public sealed class ZoneTool : EditorTool
     {
         private static readonly Color s_PendingColor = new Color(1f, 0.9f, 0.3f, 1f);

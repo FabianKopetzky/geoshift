@@ -31,6 +31,9 @@ namespace LowPolyWorldbuilder.Editor.Inspectors
                 tooltip = "Edge length of the texture array slices. Every texture is resampled to it.",
             });
 
+            root.Add(new PropertyField(serializedObject.FindProperty("_blendNoise"), "Border Noise"));
+            root.Add(new PropertyField(serializedObject.FindProperty("_blendNoiseScale"), "Border Noise Size (m)"));
+
             _issues = new VisualElement();
             root.Add(_issues);
 
