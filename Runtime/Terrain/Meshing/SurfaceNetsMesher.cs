@@ -460,11 +460,12 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             uint mc = Vertices[c].Materials;
             if (!VertexMaterials.SameSurface(ma, mb) || !VertexMaterials.SameSurface(mb, mc))
             {
-                // Material seam: the triangle gets its own vertices in its two strongest materials (DECISIONS.md T13-1).
-                VertexMaterials.MergeTriangle(ref ma, ref mb, ref mc);
-                a = CopyVertex(a, ma);
-                b = CopyVertex(b, mb);
-                c = CopyVertex(c, mc);
+                // Material seam: the triangle gets its own vertices in its three strongest materials (DECISIONS.md
+                // T13-1, three since the T-42 follow-up).
+                VertexMaterials.MergeTriangle(ref ma, ref mb, ref mc, out uint a2, out uint b2, out uint c2);
+                a = CopyVertex(a, ma, a2);
+                b = CopyVertex(b, mb, b2);
+                c = CopyVertex(c, mc, c2);
             }
 
             Indices.Add((uint)a);
@@ -472,10 +473,11 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             Indices.Add((uint)c);
         }
 
-        private int CopyVertex(int index, uint materials)
+        private int CopyVertex(int index, uint materials, uint materials2)
         {
             TerrainVertex v = Vertices[index];
             v.Materials = materials;
+            v.Materials2 = materials2;
             Vertices.Add(v);
             return Vertices.Length - 1;
         }

@@ -41,6 +41,7 @@ Shader "Hidden/LowPolyWorldbuilder/TerrainXRay"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float4 color : COLOR;
+                float4 materials2 : TEXCOORD1;
             };
 
             struct Varyings
@@ -50,6 +51,8 @@ Shader "Hidden/LowPolyWorldbuilder/TerrainXRay"
                 float3 normalWS : TEXCOORD1;
                 nointerpolation float3 materialIds : TEXCOORD2;
                 float4 blendTint : TEXCOORD3;
+                nointerpolation float matC : TEXCOORD6;
+                float weightC : TEXCOORD7;
             };
 
             Varyings Vert(Attributes input)
@@ -58,7 +61,9 @@ Shader "Hidden/LowPolyWorldbuilder/TerrainXRay"
                 output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-                LPWVertexMaterials materials = LPW_DecodeVertexMaterials(input.color);
+                LPWVertexMaterials materials = LPW_DecodeVertexMaterials3(input.color, input.materials2);
+                output.matC = materials.matC;
+                output.weightC = materials.weightC;
                 output.materialIds = materials.ids;
                 output.blendTint = float4(materials.blend, materials.tint);
                 return output;
@@ -95,6 +100,8 @@ Shader "Hidden/LowPolyWorldbuilder/TerrainXRay"
                 materials.ids = input.materialIds;
                 materials.blend = input.blendTint.x;
                 materials.tint = input.blendTint.yzw;
+                materials.matC = input.matC;
+                materials.weightC = input.weightC;
                 LPWTriplanarInput triplanar;
                 triplanar.positionWS = input.positionWS;
                 triplanar.normalWS = normalWS;

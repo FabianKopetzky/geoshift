@@ -112,7 +112,8 @@ namespace LowPolyWorldbuilder.Baking
     /// float voxelSize, int marginVoxels }, then per section { int sectionY, int vertexCount, int indexCount, int indexBytes,
     /// float3 boundsMin, float3 boundsMax, int skirtIndexCount } followed by its arrays, each padded to 4 bytes: positions (ushort × 3),
     /// normals (byte × 3, snorm), materials (uint), indices (ushort or uint), and from v2 the triangle materials
-    /// (byte per triangle).</para>
+    /// (byte per triangle), and from v4 the second material word per vertex (uint, the third material of seam
+    /// triangles) right after the materials.</para>
     /// <para>A position is stored as <c>q = round((p / voxelSize + marginVoxels) × steps)</c> per axis, where p is relative to
     /// the section origin; the mesher snapped it to that grid (<see cref="MeshSettings.QuantizeSteps"/>), so decoding is
     /// exact up to float rounding and neighbouring sections agree on shared vertices.</para>
@@ -123,7 +124,7 @@ namespace LowPolyWorldbuilder.Baking
         public const uint Magic = 0x4254504C;
 
         /// <summary>Current format version.</summary>
-        public const ushort Version = 3;
+        public const ushort Version = 4;
 
         /// <summary>Header size in bytes.</summary>
         public const int HeaderBytes = 20;
@@ -197,7 +198,7 @@ namespace LowPolyWorldbuilder.Baking
             int skirtCount = skirtIndices.IsCreated ? skirtIndices.Length : 0;
             int indexBytes = vertexCount > ushort.MaxValue ? 4 : 2;
             int start = blob.Length;
-            int size = SectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * 4 +
+            int size = SectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * 8 +
                        Align4((indexCount + skirtCount) * indexBytes) + Align4(indexCount / 3);
             blob.ResizeUninitialized(start + size);
             byte* basePtr = blob.GetUnsafePtr();
@@ -241,6 +242,13 @@ namespace LowPolyWorldbuilder.Baking
             for (int i = 0; i < vertexCount; i++)
             {
                 materials[i] = vertices[i].Materials;
+            }
+
+            p += vertexCount * 4;
+            uint* materials2 = (uint*)p;
+            for (int i = 0; i < vertexCount; i++)
+            {
+                materials2[i] = vertices[i].Materials2;
             }
 
             p += vertexCount * 4;
@@ -318,7 +326,7 @@ namespace LowPolyWorldbuilder.Baking
                 int indexBytes = *(int*)(p + 12);
                 int skirtCount = version >= 3 ? *(int*)(p + 40) : 0;
                 int totalIndices = indexCount + skirtCount;
-                int size = sectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * 4 + Align4(totalIndices * indexBytes) +
+                int size = sectionHeaderBytes + Align4(vertexCount * 6) + Align4(vertexCount * 3) + vertexCount * (version >= 4 ? 8 : 4) + Align4(totalIndices * indexBytes) +
                            (version >= 2 ? Align4(indexCount / 3) : 0);
                 if (vertexCount < 0 || indexCount < 0 || skirtCount < 0 || (indexBytes != 2 && indexBytes != 4) || offset + size > length)
                 {
@@ -360,9 +368,20 @@ namespace LowPolyWorldbuilder.Baking
                 for (int i = 0; i < vertexCount; i++)
                 {
                     vertices[i].Materials = materials[i];
+                    vertices[i].Materials2 = 0;
                 }
 
                 p += vertexCount * 4;
+                if (version >= 4)
+                {
+                    uint* materials2 = (uint*)p;
+                    for (int i = 0; i < vertexCount; i++)
+                    {
+                        vertices[i].Materials2 = materials2[i];
+                    }
+
+                    p += vertexCount * 4;
+                }
                 if (indexBytes == 2)
                 {
                     info.IndexStart = mesh.Indices16.Length;

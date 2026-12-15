@@ -73,6 +73,8 @@ struct LPWVertexMaterials
     float3 ids;   // MatA, MatB, dominant flag (1: MatA is the triangle's dominant material)
     float blend;  // weight of MatB
     float3 tint;  // multiplicative tint colour
+    float matC;    // third material of seam triangles (T-42 follow-up)
+    float weightC; // its weight; MatA gets 1 - blend - weightC
 };
 
 float3 LPW_HueColor(float hue)
@@ -98,6 +100,18 @@ LPWVertexMaterials LPW_DecodeVertexMaterials(float4 vertexColor)
     data.ids = float3(fmod(bytes.r - flag * 128.0, LPW_PALETTE_SIZE), fmod(bytes.g, LPW_PALETTE_SIZE), flag);
     data.blend = vertexColor.b;
     data.tint = lerp(LPW_TintMultiplier(bytes.a), float3(1.0, 1.0, 1.0), saturate(_LPW_HideTint));
+    data.matC = data.ids.x;
+    data.weightC = 0.0;
+    return data;
+}
+
+// With the second material word (TEXCOORD1: MatC, weight of MatC) of seam triangles.
+LPWVertexMaterials LPW_DecodeVertexMaterials3(float4 vertexColor, float4 materials2)
+{
+    LPWVertexMaterials data = LPW_DecodeVertexMaterials(vertexColor);
+    float weight = materials2.y;
+    data.matC = weight > 0.0 ? fmod(round(materials2.x * 255.0), LPW_PALETTE_SIZE) : data.ids.x;
+    data.weightC = weight;
     return data;
 }
 
@@ -314,6 +328,34 @@ LPWSurface LPW_TerrainSurface(LPWVertexMaterials m, LPWTriplanarInput t, float d
         // Flagged triangles carry their dominant material in A; others have one blend value at all corners.
         matA = (m.ids.z > 0.5 || blend < 0.5) ? matA : matB;
         blend = 0.0;
+    }
+
+    if (_LPW_BlendMode <= 0.5 && m.matC != matA && m.matC != matB && m.weightC > 0.0)
+    {
+        // Three materials meet (seam triangles, T-42 follow-up): each gets its interpolated weight, shaped by noise and
+        // a contrast like the two-material border, then the colours mix perceptually.
+        float3 w = float3(max(1.0 - blend - m.weightC, 0.0), blend, m.weightC);
+        float amount = _LPW_BlendNoise.x;
+        if (amount > 0.0)
+        {
+            float3 p = t.positionWS * _LPW_BlendNoise.y;
+            float3 n = float3(LPW_ValueNoise(p), LPW_ValueNoise(p + 31.7), LPW_ValueNoise(p + 63.1));
+            w = saturate(w + (n - 0.5) * amount * 0.6);
+            w = pow(w + 1e-4, 1.0 + amount * 5.0);
+        }
+
+        w /= max(dot(w, float3(1.0, 1.0, 1.0)), 1e-5);
+        LPWSurface sa = LPW_SampleEntry(matA, t, defaultSmoothness);
+        LPWSurface sb = LPW_SampleEntry(matB, t, defaultSmoothness);
+        LPWSurface sc = LPW_SampleEntry(m.matC, t, defaultSmoothness);
+        LPWSurface r;
+        float3 g = sqrt(max(sa.albedo, 0.0)) * w.x + sqrt(max(sb.albedo, 0.0)) * w.y + sqrt(max(sc.albedo, 0.0)) * w.z;
+        r.albedo = g * g * m.tint;
+        r.normalWS = normalize(sa.normalWS * w.x + sb.normalWS * w.y + sc.normalWS * w.z);
+        r.metallic = dot(float3(sa.metallic, sb.metallic, sc.metallic), w);
+        r.occlusion = dot(float3(sa.occlusion, sb.occlusion, sc.occlusion), w);
+        r.smoothness = dot(float3(sa.smoothness, sb.smoothness, sc.smoothness), w);
+        return r;
     }
 
     if (matB != matA && _LPW_BlendMode <= 0.5)

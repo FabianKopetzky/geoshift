@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 namespace LowPolyWorldbuilder.Terrain.Meshing
 {
     /// <summary>
-    /// Terrain vertex (Implementation Tickets 3.8, TC-23), 20 bytes: position, packed normal and a colour channel that
+    /// Terrain vertex (Implementation Tickets 3.8, TC-23), 24 bytes (20 before the T-42 follow-up): position, packed normal and a colour channel that
     /// carries <see cref="Voxel.MatA"/>, <see cref="Voxel.MatB"/>, <see cref="Voxel.Blend"/> and <see cref="Voxel.Tint"/>
     /// as four unorm8 values. No UVs; shaders decode materials from the colour and texture triplanar.
     /// </summary>
@@ -24,8 +24,14 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
         /// <summary>Material data as four unorm8 values: MatA, MatB, Blend, Tint (MatA in the lowest byte).</summary>
         public uint Materials;
 
+        /// <summary>
+        /// Third material of a seam triangle (T-42 follow-up) as four unorm8 values: MatC, weight of MatC, 0, 0. Zero
+        /// (MatC 0 at weight 0) everywhere else.
+        /// </summary>
+        public uint Materials2;
+
         /// <summary>Number of vertex attributes in <see cref="FillLayout"/>.</summary>
-        public const int AttributeCount = 3;
+        public const int AttributeCount = 4;
 
         /// <summary>Writes the vertex layout for <c>Mesh.SetVertexBufferParams</c> into <paramref name="layout"/> (length <see cref="AttributeCount"/>).</summary>
         public static void FillLayout(VertexAttributeDescriptor[] layout)
@@ -33,6 +39,7 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             layout[0] = new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3);
             layout[1] = new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4);
             layout[2] = new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4);
+            layout[3] = new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4);
         }
 
         /// <summary>Packs a unit vector into four snorm8 values.</summary>

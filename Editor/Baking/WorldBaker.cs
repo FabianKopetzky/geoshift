@@ -87,7 +87,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
     {
         private const string ManifestFile = "manifest.bin";
         private const uint ManifestMagic = 0x4D57504C; // "LPWM"
-        private const int ManifestVersion = 3; // 3: per-chunk cost statistics (T-41)
+        private const int ManifestVersion = 4; // 3: per-chunk cost statistics (T-41); 4: terrain blob v4, three seam materials
 
         private readonly BakeContext _context;
         private readonly IReadOnlyList<IBakeStep> _steps;

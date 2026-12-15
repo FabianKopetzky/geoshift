@@ -13,6 +13,8 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 - Smoother, more natural material borders: per-vertex material from all surface voxels, perceptual colour mixing and
   noise-shaped borders (palette *Border Noise* and *Border Noise Size*, also in World window > Materials > Blending).
 - Zones: show or hide every zone, or single zones with the eye in the Zone window list.
+- Where three materials meet, every one keeps its share (no more triangle-shaped seams). The first bake after the
+  update rebakes everything once (new terrain blob format).
 
 **How to use:** hold Shift and scroll in the Scene view to size the brush (or scale the next object in Place Objects,
 Click mode). Tune material borders in World window > Materials > Blending (0 = old linear blend). Hide zones with

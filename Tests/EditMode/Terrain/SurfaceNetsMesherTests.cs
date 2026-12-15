@@ -359,7 +359,7 @@ namespace LowPolyWorldbuilder.Tests
                 Assert.That(mesh.GetVertexAttributeFormat(VertexAttribute.Color), Is.EqualTo(VertexAttributeFormat.UNorm8));
                 Assert.That(mesh.bounds.size.x, Is.EqualTo(12f).Within(0.5f));
                 Assert.That(mesh.vertexBufferCount, Is.EqualTo(1));
-                Assert.That(mesh.GetVertexBufferStride(0), Is.EqualTo(20));
+                Assert.That(mesh.GetVertexBufferStride(0), Is.EqualTo(24)); // 20 + the second material word (T-42 follow-up)
             }
             finally
             {

@@ -73,6 +73,73 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             c = Express(c, m1, m2);
         }
 
+        /// <summary>
+        /// Like <see cref="MergeTriangle(ref uint, ref uint, ref uint)"/> with the three strongest materials (T-42
+        /// follow-up): where three materials meet, every corner keeps its own share instead of the third one snapping to
+        /// the dominant material, which drew triangle-shaped seams. <c>Materials</c> keeps MatA (dominant, flagged), MatB
+        /// and the weight of MatB; the second word (<see cref="TerrainVertex.Materials2"/>) holds MatC and its weight.
+        /// MatA's weight is the rest.
+        /// </summary>
+        public static unsafe void MergeTriangle(ref uint a, ref uint b, ref uint c, out uint a2, out uint b2, out uint c2)
+        {
+            uint* ids = stackalloc uint[6];
+            int* weights = stackalloc int[6];
+            int count = 0;
+            Accumulate(a, ids, weights, ref count);
+            Accumulate(b, ids, weights, ref count);
+            Accumulate(c, ids, weights, ref count);
+
+            int first = Strongest(ids, weights, count, -1);
+            int second = Strongest(ids, weights, count, first);
+            int third = second < 0 ? -1 : Strongest2(ids, weights, count, first, second);
+            uint m1 = ids[first];
+            uint m2 = second < 0 ? m1 : ids[second];
+            uint m3 = third < 0 ? m1 : ids[third];
+            Express3(ref a, out a2, m1, m2, m3);
+            Express3(ref b, out b2, m1, m2, m3);
+            Express3(ref c, out c2, m1, m2, m3);
+        }
+
+        private static unsafe int Strongest2(uint* ids, int* weights, int count, int exclude1, int exclude2)
+        {
+            int best = -1;
+            for (int i = 0; i < count; i++)
+            {
+                if (i == exclude1 || i == exclude2 || weights[i] <= 0 || ids[i] == ids[exclude1] || ids[i] == ids[exclude2])
+                {
+                    continue;
+                }
+
+                if (best < 0 || weights[i] > weights[best] || (weights[i] == weights[best] && ids[i] < ids[best]))
+                {
+                    best = i;
+                }
+            }
+
+            return best;
+        }
+
+        private static void Express3(ref uint bits, out uint second, uint m1, uint m2, uint m3)
+        {
+            int w1 = WeightOf(bits, m1);
+            int w2 = m2 == m1 ? 0 : WeightOf(bits, m2);
+            int w3 = m3 == m1 || m3 == m2 ? 0 : WeightOf(bits, m3);
+            int total = w1 + w2 + w3;
+            uint b2 = 0, b3 = 0;
+            if (total > 0)
+            {
+                b2 = (uint)((w2 * 255 + total / 2) / total);
+                b3 = (uint)((w3 * 255 + total / 2) / total);
+                if (b2 + b3 > 255)
+                {
+                    b3 = 255 - b2;
+                }
+            }
+
+            second = m3 | (b3 << 8);
+            bits = m1 | DominantFlag | (m2 << 8) | (b2 << 16) | (bits & 0xFF000000u);
+        }
+
         /// <summary>Weight (0 to 255) of a material in canonical vertex bits.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int WeightOf(uint bits, uint material)

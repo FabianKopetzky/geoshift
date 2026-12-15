@@ -2313,3 +2313,13 @@ builds all nine tabs. Play Mode: `WorldSceneTests.UnsavedEditsSurvivePlayMode`.
   palette slots) was found. Still limited: two materials per triangle, so three-material junctions stay crisp.
 - Zones: per-zone eye toggle in the Zone window list, the overlay switch renamed *Show zones*, and a View card in the
   World window's Zones tab.
+
+### T42-10 · Three materials per seam triangle
+Feedback: triangle-shaped seams where more than two materials meet. Cause: a seam triangle kept only its two strongest
+materials, so a corner holding a third one snapped to the dominant material, a hard edge along the triangle. Seam
+triangles now keep three: `TerrainVertex` grows to 24 bytes with `Materials2` (MatC and its weight, vertex attribute
+TEXCOORD1 unorm8 × 4), `VertexMaterials.MergeTriangle` has a three-material overload, and the terrain and X-ray shaders mix
+the three by their interpolated weights (noise-shaped and perceptual like the two-material blend). Terrain blob version 4
+stores the extra word (versions 1 to 3 still decode, without it) and bake manifest version 4 rebakes once. Hard-Edged
+mode, surface lookups and the far terrain still use the dominant material. Four or more materials in one triangle keep
+the three strongest.

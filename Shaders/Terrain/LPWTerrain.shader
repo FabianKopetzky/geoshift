@@ -120,6 +120,7 @@ Shader "LowPolyWorldbuilder/Terrain"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float4 color : COLOR;
+                float4 materials2 : TEXCOORD1;
             };
 
             struct Varyings
@@ -130,6 +131,8 @@ Shader "LowPolyWorldbuilder/Terrain"
                 // Material indices are constant across each triangle (DECISIONS.md T13-1): no interpolation needed.
                 nointerpolation float3 materialIds : TEXCOORD2;
                 float4 blendTint : TEXCOORD3; // blend of MatB, tint colour
+                nointerpolation float matC : TEXCOORD6;
+                float weightC : TEXCOORD7;
                 float fogFactor : TEXCOORD4;
             };
 
@@ -140,7 +143,9 @@ Shader "LowPolyWorldbuilder/Terrain"
                 output.positionCS = TransformWorldToHClip(positionWS);
                 output.positionWS = positionWS;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-                LPWVertexMaterials materials = LPW_DecodeVertexMaterials(input.color);
+                LPWVertexMaterials materials = LPW_DecodeVertexMaterials3(input.color, input.materials2);
+                output.matC = materials.matC;
+                output.weightC = materials.weightC;
                 output.materialIds = materials.ids;
                 output.blendTint = float4(materials.blend, materials.tint);
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);
@@ -157,6 +162,8 @@ Shader "LowPolyWorldbuilder/Terrain"
                 materials.ids = input.materialIds;
                 materials.blend = input.blendTint.x;
                 materials.tint = input.blendTint.yzw;
+                materials.matC = input.matC;
+                materials.weightC = input.weightC;
 
                 LPWTriplanarInput triplanar;
                 triplanar.positionWS = input.positionWS;
