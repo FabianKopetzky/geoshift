@@ -57,7 +57,7 @@ namespace LowPolyWorldbuilder.Tests
             {
                 Assert.That(material.HasFloat("_ShadingStyle"), Is.True);
                 Assert.That(material.HasFloat("_HybridAngle"), Is.True);
-                for (int style = 0; style < 3; style++)
+                for (int style = 0; style < 4; style++)
                 {
                     material.SetFloat("_ShadingStyle", style);
                     Assert.That(material.shaderKeywords, Is.Empty, "Switching style must not change keywords (no new variants).");

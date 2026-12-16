@@ -31,7 +31,12 @@ namespace LowPolyWorldbuilder.Tests
             _scope.Dispose();
         }
 
-        private static MeshSettings Jittered(float jitter) => new MeshSettings { Jitter = jitter, Seed = 1234u };
+        private static MeshSettings Jittered(float jitter, bool rocky = false) => new MeshSettings
+        {
+            Jitter = jitter,
+            Seed = 1234u,
+            Rock = rocky ? new RockFacets { CellVoxels = 8f, Relief = 0.5f, Detail = 0.3f, Bevel = 0.35f, Seed = 77u } : default,
+        };
 
         private IntAabb GenerateSphere(float3 center, float radius)
         {
@@ -125,10 +130,10 @@ namespace LowPolyWorldbuilder.Tests
         }
 
         [Test]
-        public void TorusIsWatertight([Values(0f, 0.6f)] float jitter)
+        public void TorusIsWatertight([Values(0f, 0.6f)] float jitter, [Values(false, true)] bool rocky)
         {
             IntAabb bounds = GenerateTorus();
-            MeshBuildResult mesh = SurfaceNetsMesher.Build(_field.Snapshot, bounds.Min, bounds.Max, Jittered(jitter), Allocator.TempJob);
+            MeshBuildResult mesh = SurfaceNetsMesher.Build(_field.Snapshot, bounds.Min, bounds.Max, Jittered(jitter, rocky), Allocator.TempJob);
             try
             {
                 AssertWatertight(mesh);
@@ -369,7 +374,7 @@ namespace LowPolyWorldbuilder.Tests
         }
 
         [Test]
-        public void MeshingOneDenseBrickIsFast()
+        public void MeshingOneDenseBrickIsFast([Values(false, true)] bool rocky)
         {
             SyntheticTerrainSource source = SyntheticTerrainSource.Create(20261207u, 128f, 2, Allocator.Persistent);
             source.SolidGround = true;
@@ -392,7 +397,7 @@ namespace LowPolyWorldbuilder.Tests
                 }
 
                 Assert.That(dense.Count, Is.GreaterThan(50));
-                MeshSettings settings = Jittered(0.5f);
+                MeshSettings settings = Jittered(0.5f, rocky);
                 SurfaceNetsMesher.Build(field.Snapshot, dense[0], dense[0], settings, ref result); // warm up
                 long triangles = 0;
                 var sw = Stopwatch.StartNew();
@@ -403,10 +408,10 @@ namespace LowPolyWorldbuilder.Tests
                 }
 
                 double ms = sw.Elapsed.TotalMilliseconds / dense.Count;
-                UnityEngine.Debug.Log($"[Geoshift] Surface Nets: {ms:F4} ms per dense {field.BrickSize}³ brick, " +
+                UnityEngine.Debug.Log($"[Geoshift] Surface Nets{(rocky ? " (Rocky)" : "")}: {ms:F4} ms per dense {field.BrickSize}³ brick, " +
                                       $"{triangles / (double)dense.Count:F0} triangles on average ({dense.Count} bricks).");
                 Assert.That(triangles, Is.GreaterThan(0));
-                Assert.That(ms, Is.LessThan(0.5), "Milliseconds per dense brick");
+                Assert.That(ms, Is.LessThan(rocky ? 1.5 : 0.5), "Milliseconds per dense brick");
             }
             finally
             {

@@ -29,6 +29,9 @@ namespace LowPolyWorldbuilder.Baking
         /// <summary>LOD the proxy is meshed at (cells of 2^Lod voxels).</summary>
         public int Lod;
 
+        /// <summary>Rock facets of the Rocky style, as in the editor view (default: off).</summary>
+        public RockFacets Rock;
+
         /// <summary>Tile edge length in voxels.</summary>
         public int TileVoxels => TileChunks * Grid.ChunkVoxels;
 
@@ -36,12 +39,12 @@ namespace LowPolyWorldbuilder.Baking
         public float TileWorldSize => TileChunks * Grid.ChunkWorldSize;
 
         /// <summary>Settings for a grid: 8 × 8 chunk tiles at LOD 4 by default (clamped so a tile spans at least 4 cells).</summary>
-        public static FarTileSettings Create(ChunkGrid grid, int tileChunks = DefaultTileChunks, int lod = DefaultLod)
+        public static FarTileSettings Create(ChunkGrid grid, int tileChunks = DefaultTileChunks, int lod = DefaultLod, RockFacets rock = default)
         {
             tileChunks = math.clamp(math.ceilpow2(math.max(1, tileChunks)), 1, 32);
             int tileVoxels = tileChunks * grid.ChunkVoxels;
             int maxLod = math.max(0, math.floorlog2(math.max(4, tileVoxels)) - 2);
-            return new FarTileSettings { Grid = grid, TileChunks = tileChunks, Lod = math.clamp(lod, 0, math.min(maxLod, 6)) };
+            return new FarTileSettings { Grid = grid, TileChunks = tileChunks, Lod = math.clamp(lod, 0, math.min(maxLod, 6)), Rock = rock };
         }
 
         /// <summary>Far tile containing a chunk.</summary>
@@ -146,7 +149,7 @@ namespace LowPolyWorldbuilder.Baking
             h = Mix(h, (uint)Settings.Grid.ChunkBricks);
             h = Mix(h, (uint)Settings.TileChunks);
             h = Mix(h, (uint)Settings.Lod);
-            return h;
+            return Settings.Rock.IsEnabled ? h ^ (uint)TerrainChunkBaker.MixRock(h, Settings.Rock) : h;
         }
 
         /// <summary>Format revision of the far tile bake.</summary>
@@ -179,7 +182,7 @@ namespace LowPolyWorldbuilder.Baking
             int margin = 2 * stride;
             // No snapping in the mesher (QuantizeSteps 0): at this LOD it would leave a few steps per cell. The blob still
             // stores positions on a 16-bit grid fine enough for the whole tile.
-            var mesh = new MeshSettings { Lod = Settings.Lod, QuantizeSteps = 0 };
+            var mesh = new MeshSettings { Lod = Settings.Lod, QuantizeSteps = 0, Rock = Settings.Rock };
             int blobSteps = TerrainBlob.QuantizeStepsFor(span, margin);
             s.Tile = tile;
             s.Busy = true;

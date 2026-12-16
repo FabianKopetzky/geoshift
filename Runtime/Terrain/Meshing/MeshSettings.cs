@@ -32,6 +32,12 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
         /// </summary>
         public int QuantizeSteps;
 
+        /// <summary>
+        /// Chiseled rock facets of the Rocky shading style (off by default). Like the jitter it depends only on the
+        /// position and its seed, so neighbouring regions, LOD levels and the bake agree.
+        /// </summary>
+        public RockFacets Rock;
+
         /// <summary>Default settings: no jitter, LOD 0.</summary>
         public static MeshSettings Default => new MeshSettings { Jitter = 0f, Seed = 0u, Lod = 0 };
     }

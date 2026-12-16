@@ -61,6 +61,7 @@ void LPW_ApplyClip(float3 positionWS)
 #define LPW_SHADING_FACETED 0
 #define LPW_SHADING_SMOOTH 1
 #define LPW_SHADING_HYBRID 2
+#define LPW_SHADING_ROCKY 3
 
 // Tint encoding (Terrain.Materials.TintCode): high nibble hue (0 none, 1..15), low nibble signed brightness step.
 #define LPW_TINT_BRIGHTNESS_STEP 0.07
@@ -133,7 +134,8 @@ float3 LPW_ShadingNormal(float3 positionWS, float3 smoothNormalWS, float style, 
 {
     float3 smoothN = normalize(smoothNormalWS);
     float3 facetN = LPW_FacetNormal(positionWS, smoothN);
-    if (style < 0.5)
+    // Rocky (3) is flat shaded too: its facets come from the chiseled mesh (RockFacets).
+    if (style < 0.5 || style > 2.5)
     {
         return facetN;
     }

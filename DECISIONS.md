@@ -2343,3 +2343,42 @@ namespaces (`LowPolyWorldbuilder.*`), assemblies, class and file names, the tool
 properties (`_LPW_*`), file formats and extensions, runtime GameObject names, Library and Logs folders. Component
 classes were not renamed: their names carry no brand, and a rename would gain nothing visible. The specification and
 ticket documents and the history in this file keep the old name.
+
+## Rocky shading style
+
+### RK-1 · Rocky is a mesh style, not a shader or a brush (product owner request, 2026-12-16)
+The request: terrain whose surface looks like stylised low-poly rock, with larger flat faces, thin bevels and groups of
+smaller facets, instead of flat shading that shows every Surface Nets triangle. A shader cannot merge triangles into
+larger faces (it only sees one triangle's derivatives) and a brush would bake the look into the field, where every
+later sculpt would smooth it away again. So Rocky is a fourth `ShadingStyle` that also switches on a mesher stage
+(`MeshSettings.Rock`, `RockFacets`); the shader shades it flat like Faceted. The settings live on the world asset and
+only act in the Rocky style (`WorldAsset.RockFacets`, `CreateMeshSettings`), and the editor view remeshes when they
+change (`AuthoringContext.ApplyMeshSettings`, which also picks up jitter changes now).
+
+### RK-2 · Facet planes per Voronoi cell, vertices moved along their normal
+Tried first and dropped: carving the distance field with a piecewise-linear offset. Stored distances are clamped at
+2 voxels, so the carve could not go deeper than about 1.6 voxels. That only gave a subtle wobble and could not flatten
+curved ground into faces.
+What ships (`RockFacetProjector`): jittered 3D Voronoi cells of *Rock Facet Size*. Each cell fits a plane to the
+field's surface around its site (weighted mean of surface points and normals, voxels within one voxel of the surface)
+and tilts it at random by *Rock Relief*. A vertex moves along its field normal to the lower envelope (min) of the
+nearby planes on convex surfaces and the upper envelope (max) on concave ones. The two are blended by the field's
+Laplacian at 1.5 voxels, so the blend is continuous. Each neighbour plane is pushed back by a slope times its extra
+site distance: inside a cell its own plane wins (one flat face), faces meet where their planes intersect, and a
+chamfer is left where a plane is cut off (*Rock Bevel* sets the slope). A per-pair min/max choice made spikes at triple
+junctions, so both envelopes treat every cell alike. Planes with low normal coherence (thin ridges, two sheets) and
+planes turned away from the vertex normal fade out, so those vertices stay put. Detail chips are a second layer of
+cells (0.5 × size, at least 4 voxels) whose planes are the large facet's plane tilted further, active in large cells
+picked by *Rock Detail*. Moves are clamped to 2.5 voxels per layer. Rocky meshes with jitter 0
+(`WorldAsset.EffectiveJitter`): jitter pushed vertices across facet borders and made the faces noisy.
+
+### RK-3 · Seams, bake and limits
+Only vertex positions change, never topology, so meshes stay watertight. Planes come from the field in world order and
+normals from the field gradient, so neighbouring sections, the bake and LODs agree. Tests mesh a torus brick by brick
+and match every triangle of the whole region within 0.1 mm. With `QuantizeSteps` the moved position is snapped again
+onto the bake grid; the 2.5-voxel limit stays inside the 4-voxel section margin. The terrain and far-tile settings
+hashes include the rock settings only when Rocky is on, so other worlds keep their bake. Costs: about 0.8 ms per dense
+8³ brick against 0.12 ms without (plane fits are cached per meshing job). Known limits: creases follow the 1 m mesh,
+so they zigzag slightly; field picking (brush cursor, foliage and object placement, `FieldRaycaster`) still uses the
+unchiseled surface (backlog).
+

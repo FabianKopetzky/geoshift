@@ -5,6 +5,7 @@ using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Objects;
 using LowPolyWorldbuilder.Terrain.Fields;
+using LowPolyWorldbuilder.Terrain.Meshing;
 using LowPolyWorldbuilder.Maps;
 using LowPolyWorldbuilder.Zones;
 using Unity.Collections;
@@ -32,6 +33,9 @@ namespace LowPolyWorldbuilder.Editor.Baking
 
         /// <summary>Jitter seed, as in the editor view.</summary>
         public uint Seed;
+
+        /// <summary>Rock facets of the Rocky style, as in the editor view (default: off).</summary>
+        public RockFacets Rock;
 
         /// <summary>Terrain LOD levels to bake (TC-10): 1 bakes LOD0 only; clamped to the grid's coarsest LOD + 1.</summary>
         public int LodLevels = 1;
@@ -135,7 +139,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
         {
             DisposeData();
             _context = context;
-            _baker = new TerrainChunkBaker(TerrainBakeSettings.Create(context.Grid, context.Jitter, context.Seed, Lod), _slotCount);
+            _baker = new TerrainChunkBaker(TerrainBakeSettings.Create(context.Grid, context.Jitter, context.Seed, Lod, context.Rock), _slotCount);
             _summaries = TerrainChunkBaker.SummarizeChunks(context.Field, context.Grid, Allocator.Persistent,
                 TerrainBakeSettings.PadBricksFor(_baker.Settings.Lod, context.Grid.BrickSize));
             ulong settings = _baker.SettingsHash(context.Field);

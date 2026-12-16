@@ -219,3 +219,8 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-42) Journal zones, protection volumes and markers too; journal foliage tiles incrementally like terrain.
 - (T-42) Symmetry for the drag tools (Cave, Ramp, Region, Stamp placement) and for object placement.
 - (T-42) Keyboard shortcuts to switch World window tabs and a searchable tool palette.
+- (Rocky) Field picking (brush cursor, `FieldRaycaster`, foliage and object grounding) follows the unchiseled surface;
+  in the Rocky style it could apply `RockFacetProjector` to the hit, or ground on the section meshes.
+- (Rocky) Per-material or painted rockiness (rock and cliff materials chiseled, grass smooth) instead of the whole world.
+- (Rocky) Creases follow the 1 m Surface Nets grid and zigzag slightly; snapping crease vertices onto the plane
+  intersection line would straighten them.

@@ -4,6 +4,23 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Rocky shading style
+- New world shading style **Rocky**: stylised low-poly rock. The surface breaks into larger flat faces that meet at
+  clean edges with a thin chamfer, and some faces are chipped into groups of smaller facets. Unlike the other styles
+  this changes the mesh (vertices move onto facet planes, at most 2.5 m), not only the shading; the bake, colliders,
+  LODs and the far terrain use the same mesh, so what the editor shows is what ships.
+- Four settings on the world asset, used only in the Rocky style: *Rock Facet Size* (mean size of the large faces,
+  2–16 m, default 8), *Rock Relief* (how strongly faces tilt against each other), *Rock Detail* (how much is chipped
+  into smaller facets) and *Rock Bevel* (crisp to wide chamfers).
+- Rocky meshes without vertex jitter (the facets already break up the grid).
+- Changing the style or a rock setting remeshes the editor view at once; the next bake rebakes the terrain (worlds that
+  stay in another style keep their bake).
+
+**How to use:** select the world asset, set *Shading Style* to *Rocky* and tune *Rock Facet Size*, *Rock Relief*,
+*Rock Detail* and *Rock Bevel* while watching the Scene view. Larger facets and lower relief give calm, blocky slopes;
+smaller facets and more detail give rough scree. Field picking (brush cursor, foliage and object placement) still uses
+the unchiseled surface, so things may sit up to a few decimetres off the visible facets.
+
 ### Rename · Geoshift
 - The tool is now called **Geoshift** wherever you see it: menus (Tools > Geoshift, Window > Geoshift), Create and Add
   Component menus (Geoshift/…), Project Settings and Preferences pages, shortcuts (Geoshift/…), window and overlay titles,

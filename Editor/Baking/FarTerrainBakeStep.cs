@@ -39,7 +39,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
         {
             DisposeData();
             _context = context;
-            _baker = new FarTileBaker(FarTileSettings.Create(context.Grid, _tileChunks), _slotCount);
+            _baker = new FarTileBaker(FarTileSettings.Create(context.Grid, _tileChunks, rock: context.Rock), _slotCount);
             _summaries = _baker.SummarizeTiles(context.Field, context.Extent);
             ulong settings = _baker.SettingsHash();
             foreach (KeyValuePair<int2, ChunkSummary> tile in _summaries)

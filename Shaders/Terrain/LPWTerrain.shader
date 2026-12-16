@@ -1,8 +1,8 @@
 // Geoshift terrain shader (T-05, T-13): URP, palette materials from the vertex colour with triplanar
 // texturing from global texture arrays, top/side variants, Blended or Hard-Edged material blending (global
-// _LPW_BlendMode) and a selectable shading style (Faceted, Smooth, Hybrid) as a material property, so every switch is
-// instant and needs no remesh. T-15: the editor cutaway (LPW_EDITOR_CLIP, stripped from builds) discards fragments
-// beyond the section plane or box; shadows are not clipped, so the cave keeps its lighting. T-19: _LPW_LodFade dithers
+// _LPW_BlendMode) and a selectable shading style (Faceted, Smooth, Hybrid, Rocky) as a material property, so every
+// switch is instant (Rocky shades flat; its chiseled facets come from the mesher, which remeshes). T-15: the editor
+// cutaway (LPW_EDITOR_CLIP, stripped from builds) discards fragments beyond the section plane or box; shadows are not clipped, so the cave keeps its lighting. T-19: _LPW_LodFade dithers
 // two terrain LODs into each other while a chunk switches level (set per renderer only during the fade). T-20: the
 // LPW_FAR_TERRAIN variant draws the distant terrain proxy: lowered by _LPW_FarDrop and clipped where the chunk mask
 // _LPW_FarMask says nearer terrain is shown, with a small depth offset.
@@ -10,7 +10,7 @@ Shader "Geoshift/Terrain"
 {
     Properties
     {
-        [Enum(Faceted, 0, Smooth, 1, Hybrid, 2)] _ShadingStyle("Shading Style", Float) = 0
+        [Enum(Faceted, 0, Smooth, 1, Hybrid, 2, Rocky, 3)] _ShadingStyle("Shading Style", Float) = 0
         _HybridAngle("Hybrid Angle (degrees)", Range(1, 60)) = 12
         _Smoothness("Smoothness", Range(0, 1)) = 0.1
         _ColorMultiplier("Color Multiplier", Color) = (1, 1, 1, 1)

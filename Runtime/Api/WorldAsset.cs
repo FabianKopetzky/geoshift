@@ -9,6 +9,7 @@ using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Streaming.Assets;
 using LowPolyWorldbuilder.Terrain.Fields;
 using LowPolyWorldbuilder.Terrain.Materials;
+using LowPolyWorldbuilder.Terrain.Meshing;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -39,6 +40,14 @@ namespace LowPolyWorldbuilder
         [SerializeField] private ShadingStyle _shadingStyle = ShadingStyle.Faceted;
         [SerializeField, Range(1f, 60f)] private float _hybridAngle = 12f;
         [SerializeField, Range(0f, 1f)] private float _jitter = 0.5f;
+        [SerializeField, Range(2f, 16f), Tooltip("Rocky style: mean size of the large rock facets in metres.")]
+        private float _rockFacetSize = 8f;
+        [SerializeField, Range(0f, 1f), Tooltip("Rocky style: how strongly facets tilt against each other; at 0 they follow the surface.")]
+        private float _rockRelief = 0.5f;
+        [SerializeField, Range(0f, 1f), Tooltip("Rocky style: how much of the surface is chipped into smaller facets.")]
+        private float _rockDetail = 0.3f;
+        [SerializeField, Range(0f, 1f), Tooltip("Rocky style: width of the bevels between facets.")]
+        private float _rockBevel = 0.35f;
         [SerializeField] private string _dataFolderName = "";
         [SerializeField] private int _tileSize = 128;
         [SerializeField] private float _baseHeight;
@@ -176,6 +185,52 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Mesh vertex jitter, 0 to 1 (TC-05).</summary>
         public float Jitter { get => _jitter; set => _jitter = value; }
+
+        /// <summary>Rocky style: mean size of the large rock facets in metres (2 to 16).</summary>
+        public float RockFacetSize { get => _rockFacetSize; set => _rockFacetSize = Mathf.Clamp(value, 2f, 16f); }
+
+        /// <summary>Rocky style: how strongly facets tilt against each other, 0 to 1; at 0 they follow the surface.</summary>
+        public float RockRelief { get => _rockRelief; set => _rockRelief = Mathf.Clamp01(value); }
+
+        /// <summary>Rocky style: how much of the surface is chipped into smaller facets, 0 to 1.</summary>
+        public float RockDetail { get => _rockDetail; set => _rockDetail = Mathf.Clamp01(value); }
+
+        /// <summary>Rocky style: width of the bevels between facets, 0 to 1.</summary>
+        public float RockBevel { get => _rockBevel; set => _rockBevel = Mathf.Clamp01(value); }
+
+        /// <summary>
+        /// The mesher's rock facets for this world: enabled only in the <see cref="ShadingStyle.Rocky"/> style. The
+        /// editor view and the bake both use it, so what the editor shows is what ships.
+        /// </summary>
+        public RockFacets RockFacets
+        {
+            get
+            {
+                if (_shadingStyle != ShadingStyle.Rocky)
+                {
+                    return default;
+                }
+
+                return new RockFacets
+                {
+                    CellVoxels = _rockFacetSize / Mathf.Max(0.01f, _voxelSize),
+                    Relief = _rockRelief,
+                    Detail = _rockDetail,
+                    Bevel = _rockBevel,
+                    Seed = Hash.Combine(MeshSeed, 0x524F434Bu),
+                };
+            }
+        }
+
+        /// <summary>
+        /// Mesher settings of the editor view and the bake (jitter, seed, rock facets) at LOD 0. The Rocky style uses no
+        /// jitter: its facets already break the grid, and jitter would only push vertices across facet borders.
+        /// </summary>
+        public MeshSettings CreateMeshSettings() =>
+            new MeshSettings { Jitter = EffectiveJitter, Seed = MeshSeed, Rock = RockFacets };
+
+        /// <summary>The jitter the mesher uses: <see cref="Jitter"/>, or 0 in the Rocky style.</summary>
+        public float EffectiveJitter => _shadingStyle == ShadingStyle.Rocky ? 0f : _jitter;
 
         /// <summary>
         /// Name of the data folder next to the asset: <c>&lt;AssetName&gt;.worlddata</c> until it is pinned by the first

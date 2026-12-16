@@ -75,8 +75,8 @@ namespace LowPolyWorldbuilder.Baking
         /// <summary>Mesher settings (jitter and seed as in the editor view; <see cref="MeshSettings.QuantizeSteps"/> set for the grid).</summary>
         public MeshSettings Mesh;
 
-        /// <summary>Settings for a grid, with the editor view's jitter and seed (what the editor shows is what ships).</summary>
-        public static TerrainBakeSettings Create(ChunkGrid grid, float jitter, uint seed, int lod = 0)
+        /// <summary>Settings for a grid, with the editor view's jitter, seed and rock facets (what the editor shows is what ships).</summary>
+        public static TerrainBakeSettings Create(ChunkGrid grid, float jitter, uint seed, int lod = 0, RockFacets rock = default)
         {
             lod = math.clamp(lod, 0, MaxLodFor(grid));
             int margin = MarginVoxelsFor(lod);
@@ -85,7 +85,7 @@ namespace LowPolyWorldbuilder.Baking
                 Grid = grid,
                 MarginVoxels = margin,
                 SkirtFlareCells = 1f,
-                Mesh = new MeshSettings { Jitter = jitter, Seed = seed, Lod = lod, QuantizeSteps = TerrainBlob.QuantizeStepsFor(grid.ChunkVoxels, margin) },
+                Mesh = new MeshSettings { Jitter = jitter, Seed = seed, Lod = lod, QuantizeSteps = TerrainBlob.QuantizeStepsFor(grid.ChunkVoxels, margin), Rock = rock },
             };
         }
 
@@ -210,7 +210,22 @@ namespace LowPolyWorldbuilder.Baking
             h = Mix(h, (uint)field.GroundBrickY);
             h = Mix(h, field.GroundValue.MaterialBits);
             h = Mix(h, (uint)(ushort)field.GroundValue.Distance);
-            return h;
+            return MixRock(h, Settings.Mesh.Rock);
+        }
+
+        /// <summary>Mixes the rock facets into a settings hash; off leaves the hash as before the Rocky style existed.</summary>
+        internal static ulong MixRock(ulong h, in RockFacets rock)
+        {
+            if (!rock.IsEnabled)
+            {
+                return h;
+            }
+
+            h = Mix(h, math.asuint(rock.CellVoxels));
+            h = Mix(h, math.asuint(rock.Relief));
+            h = Mix(h, math.asuint(rock.Detail));
+            h = Mix(h, math.asuint(rock.Bevel));
+            return Mix(h, rock.Seed);
         }
 
         /// <summary>

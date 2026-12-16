@@ -179,6 +179,8 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             float3 boundsMax = new float3(float.MinValue);
             float voxelSize = _cellSize;
             float* corners = stackalloc float[8];
+            bool rocky = Settings.Rock.IsEnabled;
+            var rock = new RockFacetProjector(Settings.Rock, Allocator.Temp);
 
             int ci = 0;
             for (int z = 0; z < cellDims.z; z++)
@@ -238,7 +240,25 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                             material = CornerBlend(cell, offset, corners, materials, local, material, out material2);
                         }
 
-                        float3 position = ((float3)(cell - voxelMin) + offset) * voxelSize;
+                        float3 position;
+                        if (rocky)
+                        {
+                            // Rocky (RockFacets): the vertex moves along its normal onto its facet, in fine voxel coordinates,
+                            // then snaps back onto the bake's grid. Both depend only on the field and the position, so
+                            // neighbouring regions still agree.
+                            float3 fine = rock.Apply(((float3)cell + offset) * stride, math.normalizesafe(gradient, new float3(0f, 1f, 0f)), ref sampler);
+                            if (Settings.QuantizeSteps > 1)
+                            {
+                                fine = math.round(fine * Settings.QuantizeSteps) / Settings.QuantizeSteps;
+                            }
+
+                            position = (fine - (float3)(voxelMin * stride)) * Snapshot.VoxelSize;
+                        }
+                        else
+                        {
+                            position = ((float3)(cell - voxelMin) + offset) * voxelSize;
+                        }
+
                         boundsMin = math.min(boundsMin, position);
                         boundsMax = math.max(boundsMax, position);
                         cellVertex[ci] = Vertices.Length;
@@ -308,6 +328,7 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
             cellVertex.Dispose();
             cellOffsets.Dispose();
             columnInside.Dispose();
+            rock.Dispose();
         }
 
         private bool IsTriviallyEmpty()

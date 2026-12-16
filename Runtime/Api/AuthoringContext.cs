@@ -56,14 +56,15 @@ namespace LowPolyWorldbuilder
             _palette = new PaletteBinder(asset.Palette, asset.MaterialBlendMode);
             _material = new Material(terrainShader) { name = "LPW Terrain (" + asset.name + ")", hideFlags = HideFlags.HideAndDontSave };
             ApplyShading();
-            MeshView = new FieldMeshView(Field, parent, new FieldMeshViewSettings
+            _viewSettings = new FieldMeshViewSettings
             {
                 Material = _material,
-                Mesh = new MeshSettings { Jitter = asset.Jitter, Seed = asset.MeshSeed },
+                Mesh = asset.CreateMeshSettings(),
                 MaxSectionsPerFrame = 64,
                 HideFlags = HideFlags.HideAndDontSave,
                 Extent = _extent,
-            });
+            };
+            MeshView = new FieldMeshView(Field, parent, _viewSettings);
             MeshView.MarkAllDirty();
         }
 
@@ -140,6 +141,7 @@ namespace LowPolyWorldbuilder
         {
             _palette.Sync(Asset.Palette, Asset.MaterialBlendMode);
             ApplyShading();
+            ApplyMeshSettings();
             MeshView.Update(viewer);
         }
 
@@ -157,6 +159,25 @@ namespace LowPolyWorldbuilder
                 _material.SetFloat(HybridAngleId, Asset.HybridAngle);
             }
         }
+
+        /// <summary>
+        /// Remeshes everything when the asset's mesher settings changed (jitter, the Rocky style and its rock settings),
+        /// so the editor view follows the inspector. No-op when unchanged.
+        /// </summary>
+        private void ApplyMeshSettings()
+        {
+            MeshSettings wanted = Asset.CreateMeshSettings();
+            MeshSettings current = _viewSettings.Mesh;
+            if (wanted.Jitter == current.Jitter && wanted.Seed == current.Seed && wanted.Rock.Equals(current.Rock))
+            {
+                return;
+            }
+
+            _viewSettings.Mesh = wanted;
+            MeshView.MarkAllDirty();
+        }
+
+        private readonly FieldMeshViewSettings _viewSettings;
 
         private static readonly int ShadingStyleId = Shader.PropertyToID("_ShadingStyle");
         private static readonly int HybridAngleId = Shader.PropertyToID("_HybridAngle");
