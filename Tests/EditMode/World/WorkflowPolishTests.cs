@@ -244,7 +244,7 @@ namespace LowPolyWorldbuilder.Tests
                 const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 typeof(WorldWindow).GetMethod("CreateGUI", flags).Invoke(window, null);
                 System.Reflection.MethodInfo select = typeof(WorldWindow).GetMethod("Select", flags);
-                for (int i = 0; i < 9; i++)
+                for (int i = 0; i < 10; i++)
                 {
                     select.Invoke(window, new object[] { i });
                 }
@@ -252,7 +252,9 @@ namespace LowPolyWorldbuilder.Tests
                 select.Invoke(window, new object[] { 1 });
                 Assert.That(window.rootVisualElement.Query(className: "lpw-tile").ToList().Count, Is.EqualTo(18), "the Terrain tab lists its 16 tools and 2 commands");
                 Assert.That(window.TabOf(typeof(Editor.Tools.RaiseLowerTool)), Is.EqualTo(1));
-                Assert.That(window.TabOf(typeof(Editor.Painting.FoliagePaintTool)), Is.EqualTo(3));
+                Assert.That(window.TabOf(typeof(Editor.Tools.ExpandWorldTool)), Is.EqualTo(2), "World Extent tab after Terrain (X-1)");
+                Assert.That(window.TabOf(typeof(Editor.Tools.ShrinkWorldTool)), Is.EqualTo(2));
+                Assert.That(window.TabOf(typeof(Editor.Painting.FoliagePaintTool)), Is.EqualTo(4));
             }
             finally
             {
