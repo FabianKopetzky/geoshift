@@ -4,6 +4,25 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### World extent tools and foliage/object visibility
+- New World window tab **World Extent** with *Add Tiles* and *Remove Tiles*: grow or shrink the world tile by tile in
+  the Scene view instead of through code (DECISIONS X-1).
+- *Add Tiles* shows translucent ghost tiles with a "+" around the world (sides and corners), at the height of the
+  terrain they join. Click one to add it: it starts flat at the base height and blends into its neighbours over the
+  *Blend width*. One undo step.
+- *Remove Tiles* highlights the tile under the mouse in red. Clicking asks first and lists what goes with it: the tile's
+  terrain, foliage, placed objects and zones. One undo step brings everything back; saving deletes the tile's data files.
+  The last tile cannot be removed.
+- Foliage tab: *Show foliage in the Scene view*. Objects tab: *Show objects in the Scene view*. Both are editor-only
+  (Scene visibility); Play Mode, the Game view, bakes and builds are not affected. Also listed in the Debug tab's View
+  card, and hidden by the *Interior Only* preset (DECISIONS X-2).
+
+**How to use:** open *Tools > Geoshift > World* and pick the **World Extent** tab (the square-with-plus icon). Click
+*Add Tiles*, then click any ghost tile in the Scene view; set *Blend width* in the tool settings first if the new tile
+should join more softly or sharply. To shrink, click *Remove Tiles*, hover a tile (it turns red) and click; confirm the
+dialog. Ctrl+Z undoes either. Save (Ctrl+S or the World window's Save) writes the tile list and the data together.
+The tools are also in *Tools > Geoshift > World Extent*. To declutter while sculpting, untick *Show foliage in the Scene
+view* (Foliage tab) or *Show objects in the Scene view* (Objects tab).
 ### Rocky shading style
 - New world shading style **Rocky**: stylised low-poly rock. The surface breaks into larger flat faces that meet at
   clean edges with a thin chamfer, and some faces are chipped into groups of smaller facets. Unlike the other styles

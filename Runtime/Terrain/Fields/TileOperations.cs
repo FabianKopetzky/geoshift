@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Terrain.Fields.Ops;
 using Unity.Collections;
 using Unity.Mathematics;
 
@@ -20,7 +22,15 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         /// </summary>
         /// <returns>False if the tile was already part of the extent (nothing changes).</returns>
         public static bool AddTile(TerrainField field, ref TileExtent extent, int2 tile, float baseHeight, byte material,
-            float blendMetres = DefaultBlendMetres)
+            float blendMetres = DefaultBlendMetres) => AddTile(field, ref extent, tile, baseHeight, material, blendMetres, null);
+
+        /// <summary>
+        /// <see cref="AddTile(TerrainField, ref TileExtent, int2, float, byte, float)"/> that tells
+        /// <paramref name="recorder"/> about every brick before it is written, so the expansion can be undone.
+        /// </summary>
+        /// <returns>False if the tile was already part of the extent (nothing changes).</returns>
+        public static bool AddTile(TerrainField field, ref TileExtent extent, int2 tile, float baseHeight, byte material,
+            float blendMetres, IFieldEditRecorder recorder)
         {
             if (extent.Tiles.Contains(tile))
             {
@@ -31,7 +41,9 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             try
             {
                 extent.Tiles.Add(tile);
-                Generate(field, heights);
+                Generate(field, heights, recorder);
+                MarkBorderDirty(field, extent, tile);
+                field.CommitEdits();
             }
             finally
             {
@@ -48,12 +60,95 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             HeightfieldSource heights = HeightfieldSource.CreateFlat(tile * tileVoxels, tileVoxels, height, material, Allocator.TempJob);
             try
             {
-                Generate(field, heights);
+                Generate(field, heights, null);
             }
             finally
             {
                 heights.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Removes a tile from the extent and deletes every brick in its columns, so the space holds no terrain data and
+        /// a later <see cref="AddTile(TerrainField, ref TileExtent, int2, float, byte, float)"/> starts clean. Each brick
+        /// is reported to <paramref name="recorder"/> (may be null) before it is removed.
+        /// </summary>
+        /// <returns>False if the tile was not part of the extent (nothing changes).</returns>
+        public static bool RemoveTile(TerrainField field, ref TileExtent extent, int2 tile, IFieldEditRecorder recorder = null)
+        {
+            if (!extent.Tiles.Contains(tile))
+            {
+                return false;
+            }
+
+            List<int3> bricks = BricksInTile(field, extent.TileBricks, tile);
+            foreach (int3 brick in bricks)
+            {
+                recorder?.BeforeBrickWrite(field, brick);
+                field.RemoveBrick(brick);
+            }
+
+            extent.Tiles.Remove(tile);
+            MarkBorderDirty(field, extent, tile);
+            field.CommitEdits();
+            return true;
+        }
+
+        /// <summary>Coordinates of the stored bricks whose columns lie in a tile.</summary>
+        public static List<int3> BricksInTile(TerrainField field, int tileBricks, int2 tile)
+        {
+            var result = new List<int3>();
+            using (var all = new NativeList<int3>(math.max(16, field.BrickCount), Allocator.Temp))
+            {
+                field.GetBrickCoords(all);
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (math.all(CoordMath.FloorDiv(all[i].xz, tileBricks) == tile))
+                    {
+                        result.Add(all[i]);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Marks the bricks of a tile and a one-brick ring around it as changed, over the height range the field holds
+        /// there, so meshes along a changed extent border are rebuilt (the open edge moves with the extent).
+        /// </summary>
+        public static void MarkBorderDirty(TerrainField field, in TileExtent extent, int2 tile)
+        {
+            int tb = extent.TileBricks;
+            int2 min = tile * tb - 1;
+            int2 max = tile * tb + tb;
+            int minY = int.MaxValue, maxY = int.MinValue;
+            using (var all = new NativeList<int3>(math.max(16, field.BrickCount), Allocator.Temp))
+            {
+                field.GetBrickCoords(all);
+                for (int i = 0; i < all.Length; i++)
+                {
+                    int3 b = all[i];
+                    if (b.x >= min.x && b.x <= max.x && b.z >= min.y && b.z <= max.y)
+                    {
+                        minY = math.min(minY, b.y);
+                        maxY = math.max(maxY, b.y);
+                    }
+                }
+            }
+
+            if (field.GroundBrickY != FieldConstants.NoGround)
+            {
+                minY = math.min(minY, field.GroundBrickY - 1);
+                maxY = math.max(maxY, field.GroundBrickY);
+            }
+
+            if (minY > maxY)
+            {
+                return;
+            }
+
+            field.Dirty.MarkDirty(new IntAabb(new int3(min.x, minY, min.y), new int3(max.x, maxY, max.y)));
         }
 
         /// <summary>
@@ -137,7 +232,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             return exists && TrySurfaceHeight(field, column, searchTop, searchVoxels, out float h) ? h : baseHeight;
         }
 
-        private static void Generate(TerrainField field, HeightfieldSource heights)
+        private static void Generate(TerrainField field, HeightfieldSource heights, IFieldEditRecorder recorder)
         {
             IntAabb bounds = heights.BrickBounds(field.VoxelSize, field.BrickSize);
 
@@ -150,6 +245,20 @@ namespace LowPolyWorldbuilder.Terrain.Fields
                 min.y = math.min(min.y, field.GroundBrickY);
                 max.y = math.max(max.y, field.GroundBrickY - 1);
                 bounds = new IntAabb(min, max);
+            }
+
+            if (recorder != null)
+            {
+                for (int y = bounds.Min.y; y <= bounds.Max.y; y++)
+                {
+                    for (int z = bounds.Min.z; z <= bounds.Max.z; z++)
+                    {
+                        for (int x = bounds.Min.x; x <= bounds.Max.x; x++)
+                        {
+                            recorder.BeforeBrickWrite(field, new int3(x, y, z));
+                        }
+                    }
+                }
             }
 
             FieldGenerator.Generate(field, heights, bounds);

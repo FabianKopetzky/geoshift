@@ -7,11 +7,7 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-00) CI pipeline definition that calls `run_tests.sh` on a build agent with a Unity license.
 - (T-02) Column-aware ground default: uniform solid bricks between the ground level and the surface (mountain
   interiors, about 150 MB of table in the 4 × 4 km benchmark) could be implicit too (T-43). See DECISIONS T02-4.
-- (T-07) **World expansion UI (not covered by any ticket).** `AuthoringContext.AddTile` exists (DECISIONS T07-3) but
-  only tests and the T-07 demo call it. Proposal: an *Expand World* scene-view tool that draws "+" outlines on free
-  tiles bordering the extent (picking through T-08) and adds one per click as an undo step (asset + field), with the
-  blend width as a setting; a simpler fallback is an "Add Tile" X/Z field and button in the World asset inspector.
-  Removing tiles needs a decision on deleting their data files. Product owner asked for it (2026-12-08).
+- ~~(T-07) World expansion UI~~ Done: World Extent tab, Add Tiles / Remove Tiles (DECISIONS X-1, 2026-12-17).
 - (T-02) Editor streaming of authoring tiles by view distance for worlds above about 4 × 4 km or below 1 m voxels
   (T-43). See DECISIONS P-4.
 - (T-02) Trilinear sampling costs about 90 ns per sample: the brick cache thrashes when the 8 corners straddle
@@ -21,8 +17,11 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-03) The mesher's local copy reads voxels one by one through the sampler; a per-brick bulk copy would roughly
   halve the cost of large regions (T-43).
 - (T-05) GBuffer pass so the terrain also draws in URP's Deferred renderer (TC-21 Should).
-- (T-07) Scene view UI to expand the extent: show neighbour tile outlines, click to add, with undo. Picking exists
-  now (T-08); `WorldTool.Pick` or `FieldRaycaster` can drive it.
+- ~~(T-07) Scene view UI to expand the extent~~ Done with X-1.
+- (X-1) The crash-recovery journal (T-42) replays terrain bricks but not the asset's tile list: after a crash between
+  adding a tile and saving, the recovered bricks of that tile stay clipped until the tile is added again.
+- (X-1) Removing a tile with a very tall terrain column captures every brick for undo (Deflate, main thread): a few
+  hundred ms on extreme tiles. Fine for now; a bulk undo delta (like T-40's rule paint) would make it instant.
 - (Spec) Could items not ticketed: ST-15 mesh stamps, FO-16 foliage on objects, WI-09 interactive grass, PO-11 data
   instances, DY-10 simulation LOD, MM-08 to MM-10 map extras.
 - (T-08) Stroke modes (BR-03): single stamp, Shift-click straight line, spline stroke. Not in T-08's scope. Shift rule decided in

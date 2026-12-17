@@ -4,6 +4,7 @@ using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Data;
 using LowPolyWorldbuilder.Foliage;
 using LowPolyWorldbuilder.Terrain.Fields;
+using LowPolyWorldbuilder.Terrain.Fields.Ops;
 using LowPolyWorldbuilder.Terrain.Materials;
 using LowPolyWorldbuilder.Terrain.Meshing;
 using LowPolyWorldbuilder.Maps;
@@ -187,15 +188,84 @@ namespace LowPolyWorldbuilder
         /// (DECISIONS.md P-6). The asset is changed too; the caller records undo and marks the asset dirty.
         /// </summary>
         /// <returns>False if the tile already exists.</returns>
-        public bool AddTile(int2 tile, float blendMetres = TileOperations.DefaultBlendMetres)
+        public bool AddTile(int2 tile, float blendMetres = TileOperations.DefaultBlendMetres) => AddTile(tile, blendMetres, null);
+
+        /// <summary>
+        /// <see cref="AddTile(int2, float)"/> that reports every brick to <paramref name="recorder"/> before it is written
+        /// (the editor's terrain undo).
+        /// </summary>
+        /// <returns>False if the tile already exists.</returns>
+        public bool AddTile(int2 tile, float blendMetres, IFieldEditRecorder recorder)
         {
-            if (!TileOperations.AddTile(Field, ref _extent, tile, Asset.BaseHeight, (byte)Asset.BaseMaterial, blendMetres))
+            if (!TileOperations.AddTile(Field, ref _extent, tile, Asset.BaseHeight, (byte)Asset.BaseMaterial, blendMetres, recorder))
             {
                 return false;
             }
 
             Asset.AddTile(tile);
             return true;
+        }
+
+        /// <summary>
+        /// Removes a tile from the extent and deletes its terrain bricks (reported to <paramref name="recorder"/> first, may
+        /// be null). Foliage, objects and zones on the tile are the caller's business. The asset is changed too; the
+        /// caller records undo and marks the asset dirty.
+        /// </summary>
+        /// <returns>False if the tile is not part of the extent or is the last one.</returns>
+        public bool RemoveTile(int2 tile, IFieldEditRecorder recorder = null)
+        {
+            if (_extent.Tiles.Count() <= 1 || !TileOperations.RemoveTile(Field, ref _extent, tile, recorder))
+            {
+                return false;
+            }
+
+            Asset.RemoveTile(tile);
+            return true;
+        }
+
+        /// <summary>
+        /// Makes the extent match <see cref="WorldAsset.Tiles"/> again, for example after undo or redo restored the asset.
+        /// Meshes along every added or removed tile are rebuilt.
+        /// </summary>
+        /// <returns>True if the extent changed.</returns>
+        public bool SyncExtent()
+        {
+            var wanted = new HashSet<int2>();
+            foreach (Vector2Int t in Asset.Tiles)
+            {
+                wanted.Add(new int2(t.x, t.y));
+            }
+
+            var changed = new List<int2>();
+            using (NativeArray<int2> current = _extent.Tiles.ToNativeArray(Allocator.Temp))
+            {
+                foreach (int2 t in current)
+                {
+                    if (!wanted.Remove(t))
+                    {
+                        _extent.Tiles.Remove(t);
+                        changed.Add(t);
+                    }
+                }
+            }
+
+            foreach (int2 t in wanted)
+            {
+                _extent.Tiles.Add(t);
+                changed.Add(t);
+            }
+
+            foreach (int2 t in changed)
+            {
+                TileOperations.MarkBorderDirty(Field, _extent, t);
+            }
+
+            if (changed.Count > 0)
+            {
+                Field.CommitEdits();
+            }
+
+            return changed.Count > 0;
         }
 
         /// <summary>

@@ -552,6 +552,14 @@ namespace LowPolyWorldbuilder.Editor.Windows
             }
         }
 
+        private static VisualElement LayerToggle(string layerId, string label, string tooltip)
+        {
+            // An editor view layer (EditorLayerRegistry): the same state as the Debug tab's View card.
+            var toggle = new Toggle(label) { value = EditorLayerRegistry.instance.IsVisible(layerId), tooltip = tooltip };
+            toggle.RegisterValueChangedCallback(e => EditorLayerRegistry.instance.SetVisible(layerId, e.newValue));
+            return toggle;
+        }
+
         private static VisualElement BlendSettings()
         {
             // Border noise and sharpness of blended materials (palette settings, T-42 follow-up).
@@ -704,6 +712,16 @@ namespace LowPolyWorldbuilder.Editor.Windows
                 },
                 Build = ToolSettings,
             });
+            _tabs.Add(new Tab(UiText.Tabs.Extent, "expand", "Grow or shrink the world tile by tile. Ghost tiles mark where it can grow.")
+            {
+                Groups =
+                {
+                    new Group(UiText.Groups.Expansion,
+                        T<ExpandWorldTool>("Add Tiles", "expand", "Show ghost tiles around the world; click one to add it."),
+                        T<ShrinkWorldTool>("Remove Tiles", "shrink", "Click a tile to remove it with its terrain, foliage, objects and zones (asks first).")),
+                },
+                Build = ToolSettings,
+            });
             _tabs.Add(new Tab(UiText.Tabs.Materials, "materials", "Paint terrain materials by hand, by fill or by rules.")
             {
                 Groups =
@@ -747,6 +765,8 @@ namespace LowPolyWorldbuilder.Editor.Windows
                 },
                 Build = page =>
                 {
+                    page.Add(Card("eye", UiText.Groups.View, LayerToggle(FoliageLayerToggle.LayerId, "Show foliage in the Scene view",
+                        "Editor only: hides the painted foliage in the Scene view. Play Mode and builds are not affected.")));
                     page.Add(Card("foliage", "Foliage types", Hosted<FoliagePaletteOverlay>(ref _foliageContent)));
                     ToolSettings(page);
                 },
@@ -760,6 +780,8 @@ namespace LowPolyWorldbuilder.Editor.Windows
                 },
                 Build = page =>
                 {
+                    page.Add(Card("eye", UiText.Groups.View, LayerToggle(ObjectLayerToggle.LayerId, "Show objects in the Scene view",
+                        "Editor only: hides the placed world objects in the Scene view (Scene visibility). Play Mode, the Game view and builds are not affected.")));
                     page.Add(Card("objects", "Palette", Hosted<ObjectPaletteOverlay>(ref _objectContent)));
                     ToolSettings(page);
                 },

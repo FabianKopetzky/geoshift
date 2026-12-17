@@ -70,6 +70,7 @@ namespace LowPolyWorldbuilder.Editor.Core
 
                 world.SetContext(new AuthoringContext(world.Asset, folder, world.transform, WorldResources.Load().TerrainShader), world.Asset);
                 StrokeJournal.OnWorldLoaded(world.Context); // T-42: crash recovery
+                ExtentUndoSync.Of(world.Context); // undo and redo of added or removed tiles
             }
 
             AuthoringContext context = world.Context;
@@ -82,7 +83,7 @@ namespace LowPolyWorldbuilder.Editor.Core
             float3 viewer = ViewerPosition();
             context.Update(viewer);
             EditorFoliageView foliage = FoliageViewOf(context);
-            foliage.Visible = !StreamingPreview.IsPreviewing(world.Asset);
+            foliage.Visible = (foliage.LayerVisible || Application.isPlaying) && !StreamingPreview.IsPreviewing(world.Asset);
             bool foliageChanged = foliage.Update(viewer);
             if (!Application.isPlaying && (context.MeshView.TotalSectionsMeshed != before || foliageChanged))
             {
@@ -137,6 +138,17 @@ namespace LowPolyWorldbuilder.Editor.Core
                 world.Context.Save();
                 StrokeJournal.Discard(world.Asset);
             }
+
+            SaveAssetIfDirty(world);
+        }
+
+        /// <summary>Writes the world asset when it changed (its tile list after adding or removing tiles), with the data.</summary>
+        private static void SaveAssetIfDirty(WorldAuthoring world)
+        {
+            if (world.Asset != null && !Application.isPlaying && EditorUtility.IsDirty(world.Asset))
+            {
+                AssetDatabase.SaveAssetIfDirty(world.Asset);
+            }
         }
 
         private static void OnPlayModeStateChanged(PlayModeStateChange change)
@@ -182,6 +194,8 @@ namespace LowPolyWorldbuilder.Editor.Core
                         world.Context.Save();
                         StrokeJournal.Discard(world.Asset);
                     }
+
+                    SaveAssetIfDirty(world);
                 }
             }
         }

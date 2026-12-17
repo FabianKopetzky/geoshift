@@ -2382,3 +2382,39 @@ hashes include the rock settings only when Rocky is on, so other worlds keep the
 so they zigzag slightly; field picking (brush cursor, foliage and object placement, `FieldRaycaster`) still uses the
 unchiseled surface (backlog).
 
+## World extent tools
+
+### X-1 · Add and remove tiles in the editor (product owner request, 2026-12-17)
+- Resolves the BACKLOG items "World expansion UI" (T-07) and "Scene view UI to expand the extent". The World window has
+  a new tab **World Extent** with two tools: *Add Tiles* (`ExpandWorldTool`) and *Remove Tiles* (`ShrinkWorldTool`).
+  The unit is the extent **tile** (P-6, 64/128/256 m), not the bake chunk: the extent is made of tiles, chunks are a
+  bake subdivision of them.
+- Ghosts: every free tile that touches the extent at a side **or a corner** (8-neighbourhood, so corners of a
+  rectangle can be filled in one click). Each ghost is drawn at the mean surface height where it meets the extent
+  (sampled once per extent or field change), so it sits next to the terrain it joins; picked by a ray–plane test.
+- Adding is `TileOperations.AddTile` (T07-3, blend width setting, default 32 m) with an `IFieldEditRecorder`: every
+  brick the generator writes is captured first, so the terrain undo restores the empty space.
+- **Removing deletes data** (answer to "removing tiles needs a decision on deleting their data files"): every brick in
+  the tile's columns is removed from the field (so a re-added tile starts clean), the tile's foliage tile is dropped,
+  placed objects whose pivot lies on the tile are destroyed, and zones whose shapes are all centred on the tile are
+  deleted. Protection volumes and map markers stay (they are not tied to terrain). Saving deletes the tile's terrain and
+  foliage files. A dialog lists the counts and asks first; the last tile cannot be removed.
+- Both are **one Unity undo step**: the asset's tile list (`Undo.RecordObject`), terrain bricks (`FieldUndoStack`),
+  foliage (`FoliageUndoStack`, joined), objects (`Undo.DestroyObjectImmediate`) and zones, collapsed into one group as
+  in the region commands. `Editor.Core.ExtentUndoSync` (a world service created on load) re-syncs the native
+  `TileExtent` from the asset after undo and redo (`AuthoringContext.SyncExtent`).
+- Meshes along a changed border are rebuilt by marking the tile plus a one-brick ring dirty
+  (`TileOperations.MarkBorderDirty`), so the open edge moves with the extent.
+- The world asset is saved together with the world data (scene save, World window Save, Play Mode, domain reload), so
+  the tile list on disk matches the data files.
+
+### X-2 · Foliage and object view layers (editor only)
+- Two new `IEditorLayerToggle`s, shown in the Foliage and Objects tabs and in the View card of the Debug tab:
+  - **Foliage** hides the editor foliage view (`EditorFoliageView.LayerVisible`, combined with the Streaming Preview
+    in `EditorWorldHost`). Data and painting are untouched.
+  - **Objects** hides every `WorldObject` through Unity's **Scene visibility** (`SceneVisibilityManager`), which
+    affects only the Scene view: Game view, Play Mode, bakes and builds still see the objects. Objects placed while the
+    layer is hidden are hidden too (re-applied on hierarchy change). Unity stores Scene visibility across sessions while
+    the layer state is session-only, so an EditorPrefs flag remembers that this layer hid them and the next session
+    shows them again.
+- Both are part of the *Interior Only* preset now (the layer docs of T-15 planned this).

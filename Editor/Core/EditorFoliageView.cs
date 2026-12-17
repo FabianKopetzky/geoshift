@@ -67,6 +67,12 @@ namespace LowPolyWorldbuilder.Editor.Core
         /// <summary>Tile uploads so far (tests check that unchanged tiles are not re-uploaded).</summary>
         public int TotalUploads { get; private set; }
 
+        /// <summary>
+        /// False while the user hid the foliage layer (Foliage tab or View overlay, editor only). The host combines it with
+        /// the Streaming Preview into <see cref="Visible"/>.
+        /// </summary>
+        public bool LayerVisible { get; set; } = true;
+
         /// <summary>False hides all foliage (the Streaming Preview shows the baked world instead).</summary>
         public bool Visible
         {

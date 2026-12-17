@@ -249,6 +249,35 @@ namespace LowPolyWorldbuilder.Editor.Painting
         public void Apply(bool visible) => Shader.SetGlobalFloat(HideTintId, visible ? 0f : 1f);
     }
 
+    /// <summary>The painted foliage of the open worlds (editor only; the foliage data is untouched).</summary>
+    public sealed class FoliageLayerToggle : IEditorLayerToggle
+    {
+        /// <summary>Layer id.</summary>
+        public const string LayerId = "lpw.foliage";
+
+        /// <inheritdoc/>
+        public string Id => LayerId;
+
+        /// <inheritdoc/>
+        public string DisplayName => "Foliage";
+
+        /// <inheritdoc/>
+        public int Order => 10;
+
+        /// <inheritdoc/>
+        public bool HiddenByInteriorPreset => true;
+
+        /// <inheritdoc/>
+        public void Apply(bool visible)
+        {
+            AuthoringContext context = WorldTool.FindContext();
+            if (context != null)
+            {
+                Core.EditorWorldHost.FoliageViewOf(context).LayerVisible = visible;
+            }
+        }
+    }
+
     /// <summary>One-click isolation presets (MP-22).</summary>
     public static class IsolationPresets
     {

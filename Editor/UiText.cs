@@ -73,6 +73,9 @@ namespace LowPolyWorldbuilder.Editor
             /// <summary>Objects tab.</summary>
             public const string Objects = "Objects";
 
+            /// <summary>World extent tab (add and remove tiles).</summary>
+            public const string Extent = "World Extent";
+
             /// <summary>Zones tab.</summary>
             public const string Zones = "Zones";
 
@@ -124,6 +127,9 @@ namespace LowPolyWorldbuilder.Editor
 
             /// <summary>Windows and commands.</summary>
             public const string More = "More";
+
+            /// <summary>Extent tools group.</summary>
+            public const string Expansion = "Expansion";
 
             /// <summary>World statistics.</summary>
             public const string Statistics = "Statistics";

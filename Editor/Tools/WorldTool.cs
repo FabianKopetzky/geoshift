@@ -73,6 +73,9 @@ namespace LowPolyWorldbuilder.Editor.Tools
         /// <summary>False for tools whose settings have no brush (Region, Measure): the World window hides the brush.</summary>
         public virtual bool ShowsBrushSettings => true;
 
+        /// <summary>False for tools that pick whole tiles or points instead of painting (Expand World): no brush cursor.</summary>
+        protected virtual bool DrawsBrushCursor => true;
+
         /// <summary>True if the tool draws extra IMGUI settings (<see cref="SettingsGUI"/>) in the World window.</summary>
         public virtual bool HasSettingsGUI => false;
 
@@ -323,7 +326,7 @@ namespace LowPolyWorldbuilder.Editor.Tools
                         UpdateCursor(context, view, e.mousePosition);
                     }
 
-                    if (HasCursorHit && context != null && !_dragActive)
+                    if (HasCursorHit && context != null && !_dragActive && DrawsBrushCursor)
                     {
                         DrawCursor(brush);
                     }
