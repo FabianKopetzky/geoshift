@@ -30,6 +30,7 @@ namespace LowPolyWorldbuilder.Objects
         private readonly List<LoadSlot> _allSlots = new List<LoadSlot>(8);
         private readonly List<LoadSlot> _draining = new List<LoadSlot>(4);
         private readonly Stack<ChunkObjects> _records = new Stack<ChunkObjects>(64);
+        private int _recordHighWater = 16;
         private readonly Dictionary<ulong, GameObject> _byKey = new Dictionary<ulong, GameObject>(64);
         private int _activeChunks;
         private bool _disposed;
@@ -49,7 +50,7 @@ namespace LowPolyWorldbuilder.Objects
             public readonly List<GameObject> Instances = new List<GameObject>(16);
             public readonly List<int> Prefabs = new List<int>(16);
             public readonly List<ulong> Keys = new List<ulong>(16);
-            public readonly List<ulong> SharedKeys = new List<ulong>(4);
+            public readonly List<ulong> SharedKeys = new List<ulong>(16);
             public readonly List<int> Requested = new List<int>(16);
             public LoadSlot Slot;
             public int Next;
@@ -180,6 +181,7 @@ namespace LowPolyWorldbuilder.Objects
             {
                 c.Counted = true;
                 _activeChunks++;
+                Reserve(c);
             }
 
             NativeList<Item> items = c.Slot.Items;
@@ -237,9 +239,42 @@ namespace LowPolyWorldbuilder.Objects
                 }
             }
 
+            RecordHighWater(c);
             _slots.Push(c.Slot);
             c.Slot = null;
             return true;
+        }
+
+        /// <summary>
+        /// Grows a pooled chunk record's lists to the largest size any record has needed, in one step (T-43): records are
+        /// reused in any order, so growing each list on demand would keep allocating long after warm-up.
+        /// </summary>
+        private void Reserve(ChunkObjects c)
+        {
+            if (c.Instances.Capacity < _recordHighWater)
+            {
+                c.Instances.Capacity = _recordHighWater;
+            }
+
+            if (c.Prefabs.Capacity < _recordHighWater)
+            {
+                c.Prefabs.Capacity = _recordHighWater;
+            }
+
+            if (c.Keys.Capacity < _recordHighWater)
+            {
+                c.Keys.Capacity = _recordHighWater;
+            }
+
+            if (c.SharedKeys.Capacity < _recordHighWater)
+            {
+                c.SharedKeys.Capacity = _recordHighWater;
+            }
+        }
+
+        private void RecordHighWater(ChunkObjects c)
+        {
+            _recordHighWater = Math.Max(_recordHighWater, Math.Max(Math.Max(c.Instances.Count, c.Prefabs.Count), Math.Max(c.Keys.Count, c.SharedKeys.Count)));
         }
 
         /// <inheritdoc/>

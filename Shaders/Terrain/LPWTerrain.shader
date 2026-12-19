@@ -5,7 +5,8 @@
 // cutaway (LPW_EDITOR_CLIP, stripped from builds) discards fragments beyond the section plane or box; shadows are not clipped, so the cave keeps its lighting. T-19: _LPW_LodFade dithers
 // two terrain LODs into each other while a chunk switches level (set per renderer only during the fade). T-20: the
 // LPW_FAR_TERRAIN variant draws the distant terrain proxy: lowered by _LPW_FarDrop and clipped where the chunk mask
-// _LPW_FarMask says nearer terrain is shown, with a small depth offset.
+// _LPW_FarMask says nearer terrain is shown, with a small depth offset. T-43: _LPW_Origin (floating origin) keeps
+// texturing, noise and the far mask in world coordinates while positions are relative to the shifted origin.
 Shader "Geoshift/Terrain"
 {
     Properties
@@ -20,6 +21,7 @@ Shader "Geoshift/Terrain"
         [HideInInspector] _LPW_DepthOffset("Depth Offset", Float) = 0
         [HideInInspector] _LPW_FarCenter("Far Center", Vector) = (0, 0, 0, 0)
         [HideInInspector] _LPW_FarMask("Far Mask", 2D) = "black" {}
+        [HideInInspector] _LPW_Origin("Floating Origin", Vector) = (0, 0, 0, 0)
     }
 
     SubShader
@@ -41,7 +43,8 @@ Shader "Geoshift/Terrain"
             float _LPW_FarDrop; // T-20 distant terrain: metres the proxy is lowered
             float4 _LPW_FarMaskInfo; // T-20: 1 / chunk size, mask size - 1 (a power of two minus one), full-drop distance, 1 / fade length
             float _LPW_DepthOffset;
-            float4 _LPW_FarCenter; // T-20: xz of the interest source the loaded area is centred on
+            float4 _LPW_FarCenter; // T-20: xz of the interest source the loaded area is centred on (world coordinates)
+            float4 _LPW_Origin; // T-43: world position of Unity's origin (floating origin); texturing and masks use world coordinates
         CBUFFER_END
 
         TEXTURE2D(_LPW_FarMask); // T-20: 1 where a chunk shows nearer terrain (toroidal, indexed by chunk coordinate)
@@ -52,7 +55,7 @@ Shader "Geoshift/Terrain"
         {
         #if defined(LPW_FAR_TERRAIN)
             // Full drop where loaded chunks can be, none far beyond, so the distant silhouette keeps its true height.
-            float distance = length(positionWS.xz - _LPW_FarCenter.xy);
+            float distance = length(positionWS.xz + _LPW_Origin.xz - _LPW_FarCenter.xy);
             positionWS.y -= _LPW_FarDrop * saturate(1.0 - (distance - _LPW_FarMaskInfo.z) * _LPW_FarMaskInfo.w);
         #endif
             return positionWS;
@@ -62,7 +65,7 @@ Shader "Geoshift/Terrain"
         void LPW_ApplyFarMask(float3 positionWS)
         {
         #if defined(LPW_FAR_TERRAIN)
-            int2 chunk = (int2)floor(positionWS.xz * _LPW_FarMaskInfo.x) & (int)_LPW_FarMaskInfo.y;
+            int2 chunk = (int2)floor((positionWS.xz + _LPW_Origin.xz) * _LPW_FarMaskInfo.x) & (int)_LPW_FarMaskInfo.y;
             clip(0.5 - LOAD_TEXTURE2D(_LPW_FarMask, chunk).r);
         #endif
         }
@@ -166,7 +169,7 @@ Shader "Geoshift/Terrain"
                 materials.weightC = input.weightC;
 
                 LPWTriplanarInput triplanar;
-                triplanar.positionWS = input.positionWS;
+                triplanar.positionWS = input.positionWS + _LPW_Origin.xyz; // textures and noise stay fixed to the world (T-43)
                 triplanar.normalWS = normalWS;
                 triplanar.dpdx = ddx(input.positionWS);
                 triplanar.dpdy = ddy(input.positionWS);

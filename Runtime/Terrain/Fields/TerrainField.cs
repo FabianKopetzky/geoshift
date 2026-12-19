@@ -181,6 +181,68 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             }
         }
 
+        /// <summary>
+        /// Called with a brick range (inclusive) before an operation reads it, while the field is still being loaded
+        /// lazily (T-43, NF-P06: the editor opens a world before every tile is in memory). The owner loads the tiles of
+        /// the range at once. Null when the field is complete.
+        /// </summary>
+        public Action<int3, int3> ResidencyCallback { get; set; }
+
+        /// <summary>Makes sure the bricks of a range (inclusive) are loaded before they are read (see <see cref="ResidencyCallback"/>).</summary>
+        public void EnsureResident(int3 minBrick, int3 maxBrick) => ResidencyCallback?.Invoke(minBrick, maxBrick);
+
+        /// <summary>Makes sure the bricks around a voxel range (inclusive) are loaded.</summary>
+        public void EnsureResidentVoxels(int3 minVoxel, int3 maxVoxel)
+        {
+            if (ResidencyCallback != null)
+            {
+                ResidencyCallback(minVoxel >> BrickShift, maxVoxel >> BrickShift);
+            }
+        }
+
+        /// <summary>Makes sure the bricks around a world-space box (plus <paramref name="margin"/> metres) are loaded.</summary>
+        public void EnsureResidentWorld(float3 min, float3 max, float margin = 0f)
+        {
+            if (ResidencyCallback != null)
+            {
+                EnsureResidentVoxels((int3)math.floor((min - margin) / VoxelSize) - 1, (int3)math.ceil((max + margin) / VoxelSize) + 1);
+            }
+        }
+
+        /// <summary>
+        /// Makes sure the bricks along a ray are loaded: the columns it crosses, stepped one brick at a time (raycasts read
+        /// the field in a job, so they cannot load on the way).
+        /// </summary>
+        public void EnsureResidentAlong(float3 origin, float3 direction, float maxDistance)
+        {
+            if (ResidencyCallback == null || !math.all(math.isfinite(origin)) || !math.all(math.isfinite(direction)))
+            {
+                return;
+            }
+
+            float3 dir = math.normalizesafe(direction);
+            float step = BrickSize * VoxelSize * 0.5f;
+            float length = math.min(maxDistance, 1e6f);
+            int3 last = new int3(int.MinValue);
+            for (float t = 0f; ; t = math.min(t + step, length))
+            {
+                var brick = (int3)math.floor((origin + dir * t) / VoxelSize) >> BrickShift;
+                if (!brick.xz.Equals(last.xz))
+                {
+                    ResidencyCallback(new int3(brick.x, 0, brick.z), new int3(brick.x, 0, brick.z));
+                    last = brick;
+                }
+
+                if (t >= length || ResidencyCallback == null)
+                {
+                    break;
+                }
+            }
+        }
+
+        /// <summary>Makes sure the whole field is loaded (whole-world consumers: bake, save, resample, validation).</summary>
+        public void EnsureAllResident() => ResidencyCallback?.Invoke(new int3(int.MinValue), new int3(int.MaxValue));
+
         /// <summary>Value of every voxel of an absent brick: ground below the ground level, otherwise air.</summary>
         public Voxel DefaultValue(int3 brick) => brick.y < GroundBrickY ? GroundValue : FieldConstants.Air;
 
@@ -197,7 +259,16 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         }
 
         /// <summary>Reads one voxel.</summary>
-        public Voxel GetVoxel(int3 voxel) => Snapshot.GetVoxel(voxel);
+        public Voxel GetVoxel(int3 voxel)
+        {
+            if (ResidencyCallback != null)
+            {
+                int3 brick = voxel >> BrickShift;
+                ResidencyCallback(brick, brick);
+            }
+
+            return Snapshot.GetVoxel(voxel);
+        }
 
         /// <summary>
         /// Writes one voxel, creating or expanding its brick as needed, and marks the brick dirty.
@@ -525,8 +596,18 @@ namespace LowPolyWorldbuilder.Terrain.Fields
             Dirty.Flush();
         }
 
-        /// <summary>Appends all stored brick coordinates to <paramref name="output"/> in table order.</summary>
+        /// <summary>
+        /// Appends all stored brick coordinates to <paramref name="output"/> in table order. A lazily loaded field is
+        /// loaded completely first (whole-field consumers); <see cref="GetLoadedBrickCoords"/> does not.
+        /// </summary>
         public void GetBrickCoords(NativeList<int3> output)
+        {
+            EnsureAllResident();
+            GetLoadedBrickCoords(output);
+        }
+
+        /// <summary>Appends the coordinates of the bricks in memory, without loading the rest of a lazily loaded field.</summary>
+        public void GetLoadedBrickCoords(NativeList<int3> output)
         {
             for (int i = 0; i < _records.Length; i++)
             {
@@ -540,6 +621,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         /// </summary>
         public ulong ComputeContentHash()
         {
+            EnsureAllResident();
             if (_records.Length == 0)
             {
                 return 0UL;
@@ -572,6 +654,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         /// </summary>
         public JobHandle ScheduleBrickHashes(NativeArray<ulong> hashes, JobHandle dependency = default)
         {
+            EnsureAllResident();
             if (hashes.Length < _records.Length)
             {
                 throw new ArgumentException("The array must hold BrickCount entries.", nameof(hashes));

@@ -42,7 +42,7 @@ namespace LowPolyWorldbuilder.Maps
         private int _lastVersion = -1;
         private Font _font;
 
-        /// <summary>Raised when the user clicks the map (not a drag), with the world (x, z) position.</summary>
+        /// <summary>Raised when the user clicks the map (not a drag), with the Unity-space (x, z) position (T-43: shifted by the floating origin).</summary>
         public event Action<float2> MapClicked;
 
         /// <summary>The view maths (centre, zoom, rotation).</summary>
@@ -74,6 +74,7 @@ namespace LowPolyWorldbuilder.Maps
         {
             _map = map;
             _model.Asset = map?.Asset;
+            _model.Origin = map?.Origin;
             Refresh(true);
         }
 
@@ -395,7 +396,7 @@ namespace LowPolyWorldbuilder.Maps
             EnsureBuilt();
             _model.ViewportSize = _rect.rect.size;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_rect, eventData.position, eventData.pressEventCamera, out Vector2 local);
-            MapClicked?.Invoke(_model.ScreenToWorld(ToView(local)));
+            MapClicked?.Invoke(_model.ScreenToUnity(ToView(local)));
         }
 
         private Vector2 ToView(Vector2 local)

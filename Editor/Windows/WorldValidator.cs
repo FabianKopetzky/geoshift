@@ -57,6 +57,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
         public static ValidationContext CreateContext(AuthoringContext world, WorldAsset asset = null)
         {
             asset ??= world?.Asset;
+            world?.EnsureFieldLoaded(); // the checks read the whole field (lazy loading, T-43)
             var context = new ValidationContext
             {
                 World = world,

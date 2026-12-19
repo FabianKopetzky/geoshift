@@ -152,7 +152,7 @@ namespace LowPolyWorldbuilder.Elements
                 IInterestSource source = _interests[s];
                 if (source.IsActive)
                 {
-                    best = math.min(best, math.sqrt(bounds.SqrDistance(source.Position)));
+                    best = math.min(best, math.sqrt(bounds.SqrDistance(_interests.WorldPosition(source)))); // bounds are absolute (T-43)
                 }
             }
 

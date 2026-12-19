@@ -68,7 +68,8 @@ namespace LowPolyWorldbuilder.Editor.Core
                     return null;
                 }
 
-                world.SetContext(new AuthoringContext(world.Asset, folder, world.transform, WorldResources.Load().TerrainShader), world.Asset);
+                // T-43 (NF-P06): the field loads in the background, nearest to the Scene view first.
+                world.SetContext(new AuthoringContext(world.Asset, folder, world.transform, WorldResources.Load().TerrainShader, lazy: true), world.Asset);
                 StrokeJournal.OnWorldLoaded(world.Context); // T-42: crash recovery
                 ExtentUndoSync.Of(world.Context); // undo and redo of added or removed tiles
             }
@@ -85,7 +86,7 @@ namespace LowPolyWorldbuilder.Editor.Core
             EditorFoliageView foliage = FoliageViewOf(context);
             foliage.Visible = (foliage.LayerVisible || Application.isPlaying) && !StreamingPreview.IsPreviewing(world.Asset);
             bool foliageChanged = foliage.Update(viewer);
-            if (!Application.isPlaying && (context.MeshView.TotalSectionsMeshed != before || foliageChanged))
+            if (!Application.isPlaying && (context.MeshView.TotalSectionsMeshed != before || foliageChanged || context.IsLoading))
             {
                 SceneView.RepaintAll();
             }

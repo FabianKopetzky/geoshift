@@ -316,7 +316,8 @@ namespace LowPolyWorldbuilder.Tests
             renderer.Update();
             bool wasAsync = ShaderUtil.allowAsyncCompilation;
             ShaderUtil.allowAsyncCompilation = false; // BRG skips draws whose shader variant is still compiling
-            Color32[] empty, full;
+            Color32[] empty, full, direct;
+            bool indirect = renderer.IndirectDraws;
             try
             {
                 renderer.DensityScale = 0f;
@@ -324,11 +325,26 @@ namespace LowPolyWorldbuilder.Tests
                 renderer.DensityScale = 1f;
                 Capture(camera, "T-24_Foliage");
                 full = Capture(camera, "T-24_Foliage");
+
+                // T-43: direct BatchRendererGroup commands (split by Unity into draws of 256 instances) draw the same image.
+                renderer.IndirectDraws = !indirect;
+                Capture(camera, "T-43_Foliage_Other");
+                direct = Capture(camera, "T-43_Foliage_Other");
             }
             finally
             {
                 ShaderUtil.allowAsyncCompilation = wasAsync;
+                renderer.IndirectDraws = indirect;
             }
+
+            int mismatched = 0;
+            for (int i = 0; i < full.Length; i++)
+            {
+                mismatched += math.abs(full[i].r - direct[i].r) + math.abs(full[i].g - direct[i].g) + math.abs(full[i].b - direct[i].b) > 30 ? 1 : 0;
+            }
+
+            Assert.That(indirect, Is.EqualTo(SystemInfo.supportsIndirectArgumentsBuffer), "indirect draws by default where supported");
+            Assert.That(mismatched, Is.LessThan(full.Length / 500), "indirect and direct draws give the same image");
 
             Assert.That(renderer.LastCameraVisible, Is.GreaterThan(1000), "the camera view culled through BRG");
             Assert.That(renderer.LastCameraDrawCommands, Is.GreaterThanOrEqualTo(4));
@@ -447,7 +463,7 @@ namespace LowPolyWorldbuilder.Tests
             while (idle < 5 && clock.Elapsed.TotalSeconds < 60)
             {
                 streamer.Tick();
-                bool busy = streamer.GetQueueLength(0) > 0 || streamer.CountInState(0, ChunkState.Loading) > 0 || streamer.CountInState(0, ChunkState.Ready) > 0 ||
+                bool busy = streamer.IsScanPending(0) || streamer.GetQueueLength(0) > 0 || streamer.CountInState(0, ChunkState.Loading) > 0 || streamer.CountInState(0, ChunkState.Ready) > 0 ||
                             layer.ReloadsInFlight > 0;
                 idle = busy ? 0 : idle + 1;
                 System.Threading.Thread.Sleep(1);

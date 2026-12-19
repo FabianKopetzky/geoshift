@@ -124,9 +124,19 @@ namespace LowPolyWorldbuilder.Maps
             && _records[handle.Slot].Alive && _records[handle.Slot].Generation == handle.Generation;
 
         /// <summary>Adds a marker at a position.</summary>
+        /// <summary>
+        /// The loaded world's floating origin (T-43), or null. The API takes and returns Unity-space positions; records
+        /// (<see cref="GetRecord"/>) keep world coordinates, which is what map views draw.
+        /// </summary>
+        public LowPolyWorldbuilder.Core.OriginFrame Origin { get; set; }
+
+        private float3 ToWorld(float3 unity) => Origin != null ? Origin.ToWorld(unity) : unity;
+
+        private float3 ToUnity(float3 world) => Origin != null ? Origin.ToUnity(world) : world;
+
         public MarkerHandle AddMarker(MapMarkerType type, float3 position, string text = "")
         {
-            return Add(type, position, 0f, text, null, true, false);
+            return Add(type, ToWorld(position), 0f, text, null, true, false);
         }
 
         /// <summary>Adds a marker that follows a transform (position, and heading if the type rotates with its owner).</summary>
@@ -137,8 +147,7 @@ namespace LowPolyWorldbuilder.Maps
                 throw new ArgumentNullException(nameof(follow));
             }
 
-            Vector3 p = follow.position;
-            return Add(type, new float3(p.x, p.y, p.z), follow.eulerAngles.y, text, follow, true, false);
+            return Add(type, ToWorld(follow.position), follow.eulerAngles.y, text, follow, true, false);
         }
 
         /// <summary>Adds the markers authored in the world data. Types are looked up by name on the map asset.</summary>
@@ -210,7 +219,7 @@ namespace LowPolyWorldbuilder.Maps
                 r.Follow = null;
             }
 
-            r.Position = position;
+            r.Position = ToWorld(position);
             Changed(handle);
             return true;
         }
@@ -282,15 +291,15 @@ namespace LowPolyWorldbuilder.Maps
                 return false;
             }
 
-            position = _records[handle.Slot].Position;
+            position = ToUnity(_records[handle.Slot].Position);
             return true;
         }
 
         /// <summary>World position to normalised map coordinates (0, 0 south-west to 1, 1 north-east); zero without a map asset.</summary>
-        public float2 WorldToMap(float3 world) => Asset != null ? Asset.WorldToMap(world) : float2.zero;
+        public float2 WorldToMap(float3 world) => Asset != null ? Asset.WorldToMap(ToWorld(world)) : float2.zero;
 
         /// <summary>Normalised map coordinates to world (x, z); zero without a map asset.</summary>
-        public float2 MapToWorld(float2 map) => Asset != null ? Asset.MapToWorld(map) : float2.zero;
+        public float2 MapToWorld(float2 map) => Asset != null ? ToUnity(new float3(Asset.MapToWorld(map).x, 0f, Asset.MapToWorld(map).y)).xz : float2.zero;
 
         /// <summary>
         /// Appends the handles of the visible, discovered markers inside a world rectangle (x, z) to <paramref name="results"/>
@@ -300,6 +309,11 @@ namespace LowPolyWorldbuilder.Maps
         public int GetMarkersInRect(Rect worldRect, List<MarkerHandle> results, bool includeHidden = false)
         {
             int added = 0;
+            if (Origin != null)
+            {
+                worldRect.position += new Vector2(Origin.OffsetF.x, Origin.OffsetF.z); // Unity-space rectangle (T-43)
+            }
+
             for (int i = 0; i < _slotCount; i++)
             {
                 ref MapMarkerRecord r = ref _records[i];
@@ -342,7 +356,7 @@ namespace LowPolyWorldbuilder.Maps
                     continue;
                 }
 
-                Vector3 p = r.Follow.position;
+                float3 p = ToWorld(r.Follow.position);
                 float yaw = r.Follow.eulerAngles.y;
                 if (p.x != r.Position.x || p.y != r.Position.y || p.z != r.Position.z || yaw != r.Yaw)
                 {

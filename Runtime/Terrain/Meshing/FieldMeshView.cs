@@ -203,7 +203,7 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
         public void MarkAllDirty()
         {
             var bricks = new NativeList<int3>(math.max(16, _field.BrickCount), Allocator.Temp);
-            _field.GetBrickCoords(bricks);
+            _field.GetLoadedBrickCoords(bricks); // a lazily loaded field marks the rest as its tiles arrive (T-43)
             foreach (int3 brick in bricks)
             {
                 MarkBrick(brick);

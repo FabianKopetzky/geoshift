@@ -135,7 +135,7 @@ namespace LowPolyWorldbuilder.Debugging
             ChunkStreamer s = world.Streamer;
             for (int layer = 0; layer < s.LayerCount; layer++)
             {
-                if (s.GetQueueLength(layer) > 0 || s.CountInState(layer, ChunkState.Loading) > 0 || s.CountInState(layer, ChunkState.Ready) > 0 ||
+                if (s.IsScanPending(layer) || s.GetQueueLength(layer) > 0 || s.CountInState(layer, ChunkState.Loading) > 0 || s.CountInState(layer, ChunkState.Ready) > 0 ||
                     s.GetPendingReleaseCount(layer) > 0)
                 {
                     return true;

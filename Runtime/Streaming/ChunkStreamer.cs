@@ -111,7 +111,7 @@ namespace LowPolyWorldbuilder.Streaming
         private float3[] _lastPositions = new float3[4];
         private float3[] _lastForwards = new float3[4];
         private int _lastInterestVersion = -1;
-        private int _scanStamp;
+        private int _scanCursor;
         private bool _rescan = true;
         private bool _disposed;
         private readonly Dictionary<ChunkCoord, uint[]> _pins = new Dictionary<ChunkCoord, uint[]>(32);
@@ -126,6 +126,12 @@ namespace LowPolyWorldbuilder.Streaming
             public readonly List<ChunkEntry> Ready = new List<ChunkEntry>(64);
             public readonly List<ChunkEntry> Releasing = new List<ChunkEntry>(64);
             public int ActiveCount;
+
+            /// <summary>Stamp of this layer's last scan (layers are rescanned one at a time, T-43).</summary>
+            public int Stamp;
+
+            /// <summary>A source moved or the settings changed since this layer's last scan.</summary>
+            public bool NeedsScan;
         }
 
         /// <summary>Active chunks released per frame even when the budget is spent (the rest follow while time is left).</summary>
@@ -246,12 +252,37 @@ namespace LowPolyWorldbuilder.Streaming
                         continue;
                     }
 
+                    // A chunk that failed to load is skipped (NF-Q03): it counts as done, so loading never waits for it.
                     required++;
-                    if (t.Entries.TryGetValue(chunk, out ChunkEntry e) && e.State == ChunkState.Active)
+                    if (t.Entries.TryGetValue(chunk, out ChunkEntry e) && (e.State == ChunkState.Active || e.Failed && e.State == ChunkState.Unloaded))
                     {
                         active++;
                     }
                 }
+            }
+        }
+
+        /// <summary>True while a layer waits for its rescan (layers are rescanned one at a time within the frame budget, T-43).</summary>
+        public bool IsScanPending(int layer) => _tracks[layer].NeedsScan;
+
+        /// <summary>
+        /// True when streaming has nothing left to do: every layer scanned, and no chunk queued, loading, ready or waiting
+        /// for release.
+        /// </summary>
+        public bool IsIdle
+        {
+            get
+            {
+                for (int i = 0; i < _tracks.Count; i++)
+                {
+                    Track t = _tracks[i];
+                    if (t.NeedsScan || t.Queue.Count > 0 || t.Loading.Count > 0 || t.Ready.Count > 0 || t.Releasing.Count > 0)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
             }
         }
 
@@ -349,13 +380,17 @@ namespace LowPolyWorldbuilder.Streaming
                 _tracks[i].Layer.BeginFrame();
             }
 
-            if (!Paused && InterestsChanged())
+            if (!Paused)
             {
-                _scanStamp++;
-                for (int i = 0; i < _tracks.Count; i++)
+                if (InterestsChanged())
                 {
-                    Scan(_tracks[i]);
+                    for (int i = 0; i < _tracks.Count; i++)
+                    {
+                        _tracks[i].NeedsScan = true;
+                    }
                 }
+
+                ScanWaitingTracks();
             }
 
             long scanned = Stopwatch.GetTimestamp();
@@ -407,6 +442,37 @@ namespace LowPolyWorldbuilder.Streaming
             _tracks.Clear();
         }
 
+        /// <summary>
+        /// Rescans the layers that wait for it: at least one per frame, more while the frame budget lasts, round robin
+        /// (T-43, RT-13: scanning every layer of the reference world in one frame took 3.4 ms in the player).
+        /// </summary>
+        private void ScanWaitingTracks()
+        {
+            int count = _tracks.Count;
+            int scanned = 0;
+            for (int n = 0; n < count; n++)
+            {
+                int index = (_scanCursor + n) % count;
+                Track t = _tracks[index];
+                if (!t.NeedsScan)
+                {
+                    continue;
+                }
+
+                if (scanned > 0 && !_budget.HasTimeLeft)
+                {
+                    _scanCursor = index;
+                    return;
+                }
+
+                t.NeedsScan = false;
+                t.Stamp++;
+                Scan(t);
+                scanned++;
+                _scanCursor = (index + 1) % count;
+            }
+        }
+
         private bool InterestsChanged()
         {
             bool changed = _rescan || _interests.Version != _lastInterestVersion;
@@ -417,14 +483,23 @@ namespace LowPolyWorldbuilder.Streaming
                 changed = true;
             }
 
-            // Rescan when a source moved an eighth of a chunk or turned noticeably.
+            // Rescan when a source moved an eighth of a chunk, or turned noticeably while chunks wait in a queue: the view
+            // direction only orders the queue, so turning in place with nothing queued changes nothing (T-43: those
+            // rescans were the steady-state frames above the NF-P01 budget).
             float moveSq = Grid.ChunkWorldSize * Grid.ChunkWorldSize / 64f;
+            bool queued = false;
+            for (int i = 0; i < _tracks.Count && !queued; i++)
+            {
+                queued = _tracks[i].Queue.Count > 0;
+            }
+
             for (int i = 0; i < _interests.Count; i++)
             {
                 IInterestSource s = _interests[i];
-                float3 p = s.Position;
+                float3 p = _interests.WorldPosition(s);
                 float3 f = s.Forward;
-                if (changed || math.distancesq(p, _lastPositions[i]) > moveSq || math.dot(f, _lastForwards[i]) < 0.95f * math.length(f) * math.length(_lastForwards[i]))
+                bool turned = queued && math.dot(f, _lastForwards[i]) < 0.95f * math.length(f) * math.length(_lastForwards[i]);
+                if (changed || math.distancesq(p, _lastPositions[i]) > moveSq || turned)
                 {
                     changed = true;
                     _lastPositions[i] = p;
@@ -457,7 +532,7 @@ namespace LowPolyWorldbuilder.Streaming
                     continue;
                 }
 
-                float2 p = s.Position.xz;
+                float2 p = _interests.WorldPosition(s).xz;
                 float2 forward = math.normalizesafe(s.Forward.xz);
                 Grid.ChunksInRadius(p, radius, out int2 min, out int2 max);
                 float half = Grid.ChunkWorldSize * 0.5f;
@@ -477,9 +552,9 @@ namespace LowPolyWorldbuilder.Streaming
                         float priority = distance * (1f - viewWeight * facing);
                         if (t.Entries.TryGetValue(chunk, out ChunkEntry e))
                         {
-                            if (e.ScanStamp != _scanStamp)
+                            if (e.ScanStamp != t.Stamp)
                             {
-                                e.ScanStamp = _scanStamp;
+                                e.ScanStamp = t.Stamp;
                                 e.Priority = priority;
                                 e.Distance = distance;
                             }
@@ -504,7 +579,7 @@ namespace LowPolyWorldbuilder.Streaming
                         e.Distance = distance;
                         e.Failed = false;
                         e.LayerData = null;
-                        e.ScanStamp = _scanStamp;
+                        e.ScanStamp = t.Stamp;
                         t.Entries.Add(chunk, e);
                     }
                 }
@@ -521,7 +596,7 @@ namespace LowPolyWorldbuilder.Streaming
 
                 if (t.Entries.TryGetValue(pin.Key, out ChunkEntry e))
                 {
-                    e.ScanStamp = _scanStamp;
+                    e.ScanStamp = t.Stamp;
                     e.Priority = 0f;
                     continue;
                 }
@@ -538,7 +613,7 @@ namespace LowPolyWorldbuilder.Streaming
                 e.Distance = 0f;
                 e.Failed = false;
                 e.LayerData = null;
-                e.ScanStamp = _scanStamp;
+                e.ScanStamp = t.Stamp;
                 t.Entries.Add(pin.Key, e);
             }
 
@@ -547,7 +622,7 @@ namespace LowPolyWorldbuilder.Streaming
             t.Queue.Clear();
             foreach (ChunkEntry e in t.Entries.Values)
             {
-                if (e.ScanStamp != _scanStamp && !WithinUnloadRadius(t, e.Chunk, margin))
+                if (e.ScanStamp != t.Stamp && !WithinUnloadRadius(t, e.Chunk, margin))
                 {
                     _scratch.Add(e);
                 }
@@ -592,7 +667,7 @@ namespace LowPolyWorldbuilder.Streaming
                 }
 
                 e.PendingRelease = false;
-                if (e.ScanStamp == _scanStamp || WithinUnloadRadius(t, e.Chunk, margin))
+                if (e.ScanStamp == t.Stamp || WithinUnloadRadius(t, e.Chunk, margin))
                 {
                     continue;
                 }
@@ -618,7 +693,7 @@ namespace LowPolyWorldbuilder.Streaming
             for (int i = 0; i < _interests.Count; i++)
             {
                 IInterestSource s = _interests[i];
-                if (s.IsActive && Grid.DistanceToChunk(s.Position.xz, chunk) <= t.Layer.GetRadius(s.Radii) + margin)
+                if (s.IsActive && Grid.DistanceToChunk(_interests.WorldPosition(s).xz, chunk) <= t.Layer.GetRadius(s.Radii) + margin)
                 {
                     return true;
                 }
@@ -644,7 +719,7 @@ namespace LowPolyWorldbuilder.Streaming
                     e.LayerData = null;
                     e.State = ChunkState.Unloaded;
                     e.Failed = true;
-                    WorldLog.Warning("Streaming", $"{t.Layer.Name}: {e.Chunk} failed to load.");
+                    WorldLog.Warning("Streaming", $"{t.Layer.Name}: {e.Chunk} failed to load and is skipped; it is retried after it leaves the radius and comes back.");
                     continue;
                 }
 

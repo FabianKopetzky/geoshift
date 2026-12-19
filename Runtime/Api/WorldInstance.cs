@@ -55,7 +55,8 @@ namespace LowPolyWorldbuilder
         private WorldInstance(string name, WorldSettings settingsAsset, WorldSettingsValues values)
         {
             Name = string.IsNullOrEmpty(name) ? "World" : name;
-            Interests = new InterestSet();
+            Origin = new WorldOrigin(this);
+            Interests = new InterestSet { Origin = Origin.Frame };
             WorldSettings resolved = WorldSettings.Resolve(settingsAsset);
             _ownedSettings = resolved != settingsAsset && (resolved.hideFlags & HideFlags.DontSave) != 0 ? resolved : null;
             Settings = new WorldRuntimeSettings(resolved);
@@ -109,6 +110,7 @@ namespace LowPolyWorldbuilder
                 CollisionLayer.Lod = math.max(0, options.CollisionLod);
                 CollisionLayerIndex = Streamer.AddLayer(CollisionLayer);
                 FarLayer = CreateFarLayer(archive, options);
+                Origin.ApplyToMaterials(_material, FarLayer?.Material);
                 FoliageLayer = CreateFoliageLayer(archive);
                 if (FoliageLayer != null)
                 {
@@ -175,6 +177,12 @@ namespace LowPolyWorldbuilder
         /// <summary>The world's events (T-33, RT-52).</summary>
         public WorldEvents Events { get; }
 
+        /// <summary>
+        /// The floating origin (T-43, WA-09): <c>Origin.Shift(delta)</c> re-bases every layer so far-away content sits near
+        /// Unity's origin. Runtime API positions are Unity space throughout.
+        /// </summary>
+        public WorldOrigin Origin { get; }
+
         /// <summary>Display name used in logs and debug views.</summary>
         public string Name { get; }
 
@@ -219,6 +227,39 @@ namespace LowPolyWorldbuilder
 
         /// <summary>Index of the collision layer in the streamer.</summary>
         public int CollisionLayerIndex { get; } = -1;
+
+        /// <summary>
+        /// Re-bases every layer after <see cref="WorldOrigin.Shift"/> moved the origin by <paramref name="delta"/> (T-43):
+        /// the runtime root, instanced content, dynamic objects, point interests, area watches, materials and wind.
+        /// </summary>
+        internal void ApplyOriginShift(float3 delta)
+        {
+            float3 offset = Origin.Frame.OffsetF;
+            if (Container?.Root != null)
+            {
+                Container.Root.transform.localPosition = -(Vector3)offset;
+            }
+
+            _foliageRenderer?.Rebase();
+            _objectRenderer?.Rebase();
+            Dynamics?.ShiftOrigin(delta);
+            for (int i = 0; i < Interests.Count; i++)
+            {
+                if (Interests[i] is PointInterestSource point)
+                {
+                    point.Position -= delta;
+                }
+            }
+
+            for (int i = 0; i < _watches.Count; i++)
+            {
+                _watches[i].Position -= delta;
+            }
+
+            Origin.ApplyToMaterials(_material, FarLayer?.Material);
+            Wind.Origin = Origin.Frame.Offset.xz;
+            Physics.SyncTransforms();
+        }
 
         /// <summary>The distant terrain proxy (T-20), or null if the world was baked without one. A far distance of 0 hides it.</summary>
         public FarTerrainLayer FarLayer { get; }
@@ -444,6 +485,8 @@ namespace LowPolyWorldbuilder
                 return;
             }
 
+            position = Origin.Frame.ToWorld(position); // Unity space in, chunks in world coordinates (T-43)
+
             if ((flags & ReadyFlags.Visual) != 0)
             {
                 Streamer.CountArea(TerrainLayerIndex, position, radius, out int r, out int a);
@@ -481,6 +524,12 @@ namespace LowPolyWorldbuilder
             return count;
         }
 
+        /// <summary>
+        /// Main-thread milliseconds of the world's last per-frame update (streaming, distant terrain, elements, dynamics,
+        /// map, watches; T-43, NF-P01). Instanced culling is reported by the renderers (<c>LastFrameCullMilliseconds</c>).
+        /// </summary>
+        public double LastTickMilliseconds { get; private set; }
+
         /// <summary>Advances streaming. Called every frame by the world's runner component.</summary>
         internal void Tick()
         {
@@ -489,6 +538,46 @@ namespace LowPolyWorldbuilder
                 return;
             }
 
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            using (TickMarker.Auto())
+            {
+                TickCore();
+            }
+
+            LastTickMilliseconds = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        }
+
+        private static readonly Unity.Profiling.ProfilerMarker TickMarker = new Unity.Profiling.ProfilerMarker("LPW.World.Tick");
+
+        /// <summary>
+        /// Main-thread milliseconds of the last tick by part (T-43): x origin and wind, y streaming (all layers), z distant
+        /// terrain and elements, w dynamic objects, map and area watches.
+        /// </summary>
+        public double4 LastTickPhases { get; private set; }
+
+        private void TickCore()
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            long t1 = t0, t2 = t0, t3 = t0;
+            try
+            {
+                TickParts(ref t1, ref t2, ref t3);
+            }
+            finally
+            {
+                long t4 = System.Diagnostics.Stopwatch.GetTimestamp();
+                double ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                t1 = math.max(t1, t0);
+                t2 = math.max(t2, t1);
+                t3 = math.max(t3, t2);
+                LastTickPhases = new double4((t1 - t0) * ms, (t2 - t1) * ms, (t3 - t2) * ms, (t4 - t3) * ms);
+            }
+        }
+
+        private void TickParts(ref long afterWind, ref long afterStreamer, ref long afterElements)
+        {
+            Origin.Tick(Interests);
+
             // Wind is global shader data: the first loaded world drives it (DECISIONS.md T27-4).
             Wind.Tick(UnityEngine.Time.deltaTime);
             if (WorldManager.Instances.Count > 0 && WorldManager.Instances[0] == this)
@@ -496,7 +585,9 @@ namespace LowPolyWorldbuilder
                 Wind.Upload();
             }
 
+            afterWind = System.Diagnostics.Stopwatch.GetTimestamp();
             Streamer?.Tick();
+            afterStreamer = System.Diagnostics.Stopwatch.GetTimestamp();
             FarLayer?.Tick(Interests, TerrainLayer);
             if (ElementLayer != null)
             {
@@ -504,6 +595,7 @@ namespace LowPolyWorldbuilder
                 ElementLayer.Tick(camera != null ? (float3)camera.transform.position : Interests.Count > 0 ? Interests[0].Position : float3.zero, Settings.Elements);
             }
 
+            afterElements = System.Diagnostics.Stopwatch.GetTimestamp();
             Dynamics?.Tick(UnityEngine.Time.time);
             Map?.Tick();
             if (Streamer == null || _watches.Count == 0)
@@ -638,8 +730,10 @@ namespace LowPolyWorldbuilder
                 FullMask = full,
                 CollisionReady = (p, r) => IsAreaReady(p, r, ReadyFlags.Collision),
                 Registry = prefabs,
-                Pool = options.DynamicPool ?? (PrefabPool != null ? new DefaultWorldObjectPool(PrefabPool) : null),
+                Pool = options.DynamicPool ?? (PrefabPool != null ? new DefaultWorldObjectPool(PrefabPool, Origin.Frame) : null),
                 Profile = options.DynamicProfile,
+                Origin = Origin.Frame,
+                Root = Container.Root.transform,
             });
             if (prefabs != null && prefabs.Spawns.Count > 0)
             {
@@ -660,8 +754,8 @@ namespace LowPolyWorldbuilder
         private void CreateQueries(ChunkArchive archive, CoarseTerrainMap coarse, WorldLoadOptions options)
         {
             var deltas = new WorldStateDeltas();
-            Zones = new ZoneIndex(ZoneArchive.Load(archive), options.ZoneTypes);
-            Map = new WorldMap(Asset != null ? Asset.Map : null, Zones);
+            Zones = new ZoneIndex(ZoneArchive.Load(archive), options.ZoneTypes) { Origin = Origin.Frame };
+            Map = new WorldMap(Asset != null ? Asset.Map : null, Zones) { Origin = Origin.Frame };
             Map.AddAuthored(MarkerArchive.Load(archive));
             if (ObjectLayer != null)
             {
@@ -725,7 +819,7 @@ namespace LowPolyWorldbuilder
             if (objects && registry != null)
             {
                 WorldResources resources = WorldResources.Load();
-                _objectRenderer = new InstanceBatchRenderer(4096, _scope);
+                _objectRenderer = new InstanceBatchRenderer(4096, _scope) { Origin = Origin.Frame };
                 _objectSet = new ObjectRenderSet(_objectRenderer, resources != null ? resources.FoliageShader : null);
                 _objectSet.Build(registry);
                 ObjectLayer = new ObjectLayer(Source, _objectSet, Container.Root.transform, _scope, options.HideFlags);
@@ -796,7 +890,7 @@ namespace LowPolyWorldbuilder
             }
 
             WorldResources resources = WorldResources.Load();
-            _foliageRenderer = new InstanceBatchRenderer(65536, _scope);
+            _foliageRenderer = new InstanceBatchRenderer(65536, _scope) { Origin = Origin.Frame };
             _foliageSet = new FoliageRenderSet(_foliageRenderer, resources != null ? resources.FoliageShader : null);
             _foliageSet.Build(Asset.FoliageTypes);
             var layer = new FoliageLayer(Source, _foliageSet, _scope);

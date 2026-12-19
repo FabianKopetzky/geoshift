@@ -618,7 +618,7 @@ namespace LowPolyWorldbuilder.Foliage
         /// <summary>Foliage type index (into the world's foliage types).</summary>
         public int Type;
 
-        /// <summary>World position (the instance's pivot).</summary>
+        /// <summary>Position of the instance's pivot (Unity space when returned by <c>world.Foliage</c>, T-43).</summary>
         public float3 Position;
 
         /// <summary>Largest scale axis.</summary>

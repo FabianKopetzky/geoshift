@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Data;
 using LowPolyWorldbuilder.Foliage;
@@ -19,6 +20,12 @@ namespace LowPolyWorldbuilder
     public sealed class WorldStorage : IDisposable
     {
         private readonly NativeList<int3> _drained = new NativeList<int3>(256, Allocator.Persistent);
+        private readonly List<int2> _pendingTiles = new List<int2>();
+        private readonly Dictionary<int2, Task<TileData>> _reads = new Dictionary<int2, Task<TileData>>();
+        private readonly List<int2> _finished = new List<int2>();
+        private readonly List<int2> _importing = new List<int2>();
+        private readonly HashSet<int2> _pendingSet = new HashSet<int2>();
+        private TerrainField _lazyField;
         private DirtyChannel _channel;
         private TerrainField _field;
 
@@ -239,6 +246,193 @@ namespace LowPolyWorldbuilder
             return tiles.Count;
         }
 
+        /// <summary>Tiles not loaded yet (lazy loading, T-43).</summary>
+        public int PendingTileCount => _pendingTiles.Count;
+
+        /// <summary>True when every tile file is in the field.</summary>
+        public bool IsFullyLoaded => _pendingTiles.Count == 0;
+
+        /// <summary>Tiles read on worker threads at once.</summary>
+        public int MaxParallelReads { get; set; } = Math.Max(2, Environment.ProcessorCount - 2);
+
+        /// <summary>
+        /// Starts loading the field lazily (T-43, NF-P06): nothing is read yet. <see cref="Pump"/> reads tiles on worker
+        /// threads, nearest to the viewer first, and imports them within a time budget; the field's
+        /// <see cref="TerrainField.ResidencyCallback"/> loads a range at once when an operation needs it. Attach the field
+        /// first: imported bricks are not changes.
+        /// </summary>
+        /// <returns>Number of tiles to load.</returns>
+        public int BeginLazyLoad(TerrainField field)
+        {
+            _lazyField = field ?? throw new ArgumentNullException(nameof(field));
+            _pendingTiles.Clear();
+            _pendingTiles.AddRange(Store.ListTiles());
+            _pendingSet.Clear();
+            _pendingSet.UnionWith(_pendingTiles);
+            field.ResidencyCallback = _pendingTiles.Count > 0 ? EnsureResidentBricks : (Action<int3, int3>)null;
+            return _pendingTiles.Count;
+        }
+
+        /// <summary>
+        /// Lazy loading step: starts tile reads nearest to <paramref name="viewer"/> (world position) and imports finished
+        /// ones until <paramref name="budgetMilliseconds"/> is spent.
+        /// </summary>
+        /// <returns>Tiles imported in this step.</returns>
+        public int Pump(float3 viewer, double budgetMilliseconds)
+        {
+            if (_lazyField == null || _pendingTiles.Count == 0)
+            {
+                return 0;
+            }
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            float tileSize = Asset.TileWorldSize;
+            var viewerTile = (int2)math.floor(viewer.xz / tileSize);
+            while (_reads.Count < MaxParallelReads)
+            {
+                int best = -1;
+                long bestDistance = long.MaxValue;
+                for (int i = 0; i < _pendingTiles.Count; i++)
+                {
+                    if (_reads.ContainsKey(_pendingTiles[i]))
+                    {
+                        continue;
+                    }
+
+                    int2 d = _pendingTiles[i] - viewerTile;
+                    long distance = (long)d.x * d.x + (long)d.y * d.y;
+                    if (distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        best = i;
+                    }
+                }
+
+                if (best < 0)
+                {
+                    break;
+                }
+
+                StartRead(_pendingTiles[best]);
+            }
+
+            int imported = 0;
+            _finished.Clear();
+            foreach (KeyValuePair<int2, Task<TileData>> read in _reads)
+            {
+                if (read.Value.IsCompleted)
+                {
+                    _finished.Add(read.Key);
+                }
+            }
+
+            _importing.Clear();
+            _importing.AddRange(_finished);
+            foreach (int2 tile in _importing)
+            {
+                if (imported > 0 && sw.Elapsed.TotalMilliseconds > budgetMilliseconds)
+                {
+                    break;
+                }
+
+                ImportPending(tile);
+                imported++;
+            }
+
+            return imported;
+        }
+
+        /// <summary>Loads every tile still missing (whole-world consumers). Reads run in parallel.</summary>
+        public void EnsureAllLoaded() => EnsureResidentBricks(new int3(int.MinValue), new int3(int.MaxValue));
+
+        private void EnsureResidentBricks(int3 minBrick, int3 maxBrick)
+        {
+            if (_lazyField == null || _pendingTiles.Count == 0)
+            {
+                return;
+            }
+
+            bool all = minBrick.x == int.MinValue && maxBrick.x == int.MaxValue;
+            int2 lo = all ? new int2(int.MinValue) : FieldTileSerializer.BrickToTile(minBrick, TileBricks);
+            int2 hi = all ? new int2(int.MaxValue) : FieldTileSerializer.BrickToTile(maxBrick, TileBricks);
+            _finished.Clear();
+            long area = all ? long.MaxValue : ((long)hi.x - lo.x + 1) * ((long)hi.y - lo.y + 1);
+            if (area <= 64)
+            {
+                // Small ranges (point reads, raycast steps, brushes): look the tiles up instead of scanning the list.
+                for (int z = lo.y; z <= hi.y; z++)
+                {
+                    for (int x = lo.x; x <= hi.x; x++)
+                    {
+                        if (_pendingSet.Contains(new int2(x, z)))
+                        {
+                            _finished.Add(new int2(x, z));
+                        }
+                    }
+                }
+            }
+            else
+            {
+                foreach (int2 tile in _pendingTiles)
+                {
+                    if (math.all(tile >= lo) && math.all(tile <= hi))
+                    {
+                        _finished.Add(tile);
+                    }
+                }
+            }
+
+            if (_finished.Count == 0)
+            {
+                return;
+            }
+
+            foreach (int2 tile in _finished)
+            {
+                if (!_reads.ContainsKey(tile))
+                {
+                    StartRead(tile); // all reads of the range in parallel, then import in order
+                }
+            }
+
+            // Import from a copy: an import can run residency checks of its own.
+            _importing.Clear();
+            _importing.AddRange(_finished);
+            foreach (int2 tile in _importing)
+            {
+                if (_pendingSet.Contains(tile))
+                {
+                    ImportPending(tile);
+                }
+            }
+        }
+
+        private void StartRead(int2 tile)
+        {
+            WorldDataStore store = Store;
+            _reads[tile] = Task.Run(() => store.ReadTile(tile));
+        }
+
+        private void ImportPending(int2 tile)
+        {
+            TileData data = _reads[tile].Result; // rethrows a read error (damaged tile without a backup)
+            _reads.Remove(tile);
+            _pendingTiles.Remove(tile);
+            _pendingSet.Remove(tile);
+            CollectChanges(); // edits made so far stay changes; the imported bricks are not
+            if (data != null)
+            {
+                FieldTileSerializer.Import(data, _lazyField);
+            }
+
+            _lazyField.CommitEdits();
+            _channel?.Clear();
+            if (_pendingTiles.Count == 0)
+            {
+                _lazyField.ResidencyCallback = null;
+            }
+        }
+
         /// <summary>Moves field changes into the store's dirty-tile set.</summary>
         public void CollectChanges()
         {
@@ -274,6 +468,7 @@ namespace LowPolyWorldbuilder
         /// <returns>Number of tiles written.</returns>
         public int SaveAll(TerrainField field)
         {
+            field.EnsureAllResident(); // a lazily loaded field would otherwise delete the files of tiles not loaded yet
             Store.EnsureCreated();
             HashSet<int2> occupied = FieldTileSerializer.OccupiedTiles(field, TileBricks);
             foreach (int2 tile in Store.ListTiles())
@@ -297,6 +492,27 @@ namespace LowPolyWorldbuilder
         /// <summary>Stops tracking and frees native memory.</summary>
         public void Dispose()
         {
+            foreach (Task<TileData> read in _reads.Values)
+            {
+                try
+                {
+                    read.Wait();
+                }
+                catch (AggregateException)
+                {
+                    // the tile is not imported anyway
+                }
+            }
+
+            _reads.Clear();
+            _pendingTiles.Clear();
+            _pendingSet.Clear();
+            if (_lazyField != null)
+            {
+                _lazyField.ResidencyCallback = null;
+                _lazyField = null;
+            }
+
             Detach();
             if (_drained.IsCreated)
             {

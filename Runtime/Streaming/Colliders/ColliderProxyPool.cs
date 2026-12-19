@@ -36,7 +36,9 @@ namespace LowPolyWorldbuilder.Streaming.Colliders
     {
         private readonly Transform _parent;
         private readonly HideFlags _hideFlags;
-        private readonly Stack<ColliderProxy>[] _free = { new Stack<ColliderProxy>(64), new Stack<ColliderProxy>(64), new Stack<ColliderProxy>(64), new Stack<ColliderProxy>(16) };
+        // Free lists, used as stacks. Their capacity grows with the proxies created (T-43), so releasing never allocates.
+        private readonly List<ColliderProxy>[] _free = { new List<ColliderProxy>(64), new List<ColliderProxy>(64), new List<ColliderProxy>(64), new List<ColliderProxy>(16) };
+        private readonly int[] _created = new int[4];
         private readonly List<ColliderProxy> _all = new List<ColliderProxy>(256);
         private bool _disposed;
 
@@ -58,10 +60,10 @@ namespace LowPolyWorldbuilder.Streaming.Colliders
         /// <summary>Creates proxies of one kind up front.</summary>
         public void Prewarm(ColliderShape shape, int count)
         {
-            Stack<ColliderProxy> free = _free[(int)shape];
+            List<ColliderProxy> free = _free[(int)shape];
             while (free.Count < count)
             {
-                free.Push(Create(shape));
+                free.Add(Create(shape));
             }
         }
 
@@ -76,12 +78,21 @@ namespace LowPolyWorldbuilder.Streaming.Colliders
                 throw new ArgumentNullException(nameof(template));
             }
 
-            Stack<ColliderProxy> free = _free[(int)template.Shape];
-            ColliderProxy proxy = free.Count > 0 ? free.Pop() : Create(template.Shape);
+            List<ColliderProxy> free = _free[(int)template.Shape];
+            ColliderProxy proxy;
+            if (free.Count > 0)
+            {
+                proxy = free[free.Count - 1];
+                free.RemoveAt(free.Count - 1);
+            }
+            else
+            {
+                proxy = Create(template.Shape);
+            }
             float4x4 m = math.mul(rootToWorld, (float4x4)template.LocalToRoot);
             Decompose(m, out float3 position, out quaternion rotation, out float3 scale);
             Transform t = proxy.GameObject.transform;
-            t.SetPositionAndRotation(position, rotation);
+            t.SetLocalPositionAndRotation(position, rotation); // relative to the runtime root: absolute world coordinates (T-43)
             t.localScale = scale;
             proxy.GameObject.layer = layer;
             template.ApplyTo(proxy.Collider);
@@ -107,7 +118,7 @@ namespace LowPolyWorldbuilder.Streaming.Colliders
                 proxy.GameObject.SetActive(false);
             }
 
-            _free[(int)proxy.Shape].Push(proxy);
+            _free[(int)proxy.Shape].Add(proxy);
         }
 
         /// <summary>Destroys every proxy.</summary>
@@ -137,7 +148,7 @@ namespace LowPolyWorldbuilder.Streaming.Colliders
             }
 
             _all.Clear();
-            foreach (Stack<ColliderProxy> s in _free)
+            foreach (List<ColliderProxy> s in _free)
             {
                 s.Clear();
             }
@@ -190,6 +201,12 @@ namespace LowPolyWorldbuilder.Streaming.Colliders
 
             var proxy = new ColliderProxy(go, collider, shape);
             _all.Add(proxy);
+            List<ColliderProxy> free = _free[(int)shape];
+            if (++_created[(int)shape] > free.Capacity)
+            {
+                free.Capacity = Math.Max(free.Capacity * 2, _created[(int)shape]); // room for every proxy of this shape
+            }
+
             return proxy;
         }
     }

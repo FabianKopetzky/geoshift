@@ -31,6 +31,7 @@ namespace LowPolyWorldbuilder.Objects
         private readonly List<LoadSlot> _allSlots = new List<LoadSlot>(8);
         private readonly List<LoadSlot> _draining = new List<LoadSlot>(4);
         private readonly Stack<ChunkColliders> _records = new Stack<ChunkColliders>(64);
+        private int _recordHighWater = 16;
         private NativeArray<int> _colliderCounts;
         private readonly List<ChunkColliders> _active = new List<ChunkColliders>(64);
         private int _activeChunks;
@@ -50,7 +51,7 @@ namespace LowPolyWorldbuilder.Objects
         {
             public readonly List<ColliderProxy> Proxies = new List<ColliderProxy>(16);
             public readonly List<ulong> ProxyKeys = new List<ulong>(16);
-            public readonly List<ulong> SharedKeys = new List<ulong>(4);
+            public readonly List<ulong> SharedKeys = new List<ulong>(16);
             public LoadSlot Slot;
             public int ActiveIndex = -1;
             public int Next;
@@ -233,6 +234,7 @@ namespace LowPolyWorldbuilder.Objects
                 _activeChunks++;
                 c.ActiveIndex = _active.Count;
                 _active.Add(c);
+                Reserve(c);
             }
 
             NativeList<Item> items = c.Slot.Items;
@@ -283,9 +285,37 @@ namespace LowPolyWorldbuilder.Objects
                 _shared.Add(item.Key, s);
             }
 
+            RecordHighWater(c);
             _slots.Push(c.Slot);
             c.Slot = null;
             return true;
+        }
+
+        /// <summary>
+        /// Grows a pooled chunk record's lists to the largest size any record has needed, in one step (T-43): records are
+        /// reused in any order, so growing each list on demand would keep allocating long after warm-up.
+        /// </summary>
+        private void Reserve(ChunkColliders c)
+        {
+            if (c.Proxies.Capacity < _recordHighWater)
+            {
+                c.Proxies.Capacity = _recordHighWater;
+            }
+
+            if (c.ProxyKeys.Capacity < _recordHighWater)
+            {
+                c.ProxyKeys.Capacity = _recordHighWater;
+            }
+
+            if (c.SharedKeys.Capacity < _recordHighWater)
+            {
+                c.SharedKeys.Capacity = _recordHighWater;
+            }
+        }
+
+        private void RecordHighWater(ChunkColliders c)
+        {
+            _recordHighWater = Math.Max(_recordHighWater, Math.Max(Math.Max(c.Proxies.Count, c.ProxyKeys.Count), c.SharedKeys.Count));
         }
 
         /// <inheritdoc/>

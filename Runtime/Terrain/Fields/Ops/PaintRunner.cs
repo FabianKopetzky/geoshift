@@ -48,6 +48,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
                 return result;
             }
 
+            field.EnsureResidentWorld(bounds.Min, bounds.Max, field.BrickSize * field.VoxelSize);
             var bricks = new NativeList<int3>(256, Allocator.TempJob);
             try
             {
@@ -82,6 +83,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
         public FillOperation BeginFill(TerrainField field, float3 seedPosition, in FillSettings settings, in PaintOp paint, in TileExtent extent = default)
         {
             ThrowIfDisposed();
+            field.EnsureAllResident(); // a fill spreads over connected surface of any size
             return new FillOperation(this, field, seedPosition, settings, paint, extent);
         }
 

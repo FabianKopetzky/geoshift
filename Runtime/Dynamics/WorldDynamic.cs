@@ -133,6 +133,8 @@ namespace LowPolyWorldbuilder.Dynamics
         /// <inheritdoc/>
         public bool IsActive => isActiveAndEnabled;
 
+        private float3 WorldPosition => _system != null && _system.Origin != null ? _system.Origin.ToWorld(transform.position) : (float3)transform.position;
+
         /// <summary>Updates the velocity and the look-ahead point (called by the world each frame).</summary>
         public void UpdateVelocity(float time)
         {
@@ -143,10 +145,11 @@ namespace LowPolyWorldbuilder.Dynamics
             }
             else if (_lastTime >= 0f && time > _lastTime)
             {
-                Velocity = (float3)(transform.position - _lastPosition) / (time - _lastTime);
+                Velocity = (WorldPosition - (float3)_lastPosition) / (time - _lastTime);
             }
 
-            _lastPosition = transform.position;
+            // World coordinates, so an origin shift that moves this object is no motion (T-43).
+            _lastPosition = WorldPosition;
             _lastTime = time;
             if (LookAhead is PointInterestSource ahead)
             {

@@ -4,6 +4,53 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-43 · Performance hardening and large-world support
+- **Floating origin** (WA-09): `world.Origin.Shift(delta)` moves Unity's origin through the world, so a player who
+  travelled far stays near Unity's origin with full precision (no vertex jitter, stable physics). Terrain, collision,
+  distant terrain, foliage, objects, elements, registered dynamic objects, point interests and area watches follow;
+  streaming does not reload anything. `OnShifted` reports the delta for your own objects; `AutoShiftDistance` shifts by
+  itself (off by default). All runtime API positions stay Unity space; `Origin.ToWorld/ToUnity` convert for saving.
+- **Damaged or missing chunk data** (NF-Q03): archives carry per-blob checksums. A damaged chunk logs one clear error
+  (chunk, layer, reason, archive, "bake the world again"), is skipped and the rest of the world loads; a missing or
+  damaged archive fails the load with a clear exception. Older archives still load. *Validate* reports damaged blobs.
+- **Reference world and performance report**: *Window > Geoshift > Development > Run Reference World Benchmark (T-43)*
+  generates the 4 × 4 km reference world of requirements 6.1 (mountains, cliffs, overhangs, caves, 1.5 million foliage
+  instances, 20,000 objects, 40 zones, markers), bakes it, measures the editor, builds and runs a Windows player that
+  adds 200 dynamic objects, and writes `Docs/Benchmarks/T-43_ReferenceWorld.md`. `PERFORMANCE.md` lists every NF-P target
+  as pass or fail with the measured value.
+- **Far terrain drawn merged** (NF-P02): chunks at LOD2 and coarser are drawn through one renderer per group of 4 × 4
+  chunks (8 × 8 at LOD3), which cuts terrain draw calls several times over at the default 1,500 m radius. LOD switches and
+  cross-fades look as before. `TerrainLayer.MergeFromLod` (above the last LOD turns it off), `MergeGroupChunks`,
+  `MergedGroupCount` and `MergedChunkCount` tune and report it.
+- **Foliage and objects drawn indirectly** (NF-P02): each visible part and LOD is one indirect draw per pass instead of
+  one per 256 instances. `InstanceBatchRenderer.IndirectDraws` switches back where indirect arguments are unsupported.
+- **The World Scene opens at once** (NF-P06): the editor loads the terrain field in the background, nearest to the Scene
+  view first ("Loading terrain: N tiles left" in the Scene overlay). Tools, raycasts and edits load what they touch
+  first; the bake, *Validate*, *Map Capture* and whole-world commands load the rest. Loaded tiles are never unsaved changes.
+- Allocation fixes found by the GC audit: collider proxy release, LOD cross-fade property blocks, pooled chunk record
+  lists, and freezing dynamic objects no longer allocate.
+- **Faster bake after an edit** (BK-09): the bake lists the existing chunk blobs once instead of checking each file, and
+  reuses the collected object registry while no object changed (any recorded change, asset import, scene change or
+  moved transform collects again). A bake after a small edit of the reference world takes about 4 s instead of 11 s.
+- **Smoother streaming**: turning the camera in place no longer rescans every layer, and a rescan after moving runs one
+  layer at a time within the frame budget. `ChunkStreamer.IsIdle` and `IsScanPending(layer)` tell when streaming has
+  settled. The instanced renderers keep their culling scratch instead of allocating it per pass.
+- `WorldInstance.LastTickMilliseconds` (profiler marker `LPW.World.Tick`) and `InstanceBatchRenderer.LastFrameCullMilliseconds`
+  give the world's main-thread cost per frame. `WorldInstance.LastTickPhases`, `DynamicsSystem.LastTickPhases` and
+  `InstanceBatchRenderer.LastFrameFinishMilliseconds` split it into parts. `Debugging.WorldBenchmarkRecorder` measures a world in any World Scene.
+- Opt-in audits on the reference world (`PerformanceAuditPlayModeTests`, Explicit): zero GC per frame with every layer
+  active, 50 load/unload cycles without leaks, triangle and draw-call budget at default radii.
+
+**How to use:** for a large world, call `world.Origin.Shift(player.position)` when the player is far from Unity's origin
+(for example beyond 2 km), and in `world.Origin.OnShifted += delta => ...` move what the world does not own (your
+player if it is not a registered dynamic object, the camera rig, particle systems). Or set
+`world.Origin.AutoShiftDistance = 2000` to let the world do it around the streaming transform. Store positions with
+`world.Origin.ToWorld(position)` and restore them with `ToUnity`. To check performance, run the reference world benchmark
+from the menu (about 15 minutes, needs the Low Poly Nature Pack - Lite) and read `PERFORMANCE.md`; then run the audits with
+`./run_tests.ps1 -Platform PlayMode -Filter PerformanceAuditPlayModeTests`. A chunk error in the Console names the
+archive: bake the world again to repair it. When a large World Scene opens, you can edit around the Scene view while the
+rest of the terrain loads; whole-world commands wait for it.
+
 ### World extent tools and foliage/object visibility
 - New World window tab **World Extent** with *Add Tiles* and *Remove Tiles*: grow or shrink the world tile by tile in
   the Scene view instead of through code (DECISIONS X-1).

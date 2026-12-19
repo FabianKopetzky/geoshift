@@ -223,3 +223,37 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (Rocky) Per-material or painted rockiness (rock and cliff materials chiseled, grass smooth) instead of the whole world.
 - (Rocky) Creases follow the 1 m Surface Nets grid and zigzag slightly; snapping crease vertices onto the plane
   intersection line would straighten them.
+- (T-43) Floating origin: spread the instanced re-upload after a shift over several frames (one frame re-uploads every
+  resident page today, about 48 bytes per instance); origin-aware leaf flutter and per-instance phase (they pop once at a
+  shift); a floating origin in the editor (Scene view authoring far from Unity's origin).
+- (T-43) Per-pass GPU timing (terrain, foliage, objects, shadows) in the benchmark recorder; FrameTimingManager gives only
+  the whole frame.
+- (T-43) Pre-warm collider proxies, instance pages and pooled chunk records from the baked chunk statistics, so a new
+  peak (first visit of a denser area) allocates nothing.
+- (T-43) Terrain merging: free the hidden per-chunk meshes of merged chunks (VRAM pays far chunks twice) and keep one
+  16-bit index buffer per group when it fits; merge near chunks of the same LOD too when the camera is static.
+- (T-43) Indirect instanced draws: cull and write the indirect arguments on the GPU (compute) so the visible-index upload
+  disappears; share one visible buffer between the passes of a frame.
+- (T-43) Lazy field loading: jobs that read `TerrainField.Snapshot` directly do not load missing tiles (editor services
+  read only around edits today); `WorldBounds` grows as tiles arrive, so a ray started from it during loading can start
+  too low; foliage tiles still load eagerly (about 1 s on the reference world).
+- (T-43) World Scene open time with many placed objects (NF-P06 exception, product owner 2026-12-19): Unity's
+  `OpenScene` of 20,000 prefab instances takes 10.1 s (2.2 s deserialising, 7.8 s integrating). Store placed objects in
+  the world data folder (as foliage is) and create GameObjects only around the Scene view or on selection; the T-29
+  object model would change, so this needs its own ticket.
+- (T-43) Incremental bake: patch the archive in place (or write a delta) instead of rewriting all 559 MB (about 2.3 s of
+  the incremental bake), and hash only the chunks whose bricks, foliage or objects changed since the last bake.
+- (T-43, found in the reference player) Placed objects whose collider is a MeshCollider on a non-readable mesh (the
+  nature pack ships Read/Write off) get no collision in a player: "CollisionMeshData couldn't be created because the mesh
+  has been marked as non-accessible", logged with a stack trace for every proxy (about 1,700 in a run; costly in a
+  development player while streaming). Extend the "Non-readable meshes" validation check to object colliders (with the
+  Enable Read/Write fix), or cook the collision meshes at build time; log once per mesh at runtime.
+- (T-43, NF-P01 exception, product owner 2026-12-19) One BatchRendererGroup shared by foliage and objects: each renderer
+  culls the camera and the 4 shadow cascades on its own, and those callbacks (0.6 to 0.8 ms in the slowest steady frames)
+  are what pushes 1 to 2 % of steady frames above 1 ms. A shared group halves the callbacks.
+- (T-43, NF-P07/RT-13 exception, product owner 2026-12-19) Streaming spikes while walking through the reference world
+  (worst 5.6 ms): slice large activations (collider proxies, many sections) over several frames, scan only the ring that
+  entered or left the radius instead of the whole radius per layer (1.9 ms), and fix the non-readable collider meshes.
+- (T-43, NF-P01) One steady frame per reference player run spends 2.3 to 12.6 ms in the dynamics unload policies
+  (`DynamicsSystem.Tick`, `LastTickPhases.y`), with 200 rigidbodies and nothing loading. Find which policy action
+  (freeze, resume, respawn) runs then; it may also be the thread being preempted.

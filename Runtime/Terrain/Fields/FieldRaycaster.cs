@@ -294,6 +294,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
                 throw new ArgumentNullException(nameof(field));
             }
 
+            field.EnsureResidentAlong(origin, direction, maxDistance);
             bool useExtent = extent.IsCreated;
             new RaycastJob
             {

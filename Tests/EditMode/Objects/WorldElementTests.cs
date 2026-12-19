@@ -330,7 +330,7 @@ namespace LowPolyWorldbuilder.Tests
                 bool busy = false;
                 for (int l = 0; l < streamer.LayerCount; l++)
                 {
-                    busy |= streamer.GetQueueLength(l) > 0 || streamer.CountInState(l, ChunkState.Loading) > 0 || streamer.CountInState(l, ChunkState.Ready) > 0;
+                    busy |= streamer.IsScanPending(l) || streamer.GetQueueLength(l) > 0 || streamer.CountInState(l, ChunkState.Loading) > 0 || streamer.CountInState(l, ChunkState.Ready) > 0;
                 }
 
                 idle = busy ? 0 : idle + 1;

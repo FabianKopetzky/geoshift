@@ -158,6 +158,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
 
             int shift = field.BrickShift;
             int brickSize = field.BrickSize;
+            field.EnsureResidentWorld(bounds.Min, bounds.Max, (math.max(op.ReadMargin, 2) + 1 + brickSize) * field.VoxelSize);
             var voxelMin = (int3)math.floor(bounds.Min / field.VoxelSize);
             var voxelMax = (int3)math.ceil(bounds.Max / field.VoxelSize);
             int3 brickMin = voxelMin >> shift;

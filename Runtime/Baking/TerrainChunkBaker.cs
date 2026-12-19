@@ -55,6 +55,28 @@ namespace LowPolyWorldbuilder.Baking
 
         /// <summary>Tile edge in chunks of a far terrain layer, or 0 if the layer is not one.</summary>
         public static int FarTileChunks(int layer) => layer >= FarTerrainBase && layer <= FarTerrainBase + 5 ? 1 << (layer - FarTerrainBase) : 0;
+
+        /// <summary>A readable name of a layer id for logs ("terrain LOD 2", "foliage", "far terrain 4×4").</summary>
+        public static string Describe(int layer)
+        {
+            switch (layer)
+            {
+                case Terrain: return "terrain";
+                case Foliage: return "foliage";
+                case Objects: return "objects";
+                case Coarse: return "coarse terrain";
+                case Zones: return "zones";
+                case Markers: return "markers";
+            }
+
+            if (layer > 16 && layer <= 16 + MaxLod)
+            {
+                return "terrain LOD " + (layer - 16);
+            }
+
+            int far = FarTileChunks(layer);
+            return far > 0 ? "far terrain " + far + "×" + far : "layer " + layer;
+        }
     }
 
     /// <summary>Settings that shape the baked terrain. Part of every chunk's content hash.</summary>

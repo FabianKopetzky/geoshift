@@ -38,6 +38,12 @@ namespace LowPolyWorldbuilder.Dynamics
 
         /// <summary>Defaults (null uses a default profile).</summary>
         public DynamicProfile Profile;
+
+        /// <summary>The world's floating origin (T-43), or null for none.</summary>
+        public OriginFrame Origin;
+
+        /// <summary>The world's runtime root: objects under it move with it on an origin shift (T-43).</summary>
+        public Transform Root;
     }
 
     /// <summary>
@@ -79,7 +85,7 @@ namespace LowPolyWorldbuilder.Dynamics
             public bool ChunkLoaded = true;
             public bool SeenLoaded;
             public bool HomeLoaded = true;
-            public Vector3 HomePosition;
+            public Vector3 HomePosition; // absolute world coordinates (T-43)
             public Quaternion HomeRotation;
         }
 
@@ -103,7 +109,7 @@ namespace LowPolyWorldbuilder.Dynamics
                 _ownsProfile = true;
             }
 
-            _tracker = new ChunkMembershipTracker(context.Streamer.Grid);
+            _tracker = new ChunkMembershipTracker(context.Streamer.Grid) { Origin = context.Origin };
             _tracker.EnterChunk += OnEnter;
             _tracker.LeaveChunk += OnLeave;
             _spawns = new SpawnSlot[context.Registry != null ? context.Registry.Spawns.Count : 0];
@@ -345,6 +351,38 @@ namespace LowPolyWorldbuilder.Dynamics
             }
         }
 
+        /// <summary>The world's floating origin (T-43), or null.</summary>
+        public OriginFrame Origin => _context.Origin;
+
+        private float3 ToWorld(float3 unity) => _context.Origin != null ? _context.Origin.ToWorld(unity) : unity;
+
+        private float3 ToUnity(float3 world) => _context.Origin != null ? _context.Origin.ToUnity(world) : world;
+
+        /// <summary>
+        /// Re-bases registered objects after the origin moved by <paramref name="delta"/> (T-43): objects outside the
+        /// runtime root move by -delta (those under it moved with it), with their rigidbodies. Membership, pins and homes
+        /// are kept in world coordinates, so nothing else changes.
+        /// </summary>
+        internal void ShiftOrigin(float3 delta)
+        {
+            var move = (Vector3)(-delta);
+            for (int i = 0; i < _all.Count; i++)
+            {
+                WorldDynamic d = _all[i].Component;
+                if (d == null || (_context.Root != null && d.transform.IsChildOf(_context.Root)))
+                {
+                    continue;
+                }
+
+                Transform t = d.transform;
+                t.position += move;
+                if (t.TryGetComponent(out Rigidbody body))
+                {
+                    body.position = t.position;
+                }
+            }
+        }
+
         /// <summary>Registers a component (called by <see cref="WorldDynamic"/> when it is enabled in a loaded world).</summary>
         public void Register(WorldDynamic d)
         {
@@ -353,7 +391,7 @@ namespace LowPolyWorldbuilder.Dynamics
                 return;
             }
 
-            var x = new Dyn { Component = d, HomePosition = d.transform.position, HomeRotation = d.transform.rotation, Record = _pendingRecord };
+            var x = new Dyn { Component = d, HomePosition = ToWorld(d.transform.position), HomeRotation = d.transform.rotation, Record = _pendingRecord };
             d.System = this;
             _byComponent.Add(d, x);
             _all.Add(x);
@@ -449,12 +487,14 @@ namespace LowPolyWorldbuilder.Dynamics
                 return;
             }
 
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             for (int i = 0; i < _interests.Count; i++)
             {
                 _interests[i].UpdateVelocity(time);
             }
 
             _tracker.Update(time, _profile.UpdateInterval, _profile.MinMove, _profile.MaxUpdatesPerFrame, _profile.Hysteresis, _profile.TeleportDistance);
+            long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
             int frozen = 0, despawned = 0;
             for (int i = 0; i < _all.Count; i++)
             {
@@ -479,8 +519,14 @@ namespace LowPolyWorldbuilder.Dynamics
 
             FrozenCount = frozen;
             DespawnedCount = despawned;
+            long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             Guard.Tick();
+            double ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            LastTickPhases = new double3((t1 - t0) * ms, (t2 - t1) * ms, (System.Diagnostics.Stopwatch.GetTimestamp() - t2) * ms);
         }
+
+        /// <summary>Main-thread milliseconds of the last <see cref="Tick"/> by part (T-43): x memberships, y policies, z terrain-collision guard.</summary>
+        public double3 LastTickPhases { get; private set; }
 
         /// <summary>Called by <see cref="DynamicSpawnLayer"/> when a home chunk becomes active: spawns its records.</summary>
         public void SpawnRecord(int record)
@@ -506,7 +552,9 @@ namespace LowPolyWorldbuilder.Dynamics
             GameObject go;
             try
             {
-                go = _context.Pool.Spawn(r.Prefab, (float4x4)r.LocalToWorld, r.Layer, r.Tag);
+                float4x4 m = r.LocalToWorld;
+                m.c3.xyz = ToUnity(m.c3.xyz); // pools place in Unity space (T-43)
+                go = _context.Pool.Spawn(r.Prefab, m, r.Layer, r.Tag);
             }
             finally
             {
@@ -709,7 +757,7 @@ namespace LowPolyWorldbuilder.Dynamics
         private void RespawnTracked(Dyn x, float time)
         {
             WorldDynamic d = x.Component;
-            d.transform.SetPositionAndRotation(x.HomePosition, x.HomeRotation);
+            d.transform.SetPositionAndRotation(ToUnity(x.HomePosition), x.HomeRotation);
             x.Despawned = false;
             d.gameObject.SetActive(true);
             _tracker.Reset(x.Slot, time);
@@ -770,7 +818,7 @@ namespace LowPolyWorldbuilder.Dynamics
             // Every chunk within the pin margin (at most four), so the chunk ahead loads before a border is crossed.
             uint mask = x.Component.PinDetail == PinDetail.Full ? _context.FullMask : _context.CollisionMask;
             ChunkGrid grid = _context.Streamer.Grid;
-            float3 p = x.Component.transform.position;
+            float3 p = ToWorld(x.Component.transform.position);
             grid.ChunksInRadius(p.xz, _profile.PinMargin, out int2 min, out int2 max);
             max = math.min(max, min + 1);
             int wanted = 0;
@@ -945,15 +993,29 @@ namespace LowPolyWorldbuilder.Dynamics
     public sealed class DefaultWorldObjectPool : IWorldObjectPool
     {
         private readonly PrefabInstancePool _pool;
+        private readonly OriginFrame _origin;
 
-        /// <summary>Wraps a prefab pool.</summary>
-        public DefaultWorldObjectPool(PrefabInstancePool pool)
+        /// <summary>Wraps a prefab pool whose instances live under the runtime root.</summary>
+        /// <param name="pool">The prefab pool.</param>
+        /// <param name="origin">The world's floating origin (T-43), or null.</param>
+        public DefaultWorldObjectPool(PrefabInstancePool pool, OriginFrame origin = null)
         {
             _pool = pool ?? throw new ArgumentNullException(nameof(pool));
+            _origin = origin;
         }
 
         /// <inheritdoc/>
-        public GameObject Spawn(int prefab, in float4x4 localToWorld, int layer, int tag) => _pool.Acquire(prefab, localToWorld, layer, tag, true);
+        public GameObject Spawn(int prefab, in float4x4 localToWorld, int layer, int tag)
+        {
+            // Unity space in; the pool places root-relative, which is absolute world coordinates.
+            float4x4 m = localToWorld;
+            if (_origin != null)
+            {
+                m.c3.xyz = _origin.ToWorld(m.c3.xyz);
+            }
+
+            return _pool.Acquire(prefab, m, layer, tag, true);
+        }
 
         /// <inheritdoc/>
         public void Despawn(int prefab, GameObject instance) => _pool.Release(prefab, instance);

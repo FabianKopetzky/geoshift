@@ -91,7 +91,7 @@ namespace LowPolyWorldbuilder.Streaming.Assets
 
             ColliderProxyPool.Decompose(localToWorld, out float3 position, out quaternion rotation, out float3 scale);
             Transform t = go.transform;
-            t.SetPositionAndRotation(position, rotation);
+            t.SetLocalPositionAndRotation(position, rotation); // relative to the runtime root: absolute world coordinates (T-43)
             t.localScale = scale;
             go.layer = layer;
             string tagName = _tags != null && (uint)tag < (uint)_tags.Count ? _tags[tag] : "Untagged";

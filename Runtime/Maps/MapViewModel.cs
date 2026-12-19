@@ -91,8 +91,9 @@ namespace LowPolyWorldbuilder.Maps
                 return;
             }
 
-            Vector3 p = target.position;
-            _centre = new float2(p.x, p.z);
+            float3 p = target.position;
+            p = Origin != null ? Origin.ToWorld(p) : p; // the view works in world coordinates (T-43)
+            _centre = p.xz;
             if (rotateWithTarget)
             {
                 _rotation = -target.eulerAngles.y;
@@ -111,6 +112,16 @@ namespace LowPolyWorldbuilder.Maps
             float c = math.cos(rad), s = math.sin(rad);
             float2 r = new float2(d.x * c + d.y * s, -d.x * s + d.y * c);
             return new Vector2(_size.x * 0.5f + r.x, _size.y * 0.5f - r.y);
+        }
+
+        /// <summary>The loaded world's floating origin (T-43), or null; set by the view from its map.</summary>
+        public LowPolyWorldbuilder.Core.OriginFrame Origin { get; set; }
+
+        /// <summary>The Unity-space X and Z under a screen point (<see cref="ScreenToWorld"/> shifted by <see cref="Origin"/>).</summary>
+        public float2 ScreenToUnity(Vector2 screen)
+        {
+            float2 world = ScreenToWorld(screen);
+            return Origin != null ? world - Origin.OffsetF.xz : world;
         }
 
         /// <summary>Screen position to world (x, z): the click-to-world position.</summary>

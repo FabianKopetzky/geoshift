@@ -131,6 +131,7 @@ namespace LowPolyWorldbuilder.Editor.Windows
 
                 EditorUtility.DisplayProgressBar("Map Capture", "Rendering and importing...", 0.5f);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
+                context.EnsureFieldLoaded(); // the capture renders the whole region (lazy loading, T-43)
                 MapAsset map = MapCapture.CaptureToAssets(context.Field, context.Extent, context.Asset.Palette, settings, _folder, _name, AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(context.Asset)));
                 _status = $"Captured {map.Layers.Count} layer(s), {map.TilesX} × {map.TilesY} tiles, in {sw.Elapsed.TotalSeconds:0.0} s.";
                 Selection.activeObject = map;

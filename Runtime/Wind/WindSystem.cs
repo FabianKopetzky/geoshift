@@ -34,6 +34,7 @@ namespace LowPolyWorldbuilder.Wind
         private static readonly int Global1Id = Shader.PropertyToID("_LPW_WindGlobal1");
         private static readonly int ZonesId = Shader.PropertyToID("_LPW_WindZones");
         private static readonly int NoiseId = Shader.PropertyToID("_LPW_WindNoise");
+        private static readonly int OriginId = Shader.PropertyToID("_LPW_WindOrigin");
 
         private readonly List<IWindZoneSource> _sources = new List<IWindZoneSource>();
         private readonly WindZoneData[] _active = new WindZoneData[MaxZones];
@@ -64,6 +65,20 @@ namespace LowPolyWorldbuilder.Wind
 
         /// <summary>Wind time in seconds, advanced by <see cref="Tick"/>. Shaders and the CPU sampler use the same time.</summary>
         public float Time { get; set; }
+
+        /// <summary>
+        /// World X and Z of Unity's origin (the floating origin, T-43). Zones and sample positions are Unity space; the gust
+        /// noise is laid out in world coordinates, so it does not jump when the origin shifts.
+        /// </summary>
+        public double2 Origin { get; set; }
+
+        /// <summary>The origin wrapped to one gust noise tile (the noise repeats), small enough for single precision.</summary>
+        private float2 NoiseOrigin()
+        {
+            double size = math.max(1f, Global.NoiseScale);
+            double2 o = Origin;
+            return (float2)(o - math.floor(o / size) * size);
+        }
 
         /// <summary>Zones collected by the last <see cref="Tick"/> (or <see cref="CollectZones"/>).</summary>
         public int ActiveZoneCount => _activeCount;
@@ -168,6 +183,8 @@ namespace LowPolyWorldbuilder.Wind
             Shader.SetGlobalVector(Global0Id, new Vector4(vector.x, vector.y, vector.z, g.Speed));
             Shader.SetGlobalVector(Global1Id, new Vector4(g.Turbulence, g.Gust, SimplifyDistance, _activeCount));
             Shader.SetGlobalTexture(NoiseId, _texture);
+            float2 origin = NoiseOrigin();
+            Shader.SetGlobalVector(OriginId, new Vector4(origin.x, 0f, origin.y, 0f));
 
             Pack();
             bool changed = _uploadedCount != _activeCount;
@@ -249,7 +266,7 @@ namespace LowPolyWorldbuilder.Wind
 
             WindParameters g = Global;
             float2 dir = math.normalizesafe(s.Vector.xz, new float2(1f, 0f));
-            float2 uv = (position.xz - dir * (s.Speed * time)) / math.max(1f, g.NoiseScale);
+            float2 uv = (position.xz + NoiseOrigin() - dir * (s.Speed * time)) / math.max(1f, g.NoiseScale);
             float n = Noise.Sample(uv);
             float n2 = Noise.Sample(uv * 3f + 0.37f);
             return Combine(s, strength, dir, n, n2, time, g.GustFrequency);

@@ -572,7 +572,7 @@ namespace LowPolyWorldbuilder.Objects
             mesh.subMeshCount = 1;
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, section.IndexCount) { bounds = bounds, vertexCount = section.VertexCount }, UploadFlags);
             mesh.bounds = bounds;
-            r.GameObject.transform.SetPositionAndRotation(origin, Quaternion.identity);
+            r.GameObject.transform.SetLocalPositionAndRotation(origin, Quaternion.identity); // root-relative (T-43)
             r.GameObject.layer = section.Layer;
             r.Renderer.sharedMaterial = material;
             r.Renderer.shadowCastingMode = (ShadowCastingMode)section.Shadows;

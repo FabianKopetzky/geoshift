@@ -36,6 +36,14 @@ namespace LowPolyWorldbuilder.Dynamics
             _grid = grid;
         }
 
+        /// <summary>
+        /// The world's floating origin (T-43), or null. Tracking runs in world coordinates, so an origin shift that
+        /// moves every tracked object raises no chunk change and no teleport.
+        /// </summary>
+        public OriginFrame Origin { get; set; }
+
+        private float3 WorldOf(Transform t) => Origin != null ? Origin.ToWorld(t.position) : (float3)t.position;
+
         /// <summary>Raised when a tracked object enters a chunk (slot, chunk).</summary>
         public event Action<int, ChunkCoord> EnterChunk;
 
@@ -52,7 +60,7 @@ namespace LowPolyWorldbuilder.Dynamics
         public int Add(Transform transform, float time)
         {
             int slot = _free.Count > 0 ? _free.Pop() : _entries.Count;
-            float3 p = transform.position;
+            float3 p = WorldOf(transform);
             var e = new Entry { Transform = transform, Chunk = _grid.WorldToChunk(p), LastPosition = p, NextTime = time, InUse = true };
             if (slot == _entries.Count)
             {
@@ -87,7 +95,7 @@ namespace LowPolyWorldbuilder.Dynamics
         public ChunkCoord ChunkOf(int slot) => _entries[slot].Chunk;
 
         /// <summary>The chunk under a slot's current position (no hysteresis).</summary>
-        public ChunkCoord RawChunkOf(int slot) => _entries[slot].Transform != null ? _grid.WorldToChunk((float3)_entries[slot].Transform.position) : _entries[slot].Chunk;
+        public ChunkCoord RawChunkOf(int slot) => _entries[slot].Transform != null ? _grid.WorldToChunk(WorldOf(_entries[slot].Transform)) : _entries[slot].Chunk;
 
         /// <summary>True once if the slot moved farther than the teleport distance between two updates.</summary>
         public bool TakeTeleported(int slot)
@@ -112,7 +120,7 @@ namespace LowPolyWorldbuilder.Dynamics
                 return;
             }
 
-            float3 p = e.Transform.position;
+            float3 p = WorldOf(e.Transform);
             ChunkCoord chunk = _grid.WorldToChunk(p);
             e.LastPosition = p;
             e.NextTime = time;
@@ -142,7 +150,7 @@ namespace LowPolyWorldbuilder.Dynamics
                     continue;
                 }
 
-                float3 p = e.Transform.position;
+                float3 p = WorldOf(e.Transform);
                 float moved2 = math.distancesq(p, e.LastPosition);
                 if (time < e.NextTime && moved2 < minMove2)
                 {
@@ -186,6 +194,7 @@ namespace LowPolyWorldbuilder.Dynamics
         private readonly List<(Collider collider, bool enabled)> _colliders = new List<(Collider, bool)>(4);
         private readonly List<(Rigidbody body, bool kinematic, Vector3 velocity, Vector3 angular)> _bodies = new List<(Rigidbody, bool, Vector3, Vector3)>(2);
         private readonly List<Component> _scratch = new List<Component>(16);
+        private readonly List<Rigidbody> _bodyScratch = new List<Rigidbody>(2);
         private readonly List<IWorldFreezable> _callbacks = new List<IWorldFreezable>(2);
 
         /// <summary>True while frozen.</summary>
@@ -210,7 +219,9 @@ namespace LowPolyWorldbuilder.Dynamics
 
             if (generic)
             {
-                foreach (Rigidbody b in go.GetComponentsInChildren<Rigidbody>(true))
+                _bodyScratch.Clear();
+                go.GetComponentsInChildren(true, _bodyScratch); // no array per freeze (T-43)
+                foreach (Rigidbody b in _bodyScratch)
                 {
                     _bodies.Add((b, b.isKinematic, b.isKinematic ? Vector3.zero : b.linearVelocity, b.isKinematic ? Vector3.zero : b.angularVelocity));
                     b.isKinematic = true;
@@ -307,11 +318,8 @@ namespace LowPolyWorldbuilder.Dynamics
             _callbacks.Clear();
         }
 
-        private static bool IsWorldComponent(Behaviour b)
-        {
-            string ns = b.GetType().Namespace;
-            return ns != null && ns.StartsWith("LowPolyWorldbuilder", StringComparison.Ordinal);
-        }
+        /// <summary>A component of this tool (they stay enabled). The assembly test allocates nothing, unlike <c>Type.Namespace</c> (T-43).</summary>
+        private static bool IsWorldComponent(Behaviour b) => b.GetType().Assembly == typeof(FreezeState).Assembly;
     }
 
     /// <summary>

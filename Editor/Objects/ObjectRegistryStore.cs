@@ -40,6 +40,14 @@ namespace LowPolyWorldbuilder.Editor.Objects
                 return existing;
             }
 
+            // Nothing changed since the last collection: bake the registry again (T-43, BK-09).
+            List<WorldObject> objects = ObjectCollector.FindObjects(asset);
+            ObjectRegistryCache cache = ObjectRegistryCache.instance;
+            if (existing != null && cache.IsCurrent(asset, objects))
+            {
+                return existing;
+            }
+
             var prefabs = ScriptableObject.CreateInstance<WorldPrefabRegistry>();
             prefabs.hideFlags = HideFlags.DontSave;
             WorldObjectRegistry fresh = Collect(asset, prefabs, true);
@@ -54,6 +62,7 @@ namespace LowPolyWorldbuilder.Editor.Objects
                 AssetDatabase.SaveAssetIfDirty(asset);
             }
 
+            cache.Remember(asset, objects);
             return asset.ObjectRegistry;
         }
 

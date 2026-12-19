@@ -135,7 +135,7 @@ namespace LowPolyWorldbuilder.Tests
                     int[] after = CheckRings(world, policy, half);
                     Assert.That(maxSwitches, Is.GreaterThan(0), "chunks switched level");
                     Assert.That(maxLoads, Is.LessThanOrEqualTo(layer.MaxConcurrentSwitches), "switch loads are bounded");
-                    Assert.That(layer.Renderers.CountActive, Is.EqualTo(CountRenderers(world)), "no renderer left behind by a switch");
+                    Assert.That(layer.Renderers.CountActive + layer.GroupRenderers.CountActive, Is.EqualTo(CountRenderers(world)), "no renderer left behind by a switch");
                     report.AppendFormat(CultureInfo.InvariantCulture, " After moving 256 m: LOD0..3 = {0}/{1}/{2}/{3} chunks, {4:N0} triangles; up to {5} switches at once, " +
                                                                       "{6} frames with switches in flight.", after[0], after[1], after[2], after[3], layer.TriangleCount, maxSwitches, fadingFrames);
                     Debug.Log(report.ToString());
@@ -147,6 +147,129 @@ namespace LowPolyWorldbuilder.Tests
 
                 yield return null;
             }
+        }
+
+        [UnityTest]
+        public IEnumerator FarChunksAreDrawnMergedAndLookTheSame()
+        {
+            // T-43 (NF-P02): LOD2 and coarser chunks are drawn by one renderer per group (2 × 2 chunks at LOD2, 4 × 4 at LOD3).
+            var half = new float2(448f, 448f);
+            var policy = new LodPolicy
+            {
+                Lod1Distance = 96f, Lod2Distance = 192f, Lod3Distance = 320f, Lod4Distance = 2000f, Lod5Distance = 3000f,
+                Hysteresis = 8f, Bias = 1f, CrossFadeSeconds = 0.25f,
+            };
+            using (StreamingTestWorld test = StreamingTestWorld.Create(half, 64f, 30f, lodLevels: Levels, hillWavelength: 90f))
+            {
+                WorldInstance world = null;
+                yield return Load(test, new WorldLoadOptions
+                {
+                    InitialPosition = float3.zero,
+                    ReadyRadius = 100f,
+                    Settings = new WorldSettingsValues { Radii = new LayerRadii { TerrainVisual = 440f, TerrainCollision = 64f }, Lod = policy },
+                }, w => world = w);
+                var cameraObject = new GameObject("Merge Camera", typeof(Camera));
+                try
+                {
+                    TerrainVisualLayer layer = world.TerrainLayer;
+                    layer.MergeGroupChunks = 2;
+                    yield return Settle(world);
+                    yield return SettleMerges(layer);
+                    int[] rings = CheckRings(world, policy, half);
+                    Assert.That(rings[2] + rings[3], Is.GreaterThan(8), "far chunks in view");
+                    Assert.That(layer.MergedGroupCount, Is.GreaterThan(0), "groups were built");
+                    Assert.That(layer.MergedChunkCount, Is.GreaterThan((rings[2] + rings[3]) / 2), "most far chunks are drawn merged");
+                    (int mergedDraws, long mergedTriangles) = CountVisible(world);
+                    Assert.That(mergedTriangles, Is.EqualTo(layer.TriangleCount), "the merged meshes draw exactly the hidden chunks' triangles");
+
+                    Camera camera = cameraObject.GetComponent<Camera>();
+                    camera.clearFlags = CameraClearFlags.SolidColor;
+                    camera.backgroundColor = Color.magenta;
+                    camera.farClipPlane = 3000f;
+                    camera.aspect = (float)Width / Height;
+                    camera.transform.SetPositionAndRotation(new Vector3(0f, 160f, -420f), Quaternion.Euler(24f, 0f, 0f));
+                    Color32[] merged = Capture(camera, "T43_Merged");
+
+                    // Merging off: every chunk draws itself again.
+                    layer.MergeFromLod = 99;
+                    yield return SettleMerges(layer);
+                    Assert.That(layer.MergedChunkCount, Is.Zero, "merging off");
+                    (int ownDraws, long ownTriangles) = CountVisible(world);
+                    Assert.That(ownTriangles, Is.EqualTo(layer.TriangleCount));
+                    Color32[] own = Capture(camera, "T43_Unmerged");
+                    int different = 0;
+                    for (int i = 0; i < own.Length; i++)
+                    {
+                        Color32 a = own[i], b = merged[i];
+                        different += math.abs(a.r - b.r) + math.abs(a.g - b.g) + math.abs(a.b - b.b) > 24 ? 1 : 0;
+                    }
+
+                    Assert.That(CountHoles(merged, out _), Is.Zero, "no cracks in the merged image");
+                    Assert.That(different, Is.LessThan(own.Length / 200), "merged and unmerged images match (images in Logs/LPW/Screens)");
+
+                    // Merging on again, then move: chunks switch level, leave their groups, fade, and join new ones.
+                    layer.MergeFromLod = 2;
+                    var source = (PointInterestSource)world.Interests[0];
+                    float start = Time.unscaledTime;
+                    int lowest = int.MaxValue;
+                    while (Time.unscaledTime - start < 2f)
+                    {
+                        source.Position = new float3(256f * math.saturate((Time.unscaledTime - start) / 2f), 0f, 0f);
+                        yield return null;
+                        lowest = math.min(lowest, CountHoles(Capture(camera, "T43_Moving", false), out _));
+                    }
+
+                    source.Position = new float3(256f, 0f, 0f);
+                    yield return Settle(world);
+                    yield return SettleMerges(layer);
+                    CheckRings(world, policy, half);
+                    (int movedDraws, long movedTriangles) = CountVisible(world);
+                    Assert.That(movedTriangles, Is.EqualTo(layer.TriangleCount), "after moving, the merged meshes still match the chunks");
+                    Assert.That(layer.Renderers.CountActive + layer.GroupRenderers.CountActive, Is.EqualTo(CountRenderers(world)), "no renderer left behind");
+                    Assert.That(mergedDraws, Is.LessThan(ownDraws / 2), "merging saves draws");
+                    Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                        "[Geoshift] T-43 terrain merging: {0} visible terrain renderers merged vs {1} unmerged ({2} groups for {3} chunks); {4:N0} triangles " +
+                        "either way; {5} of {6} pixels differ; after moving 256 m {7} renderers, {8} rebuilds so far.",
+                        mergedDraws, ownDraws, layer.MergedGroupCount, layer.MergedChunkCount, ownTriangles, different, own.Length, movedDraws, layer.MergeBuildCount));
+                }
+                finally
+                {
+                    Object.Destroy(cameraObject);
+                    WorldManager.Unload(world);
+                }
+
+                yield return null;
+            }
+        }
+
+        private static IEnumerator SettleMerges(TerrainVisualLayer layer)
+        {
+            float start = Time.realtimeSinceStartup;
+            int quiet = 0;
+            while (Time.realtimeSinceStartup - start < 10f && quiet < 5)
+            {
+                quiet = layer.MergesPending == 0 && layer.SwitchesInFlight == 0 ? quiet + 1 : 0;
+                yield return null;
+            }
+
+            Assert.That(quiet, Is.GreaterThanOrEqualTo(5), "group rebuilds finish");
+        }
+
+        /// <summary>Visible terrain renderers (active, not hidden) and their triangles.</summary>
+        private static (int renderers, long triangles) CountVisible(WorldInstance world)
+        {
+            int count = 0;
+            long triangles = 0;
+            foreach (MeshRenderer r in world.Container.Root.GetComponentsInChildren<MeshRenderer>(false))
+            {
+                if (r.enabled && !r.forceRenderingOff && r.name == "LPW Section")
+                {
+                    count++;
+                    triangles += r.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0) / 3;
+                }
+            }
+
+            return (count, triangles);
         }
 
         private static int CountRenderers(WorldInstance world)

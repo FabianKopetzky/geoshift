@@ -31,6 +31,7 @@ namespace LowPolyWorldbuilder.Foliage
         private readonly List<LoadSlot> _allSlots = new List<LoadSlot>(8);
         private readonly List<LoadSlot> _draining = new List<LoadSlot>(4);
         private readonly Stack<ChunkColliders> _records = new Stack<ChunkColliders>(64);
+        private int _recordHighWater = 16;
         private NativeArray<int> _collidable;
         private readonly List<ChunkColliders> _active = new List<ChunkColliders>(64);
         private int _activeChunks;
@@ -410,6 +411,7 @@ namespace LowPolyWorldbuilder.Foliage
                 _activeChunks++;
                 c.ActiveIndex = _active.Count;
                 _active.Add(c);
+                Reserve(c);
                 Removals?.ApplyMatches(c.Chunk, c.Slot.Removals, c.Slot.Matched);
             }
 
@@ -438,9 +440,42 @@ namespace LowPolyWorldbuilder.Foliage
                 }
             }
 
+            RecordHighWater(c);
             _slots.Push(c.Slot);
             c.Slot = null;
             return true;
+        }
+
+        /// <summary>
+        /// Grows a pooled chunk record's lists to the largest size any record has needed, in one step (T-43): records are
+        /// reused in any order, so growing each list on demand would keep allocating long after warm-up.
+        /// </summary>
+        private void Reserve(ChunkColliders c)
+        {
+            if (c.Proxies.Capacity < _recordHighWater)
+            {
+                c.Proxies.Capacity = _recordHighWater;
+            }
+
+            if (c.ProxyIndices.Capacity < _recordHighWater)
+            {
+                c.ProxyIndices.Capacity = _recordHighWater;
+            }
+
+            if (c.ProxyTypes.Capacity < _recordHighWater)
+            {
+                c.ProxyTypes.Capacity = _recordHighWater;
+            }
+
+            if (c.ProxyPivots.Capacity < _recordHighWater)
+            {
+                c.ProxyPivots.Capacity = _recordHighWater;
+            }
+        }
+
+        private void RecordHighWater(ChunkColliders c)
+        {
+            _recordHighWater = Math.Max(_recordHighWater, Math.Max(Math.Max(c.Proxies.Count, c.ProxyIndices.Count), Math.Max(c.ProxyTypes.Count, c.ProxyPivots.Count)));
         }
 
         /// <inheritdoc/>

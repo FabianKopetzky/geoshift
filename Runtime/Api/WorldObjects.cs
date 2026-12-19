@@ -34,13 +34,13 @@ namespace LowPolyWorldbuilder
         /// <summary>Batch mode of a placed object (GameObject for Spawned records).</summary>
         public ObjectBatchMode Mode;
 
-        /// <summary>Position (placed: root; Spawned: home).</summary>
+        /// <summary>Position in Unity space (placed: root; Spawned: home).</summary>
         public Vector3 Position;
 
         /// <summary>Rotation.</summary>
         public Quaternion Rotation;
 
-        /// <summary>World bounds (Spawned records: a 1 m box at home).</summary>
+        /// <summary>Bounds in Unity space (Spawned records: a 1 m box at home).</summary>
         public Bounds Bounds;
 
         /// <summary>The runtime enabled state (<see cref="WorldObjects.SetEnabled"/>).</summary>
@@ -150,6 +150,7 @@ namespace LowPolyWorldbuilder
             int added = 0;
             _stamp++;
             float r2 = radius * radius;
+            center = _world.Origin.Frame.ToWorld(center); // the index is in world coordinates (T-43)
             _world.Grid.ChunksInRadius(((float3)center).xz, radius, out int2 min, out int2 max);
             for (int z = min.y; z <= max.y; z++)
             {
@@ -289,6 +290,8 @@ namespace LowPolyWorldbuilder
         private WorldObjectInfo Complete(in Entry e)
         {
             WorldObjectInfo info = e.Info;
+            info.Position = _world.Origin.Frame.ToUnity(info.Position);
+            info.Bounds.center = _world.Origin.Frame.ToUnity(info.Bounds.center);
             info.IsEnabled = _overrides.IsEnabled(e.Key, e.Baked);
             info.IsLoaded = IsLoaded(e);
             return info;

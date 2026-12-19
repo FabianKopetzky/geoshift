@@ -24,11 +24,20 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
     /// The buffer doubles when full and is rebuilt from the CPU copy (DECISIONS.md T24-2).</para>
     /// <para>GPU data per instance: <c>unity_ObjectToWorld</c> (48 bytes) and <c>_LPWInstanceTint</c> (16 bytes). The
     /// shader derives normals from the object-to-world matrix, so no inverse matrix is stored.</para>
+    /// <para>Floating origin (T-43): instance data and culling stay in absolute world coordinates; the GPU copy of the
+    /// matrices is relative to <see cref="Origin"/> (Unity space), converted when uploading, and <see cref="Rebase"/>
+    /// re-uploads it after a shift. Any DOTS-instanced shader works unchanged.</para>
     /// </remarks>
     public sealed unsafe class InstanceBatchRenderer : IDisposable
     {
         /// <summary>Instances per page.</summary>
         public const int PageSize = 512;
+
+        /// <summary>
+        /// The world's floating origin (T-43), or null. Instances are written in world coordinates; the GPU draws them
+        /// relative to the origin. Call <see cref="Rebase"/> after the origin moved.
+        /// </summary>
+        public OriginFrame Origin { get; set; }
 
         /// <summary>Most LOD levels of a draw group.</summary>
         public const int MaxLods = 8;
@@ -67,6 +76,11 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
         private NativeArray<int> _stats;
         private NativeArray<GroupStatic> _groupStatic;
         private NativeArray<int2> _keyParts;
+        private readonly List<IndirectSlot> _indirect = new List<IndirectSlot>(4);
+        private int _indirectFrame = -1;
+        private int _indirectCursor;
+        private NativeArray<int> _dummyInts;
+        private NativeArray<GraphicsBuffer.IndirectDrawIndexedArgs> _dummyArgs;
         private NativeArray<PartIds> _parts;
         private NativeArray<int> _keyOrder;
         private NativeArray<int> _groupClass;
@@ -77,6 +91,9 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
         private bool _probeSet;
         private bool _groupsDirty = true;
         private bool _disposed;
+        private float3 _gpuOffset;
+        private long _cullTicks, _finishTicks;
+        private int _cullFrame = -1;
 
         private sealed class Allocation
         {
@@ -106,6 +123,70 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
             public BatchMeshID Mesh;
             public BatchMaterialID Material;
             public int SubMesh;
+            public uint IndexCount; // indirect draws (T-43) need the submesh range themselves
+            public uint IndexStart;
+            public int BaseVertex;
+            public MeshTopology Topology;
+        }
+
+        /// <summary>
+        /// Buffers of one culling pass for indirect draws (T-43, NF-P02): the visible instance indices and one set of
+        /// indexed draw arguments per command, written by the culling job and uploaded when culling finished. Each pass of a
+        /// frame has its own slot, so no pass overwrites data another pass of the same frame still draws from.
+        /// </summary>
+        private sealed class IndirectSlot
+        {
+            public GraphicsBuffer Visible;
+            public GraphicsBuffer Args;
+            public NativeArray<int> VisibleCpu;
+            public NativeArray<GraphicsBuffer.IndirectDrawIndexedArgs> ArgsCpu;
+            public NativeArray<int> Counts;
+            public JobHandle Job;
+
+            // Culling scratch kept with the slot (T-43, NF-P01): two instance-sized arrays per pass were 8 MB of TempJob
+            // allocations per pass and frame on the reference world.
+            public NativeArray<int> ScratchVisible;
+            public NativeArray<int> ScratchKeys;
+            public NativeArray<int> ScratchPageCounts;
+            public NativeArray<GroupCull> ScratchGroups;
+
+            public void DisposeScratch()
+            {
+                if (ScratchVisible.IsCreated)
+                {
+                    ScratchVisible.Dispose();
+                }
+
+                if (ScratchKeys.IsCreated)
+                {
+                    ScratchKeys.Dispose();
+                }
+
+                if (ScratchPageCounts.IsCreated)
+                {
+                    ScratchPageCounts.Dispose();
+                }
+
+                if (ScratchGroups.IsCreated)
+                {
+                    ScratchGroups.Dispose();
+                }
+            }
+        }
+
+        private static void EnsureLength<T>(ref NativeArray<T> array, int length) where T : struct
+        {
+            if (array.IsCreated && array.Length >= length)
+            {
+                return;
+            }
+
+            if (array.IsCreated)
+            {
+                array.Dispose();
+            }
+
+            array = new NativeArray<T>(length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
         }
 
         private struct GroupStatic
@@ -158,11 +239,25 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
                 return;
             }
 
-            _brg = new BatchRendererGroup(OnPerformCulling, IntPtr.Zero);
+            _brg = new BatchRendererGroup(new BatchRendererGroupCreateInfo
+            {
+                cullingCallback = OnPerformCulling, finishedCullingCallback = OnFinishedCulling, userContext = IntPtr.Zero,
+            });
+            IndirectDraws = SystemInfo.supportsIndirectArgumentsBuffer;
+            _dummyInts = new NativeArray<int>(2, Allocator.Persistent);
+            _dummyArgs = new NativeArray<GraphicsBuffer.IndirectDrawIndexedArgs>(1, Allocator.Persistent);
             _brg.SetEnabledViewTypes(new[] { BatchCullingViewType.Camera, BatchCullingViewType.Light });
             _brg.SetGlobalBounds(new Bounds(Vector3.zero, new Vector3(1e6f, 1e6f, 1e6f)));
             CreateGpuBuffer();
         }
+
+        /// <summary>
+        /// Draw through indirect commands (T-43, NF-P02): one draw call per command, however many instances it draws.
+        /// Direct BatchRendererGroup commands are split by Unity into draws of at most 256 visible instances, which made
+        /// 130,000 visible grass blades cost about a thousand draw calls. On by default where indirect arguments buffers
+        /// are supported; turn off to compare or on platforms with trouble.
+        /// </summary>
+        public bool IndirectDraws { get; set; }
 
         /// <summary>
         /// False if this platform cannot draw through BatchRendererGroup raw buffers (no graphics device, or a constant
@@ -243,7 +338,13 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
                         continue;
                     }
 
-                    g.Lods[l].Add(new PartIds { Mesh = RegisterMesh(part.Mesh), Material = RegisterMaterial(part.Material), SubMesh = part.SubMesh });
+                    int sub = math.clamp(part.SubMesh, 0, math.max(0, part.Mesh.subMeshCount - 1));
+                    g.Lods[l].Add(new PartIds
+                    {
+                        Mesh = RegisterMesh(part.Mesh), Material = RegisterMaterial(part.Material), SubMesh = part.SubMesh,
+                        IndexCount = part.Mesh.GetIndexCount(sub), IndexStart = part.Mesh.GetIndexStart(sub), BaseVertex = (int)part.Mesh.GetBaseVertex(sub),
+                        Topology = part.Mesh.GetTopology(sub),
+                    });
                 }
             }
 
@@ -505,8 +606,8 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
         /// <summary>
         /// Runs the same culling as a camera view, synchronously, and returns the number of draw commands (tests, tools).
         /// </summary>
-        /// <param name="cameraPosition">Viewer position.</param>
-        /// <param name="planes">Frustum planes (normals point inside), or null for no frustum test.</param>
+        /// <param name="cameraPosition">Viewer position in world coordinates (not shifted by <see cref="Origin"/>).</param>
+        /// <param name="planes">Frustum planes in world coordinates (normals point inside), or null for no frustum test.</param>
         /// <param name="fieldOfView">Vertical field of view in degrees (screen-height LODs).</param>
         /// <param name="shadowView">True to cull as a shadow view (shadow distance, casters only).</param>
         /// <param name="visible">Optional: receives the visible instance indices, ordered by draw command.</param>
@@ -562,6 +663,20 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
                 }
 
                 _brg.Dispose();
+                foreach (IndirectSlot slot in _indirect)
+                {
+                    slot.Job.Complete();
+                    slot.Visible?.Dispose();
+                    slot.Args?.Dispose();
+                    slot.VisibleCpu.Dispose();
+                    slot.ArgsCpu.Dispose();
+                    slot.Counts.Dispose();
+                    slot.DisposeScratch();
+                }
+
+                _indirect.Clear();
+                _dummyInts.Dispose();
+                _dummyArgs.Dispose();
             }
 
             _matrices.Dispose();
@@ -620,9 +735,10 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
             long bytes = GpuBytes;
             _gpu = new GraphicsBuffer(GraphicsBuffer.Target.Raw, (int)(bytes / 4), 4);
             _gpu.SetData(new NativeArray<float4>(HeaderBytes / 16, Allocator.Temp), 0, 0, HeaderBytes / 16);
+            _gpuOffset = Origin != null ? Origin.OffsetF : float3.zero;
             if (InstanceCount > 0)
             {
-                _gpu.SetData(_matrices.Reinterpret<float4>(PackedMatrix.Size), 0, HeaderBytes / 16, _capacity * 3);
+                UploadMatrices(0, _capacity);
                 _gpu.SetData(_tints, 0, (HeaderBytes + _capacity * PackedMatrix.Size) / 16, _capacity);
             }
 
@@ -690,10 +806,85 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
 
                 int first = pages[start] * PageSize;
                 int count = (i - start) * PageSize;
-                _gpu.SetData(_matrices.Reinterpret<float4>(PackedMatrix.Size), first * 3, HeaderBytes / 16 + first * 3, count * 3);
+                UploadMatrices(first, count);
                 _gpu.SetData(_tints, first, (HeaderBytes + _capacity * PackedMatrix.Size) / 16 + first, count);
                 start = i;
             }
+        }
+
+        /// <summary>Uploads matrices <paramref name="first"/> to first + count, relative to the origin the GPU copy uses.</summary>
+        private void UploadMatrices(int first, int count)
+        {
+            if (math.all(_gpuOffset == 0f))
+            {
+                _gpu.SetData(_matrices.Reinterpret<float4>(PackedMatrix.Size), first * 3, HeaderBytes / 16 + first * 3, count * 3);
+                return;
+            }
+
+            var relative = new NativeArray<PackedMatrix>(count, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            new RelativeMatricesJob { Source = _matrices.GetSubArray(first, count), Destination = relative, Offset = _gpuOffset }.Schedule(count, 4096).Complete();
+            _gpu.SetData(relative.Reinterpret<float4>(PackedMatrix.Size), 0, HeaderBytes / 16 + first * 3, count * 3);
+            relative.Dispose();
+        }
+
+        /// <summary>
+        /// Re-uploads every matrix relative to <see cref="Origin"/> after the origin moved (T-43). One frame of upload
+        /// work (48 bytes per resident instance); nothing to do if the offset is unchanged.
+        /// </summary>
+        public void Rebase()
+        {
+            float3 offset = Origin != null ? Origin.OffsetF : float3.zero;
+            if (math.all(offset == _gpuOffset))
+            {
+                return;
+            }
+
+            CompleteCulling();
+            _gpuOffset = offset;
+            if (!Supported || _gpu == null)
+            {
+                return;
+            }
+
+            // Upload contiguous runs of pages in use.
+            int runStart = -1;
+            int pageCount = _capacity / PageSize;
+            for (int p = 0; p <= pageCount; p++)
+            {
+                bool used = p < pageCount && _pages[p].Count > 0;
+                if (used && runStart < 0)
+                {
+                    runStart = p;
+                }
+                else if (!used && runStart >= 0)
+                {
+                    UploadMatrices(runStart * PageSize, (p - runStart) * PageSize);
+                    runStart = -1;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Reads the GPU copy of one instance's matrix (tests: the origin-relative upload). False without a GPU buffer or
+        /// for an index outside the allocation.
+        /// </summary>
+        internal bool ReadGpuMatrix(int allocation, int index, out PackedMatrix matrix)
+        {
+            matrix = default;
+            if (!Supported || _gpu == null || (uint)allocation >= (uint)_allocations.Count || !_allocations[allocation].Live ||
+                (uint)index >= (uint)_allocations[allocation].Count)
+            {
+                return false;
+            }
+
+            int slot = _allocations[allocation].Pages[index / PageSize] * PageSize + index % PageSize;
+            var data = new float4[3];
+            _gpu.GetData(data, 0, HeaderBytes / 16 + slot * 3, 3);
+            matrix = new PackedMatrix
+            {
+                C0 = data[0].xyz, C1 = new float3(data[0].w, data[1].xy), C2 = new float3(data[1].zw, data[2].x), C3 = data[2].yzw,
+            };
+            return true;
         }
 
         private void DisposeGroupArrays()
@@ -822,7 +1013,34 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
             _groupsDirty = false;
         }
 
+        /// <summary>
+        /// Main-thread milliseconds of all culling callbacks (cameras and shadow views) in the last completed frame (T-43,
+        /// NF-P01: part of the world's per-frame CPU cost; the culling jobs themselves run on worker threads).
+        /// </summary>
+        public double LastFrameCullMilliseconds { get; private set; }
+
+        /// <summary>The part of <see cref="LastFrameCullMilliseconds"/> spent uploading indirect draw data after culling.</summary>
+        public double LastFrameFinishMilliseconds { get; private set; }
+
         private JobHandle OnPerformCulling(BatchRendererGroup rendererGroup, BatchCullingContext context, BatchCullingOutput output, IntPtr userContext)
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            int frame = Time.frameCount;
+            if (frame != _cullFrame)
+            {
+                LastFrameCullMilliseconds = _cullTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                LastFrameFinishMilliseconds = _finishTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                _cullTicks = 0;
+                _finishTicks = 0;
+                _cullFrame = frame;
+            }
+
+            JobHandle handle = Cull(context, output);
+            _cullTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+            return handle;
+        }
+
+        private JobHandle Cull(BatchCullingContext context, BatchCullingOutput output)
         {
             if (_disposed || InstanceCount == 0)
             {
@@ -831,11 +1049,14 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
 
             bool shadow = context.viewType == BatchCullingViewType.Light;
             LODParameters lod = context.lodParameters;
+            // The camera's planes are in Unity space; culling runs in world coordinates (T-43): n·(w - o) + d = n·w + (d - n·o).
+            float3 origin = _gpuOffset;
             var planes = new NativeArray<float4>(math.max(1, context.cullingPlanes.Length), Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             for (int i = 0; i < context.cullingPlanes.Length; i++)
             {
                 Plane p = context.cullingPlanes[i];
-                planes[i] = new float4(p.normal, p.distance);
+                float3 n = p.normal;
+                planes[i] = new float4(n, p.distance - math.dot(n, origin));
             }
 
             int splitCount = shadow ? math.max(1, context.cullingSplits.Length) : 1;
@@ -854,14 +1075,105 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
             }
 
             uint splitMask = shadow ? (uint)((1 << math.min(8, splitCount)) - 1) : 0xffu;
-            JobHandle handle = ScheduleCull(lod.cameraPosition, lod.fieldOfView, lod.isOrthographic, context.cullingLayerMask, shadow, planes, splits, output.drawCommands, splitMask);
+            int slotIndex = -1;
+            IndirectSlot slot = IndirectDraws && output.customCullingResult.IsCreated && output.customCullingResult.Length > 0 ? TakeIndirectSlot(out slotIndex) : null;
+            JobHandle handle = ScheduleCull((float3)lod.cameraPosition + origin, lod.fieldOfView, lod.isOrthographic, context.cullingLayerMask, shadow, planes, splits,
+                output.drawCommands, splitMask, slot);
+            if (slot != null)
+            {
+                slot.Job = handle;
+                output.customCullingResult[0] = (IntPtr)(slotIndex + 1);
+            }
+
             _cullHandle = JobHandle.CombineDependencies(_cullHandle, handle);
             return handle;
         }
 
+        /// <summary>The next indirect slot of this frame, grown to hold every resident instance and every command.</summary>
+        private IndirectSlot TakeIndirectSlot(out int index)
+        {
+            if (_groupsDirty)
+            {
+                RebuildGroupArrays();
+            }
+
+            int frame = Time.frameCount;
+            if (frame != _indirectFrame)
+            {
+                _indirectFrame = frame;
+                _indirectCursor = 0;
+            }
+
+            index = _indirectCursor++;
+            if (index == _indirect.Count)
+            {
+                _indirect.Add(new IndirectSlot { Counts = new NativeArray<int>(2, Allocator.Persistent) });
+            }
+
+            IndirectSlot slot = _indirect[index];
+            slot.Job.Complete(); // the same slot one frame earlier (long finished)
+            int instances = _capacity;
+            if (!slot.VisibleCpu.IsCreated || slot.VisibleCpu.Length < instances)
+            {
+                if (slot.VisibleCpu.IsCreated)
+                {
+                    slot.VisibleCpu.Dispose();
+                }
+
+                slot.Visible?.Dispose();
+                slot.VisibleCpu = new NativeArray<int>(instances, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                slot.Visible = new GraphicsBuffer(GraphicsBuffer.Target.Raw, instances, sizeof(int)) { name = "LPW Visible Instances" };
+            }
+
+            int commands = math.max(1, _parts.Length);
+            if (!slot.ArgsCpu.IsCreated || slot.ArgsCpu.Length < commands)
+            {
+                if (slot.ArgsCpu.IsCreated)
+                {
+                    slot.ArgsCpu.Dispose();
+                }
+
+                slot.Args?.Dispose();
+                slot.ArgsCpu = new NativeArray<GraphicsBuffer.IndirectDrawIndexedArgs>(commands, Allocator.Persistent);
+                slot.Args = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments, commands, GraphicsBuffer.IndirectDrawIndexedArgs.size) { name = "LPW Indirect Args" };
+            }
+
+            slot.Counts[0] = 0;
+            slot.Counts[1] = 0;
+            return slot;
+        }
+
+        /// <summary>Culling of one pass finished (main thread, before its draws): uploads the pass's indirect data.</summary>
+        private void OnFinishedCulling(IntPtr customCullingResult)
+        {
+            int index = (int)customCullingResult - 1;
+            if (_disposed || index < 0 || index >= _indirect.Count)
+            {
+                return;
+            }
+
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            IndirectSlot slot = _indirect[index];
+            slot.Job.Complete();
+            int visible = slot.Counts[0], commands = slot.Counts[1];
+            if (visible > 0)
+            {
+                slot.Visible.SetData(slot.VisibleCpu, 0, 0, visible);
+            }
+
+            if (commands > 0)
+            {
+                slot.Args.SetData(slot.ArgsCpu, 0, 0, commands);
+            }
+
+            long spent = System.Diagnostics.Stopwatch.GetTimestamp() - start;
+            _cullTicks += spent; // part of the frame's culling cost (NF-P01)
+            _finishTicks += spent;
+        }
+
         /// <summary>Schedules page culling and command building. Disposes <paramref name="planes"/> and <paramref name="splits"/>.</summary>
         private JobHandle ScheduleCull(float3 camera, float fieldOfView, bool orthographic, uint layerMask, bool shadow, NativeArray<float4> planes, NativeArray<int2> splits,
-            NativeArray<BatchCullingOutputDrawCommands> output, uint splitMask)
+            NativeArray<BatchCullingOutputDrawCommands> output, uint splitMask, IndirectSlot indirect = null)
         {
             if (_groupsDirty)
             {
@@ -876,7 +1188,28 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
                 return default;
             }
 
-            var groupCull = new NativeArray<GroupCull>(math.max(1, groups), Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            int pageCount = _pages.Length;
+            NativeArray<GroupCull> groupCull;
+            NativeArray<int> visible, keys, pageCounts;
+            if (indirect != null)
+            {
+                EnsureLength(ref indirect.ScratchGroups, math.max(1, groups));
+                EnsureLength(ref indirect.ScratchVisible, math.max(1, _capacity));
+                EnsureLength(ref indirect.ScratchKeys, math.max(1, _capacity));
+                EnsureLength(ref indirect.ScratchPageCounts, math.max(1, pageCount));
+                groupCull = indirect.ScratchGroups.GetSubArray(0, math.max(1, groups)); // the jobs read the lengths
+                visible = indirect.ScratchVisible.GetSubArray(0, _capacity);
+                keys = indirect.ScratchKeys.GetSubArray(0, _capacity);
+                pageCounts = indirect.ScratchPageCounts.GetSubArray(0, pageCount);
+            }
+            else
+            {
+                groupCull = new NativeArray<GroupCull>(math.max(1, groups), Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+                visible = new NativeArray<int>(_capacity, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+                keys = new NativeArray<int>(_capacity, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+                pageCounts = new NativeArray<int>(pageCount, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            }
+
             float lodFactor = orthographic ? 0f : LodBias / math.max(1e-4f, 2f * math.tan(math.radians(math.max(1f, fieldOfView)) * 0.5f));
             float maxDistance = 0f;
             for (int gi = 0; gi < groups; gi++)
@@ -905,10 +1238,6 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
                 }
             }
 
-            int pageCount = _pages.Length;
-            var visible = new NativeArray<int>(_capacity, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
-            var keys = new NativeArray<int>(_capacity, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
-            var pageCounts = new NativeArray<int>(pageCount, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             JobHandle cull = new CullPagesJob
             {
                 Pages = _pages, Instances = _cull, Groups = groupCull, Planes = planes, Splits = splits, Camera = camera,
@@ -919,10 +1248,22 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
                 PageCounts = pageCounts, Visible = visible, Keys = keys, KeyOrder = _keyOrder, KeyParts = _keyParts, Parts = _parts,
                 GroupClass = _groupClass, Classes = _classes, Batch = _batch, SplitMask = splitMask, Output = output, Stats = _stats,
                 StatsOffset = shadow ? 2 : 0, KeyCount = groups * MaxLods,
+                Indirect = indirect != null,
+                IndirectVisible = indirect != null ? indirect.VisibleCpu : _dummyInts,
+                IndirectArgs = indirect != null ? indirect.ArgsCpu : _dummyArgs,
+                IndirectCounts = indirect != null ? indirect.Counts : _dummyInts,
+                VisibleHandle = indirect != null ? indirect.Visible.bufferHandle : default,
+                VisibleWindowBytes = 0u, // raw buffer mode: the whole buffer is bound (a window is for constant buffer platforms)
+                ArgsHandle = indirect != null ? indirect.Args.bufferHandle : default,
             }.Schedule(cull);
-            JobHandle done = JobHandle.CombineDependencies(groupCull.Dispose(build), planes.Dispose(build), splits.Dispose(build));
-            done = JobHandle.CombineDependencies(done, visible.Dispose(build), keys.Dispose(build));
-            return JobHandle.CombineDependencies(done, pageCounts.Dispose(build));
+            JobHandle done = JobHandle.CombineDependencies(planes.Dispose(build), splits.Dispose(build));
+            if (indirect != null)
+            {
+                return JobHandle.CombineDependencies(done, build); // the slot keeps its scratch
+            }
+
+            done = JobHandle.CombineDependencies(done, groupCull.Dispose(build), visible.Dispose(build));
+            return JobHandle.CombineDependencies(done, keys.Dispose(build), pageCounts.Dispose(build));
         }
 
         /// <summary>Squared switch distance: metres as given, or from a screen height (stored negative) and the camera.</summary>
@@ -952,6 +1293,21 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
             if (result.visibleInstances != null)
             {
                 UnsafeUtility.Free(result.visibleInstances, Allocator.TempJob);
+            }
+        }
+
+        [BurstCompile]
+        private struct RelativeMatricesJob : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<PackedMatrix> Source;
+            [WriteOnly] public NativeArray<PackedMatrix> Destination;
+            public float3 Offset;
+
+            public void Execute(int i)
+            {
+                PackedMatrix m = Source[i];
+                m.C3 -= Offset;
+                Destination[i] = m;
             }
         }
 
@@ -1117,6 +1473,15 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
             public int StatsOffset;
             public int KeyCount;
 
+            // Indirect draws (T-43): visible indices and arguments go to the pass's slot instead of the output.
+            public bool Indirect;
+            [NativeDisableContainerSafetyRestriction] public NativeArray<int> IndirectVisible;
+            [NativeDisableContainerSafetyRestriction] public NativeArray<GraphicsBuffer.IndirectDrawIndexedArgs> IndirectArgs;
+            [NativeDisableContainerSafetyRestriction] public NativeArray<int> IndirectCounts;
+            public GraphicsBufferHandle VisibleHandle;
+            public uint VisibleWindowBytes;
+            public GraphicsBufferHandle ArgsHandle;
+
             public void Execute()
             {
                 var counts = new NativeArray<int>(math.max(1, KeyCount), Allocator.Temp);
@@ -1160,11 +1525,22 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
                     return;
                 }
 
-                result.visibleInstances = (int*)UnsafeUtility.Malloc((long)total * sizeof(int), 16, Allocator.TempJob);
-                result.drawCommands = (BatchDrawCommand*)UnsafeUtility.Malloc((long)commands * UnsafeUtility.SizeOf<BatchDrawCommand>(), 16, Allocator.TempJob);
+                if (Indirect)
+                {
+                    result.indirectDrawCommands = (BatchDrawCommandIndirect*)UnsafeUtility.Malloc((long)commands * UnsafeUtility.SizeOf<BatchDrawCommandIndirect>(), 16, Allocator.TempJob);
+                    result.indirectDrawCommandCount = commands;
+                    IndirectCounts[0] = total;
+                    IndirectCounts[1] = commands;
+                }
+                else
+                {
+                    result.visibleInstances = (int*)UnsafeUtility.Malloc((long)total * sizeof(int), 16, Allocator.TempJob);
+                    result.drawCommands = (BatchDrawCommand*)UnsafeUtility.Malloc((long)commands * UnsafeUtility.SizeOf<BatchDrawCommand>(), 16, Allocator.TempJob);
+                    result.visibleInstanceCount = total;
+                    result.drawCommandCount = commands;
+                }
+
                 result.drawRanges = (BatchDrawRange*)UnsafeUtility.Malloc((long)ranges * UnsafeUtility.SizeOf<BatchDrawRange>(), 16, Allocator.TempJob);
-                result.visibleInstanceCount = total;
-                result.drawCommandCount = commands;
                 result.drawRangeCount = ranges;
 
                 // Scatter visible indices by key (keys without parts were not given room: skip them).
@@ -1179,7 +1555,14 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
                             continue;
                         }
 
-                        result.visibleInstances[offsets[key]++] = Visible[start + k];
+                        if (Indirect)
+                        {
+                            IndirectVisible[offsets[key]++] = Visible[start + k];
+                        }
+                        else
+                        {
+                            result.visibleInstances[offsets[key]++] = Visible[start + k];
+                        }
                     }
                 }
 
@@ -1200,13 +1583,45 @@ namespace LowPolyWorldbuilder.Streaming.Instancing
                     {
                         range++;
                         lastClass = cls;
-                        result.drawRanges[range] = new BatchDrawRange { drawCommandsBegin = (uint)command, drawCommandsCount = 0, filterSettings = Classes[cls] };
+                        result.drawRanges[range] = new BatchDrawRange
+                        {
+                            drawCommandsType = Indirect ? BatchDrawCommandType.Indirect : BatchDrawCommandType.Direct,
+                            drawCommandsBegin = (uint)command, drawCommandsCount = 0, filterSettings = Classes[cls],
+                        };
                     }
 
                     uint visibleOffset = (uint)(offsets[key] - c); // offsets now point past the key's run
                     for (int pi = parts.x; pi < parts.x + parts.y; pi++)
                     {
                         PartIds part = Parts[pi];
+                        if (Indirect)
+                        {
+                            IndirectArgs[command] = new GraphicsBuffer.IndirectDrawIndexedArgs
+                            {
+                                indexCountPerInstance = part.IndexCount, instanceCount = (uint)c, startIndex = part.IndexStart,
+                                baseVertexIndex = (uint)part.BaseVertex, startInstance = 0,
+                            };
+                            result.indirectDrawCommands[command] = new BatchDrawCommandIndirect
+                            {
+                                flags = BatchDrawCommandFlags.None,
+                                batchID = Batch,
+                                materialID = part.Material,
+                                splitVisibilityMask = (ushort)SplitMask,
+                                sortingPosition = 0,
+                                visibleOffset = visibleOffset,
+                                meshID = part.Mesh,
+                                topology = part.Topology,
+                                visibleInstancesBufferHandle = VisibleHandle,
+                                visibleInstancesBufferWindowOffset = 0,
+                                visibleInstancesBufferWindowSizeBytes = VisibleWindowBytes,
+                                indirectArgsBufferHandle = ArgsHandle,
+                                indirectArgsBufferOffset = (uint)(command * GraphicsBuffer.IndirectDrawIndexedArgs.size),
+                            };
+                            command++;
+                            result.drawRanges[range].drawCommandsCount++;
+                            continue;
+                        }
+
                         result.drawCommands[command++] = new BatchDrawCommand
                         {
                             visibleOffset = visibleOffset,

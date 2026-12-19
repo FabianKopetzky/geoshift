@@ -166,6 +166,11 @@ namespace LowPolyWorldbuilder.Editor.Baking
                         read += n;
                     }
 
+                    if (archive.HasBlobChecksums && ChunkArchive.BlobChecksum(compressed, e.Length) != e.Checksum)
+                    {
+                        return "entry " + e.Chunk + " layer " + e.Layer + " is damaged (checksum mismatch).";
+                    }
+
                     int size;
                     fixed (byte* src = compressed)
                     fixed (byte* dst = raw)

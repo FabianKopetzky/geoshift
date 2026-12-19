@@ -209,6 +209,13 @@ namespace LowPolyWorldbuilder.Editor.Baking
             Directory.CreateDirectory(ChunkFolder);
             ReadManifest();
 
+            // One directory listing instead of a File.Exists per chunk (T-43: 2.2 s of 28,000 probes on the reference world).
+            var blobs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string file in Directory.EnumerateFiles(ChunkFolder, "*.blob"))
+            {
+                blobs.Add(Path.GetFileName(file));
+            }
+
             var current = new HashSet<(int, ChunkCoord)>();
             var hashes = new Dictionary<ChunkCoord, ulong>();
             for (int s = 0; s < _steps.Count; s++)
@@ -223,7 +230,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
                     ulong hash = hashes[chunk];
                     current.Add((layer, chunk));
                     if (_manifest.TryGetValue((layer, chunk), out ManifestEntry entry) && entry.Hash == hash &&
-                        (entry.Length == 0 || File.Exists(BlobPath(layer, chunk))))
+                        (entry.Length == 0 || blobs.Contains(BlobName(layer, chunk))))
                     {
                         continue;
                     }
@@ -402,8 +409,10 @@ namespace LowPolyWorldbuilder.Editor.Baking
 
         private string ChunkFolder => Path.Combine(CacheFolder, "chunks");
 
-        private string BlobPath(int layer, ChunkCoord chunk) =>
-            Path.Combine(ChunkFolder, string.Format(CultureInfo.InvariantCulture, "L{0}_{1}_{2}.blob", layer, chunk.X, chunk.Z));
+        private string BlobPath(int layer, ChunkCoord chunk) => Path.Combine(ChunkFolder, BlobName(layer, chunk));
+
+        private static string BlobName(int layer, ChunkCoord chunk) =>
+            string.Format(CultureInfo.InvariantCulture, "L{0}_{1}_{2}.blob", layer, chunk.X, chunk.Z);
 
         private void CollectFirstBusy()
         {

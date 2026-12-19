@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Data;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -25,6 +26,12 @@ namespace LowPolyWorldbuilder.Baking
 
         /// <summary>Decompressed length in bytes.</summary>
         public int RawLength;
+
+        /// <summary>
+        /// Checksum of the compressed blob (<see cref="ChunkArchive.BlobChecksum"/>), valid when
+        /// <see cref="ChunkArchive.HasBlobChecksums"/> is true (T-43, NF-Q03).
+        /// </summary>
+        public uint Checksum;
     }
 
     /// <summary>
@@ -33,10 +40,13 @@ namespace LowPolyWorldbuilder.Baking
     /// Opening reads only the header and the index.
     /// </summary>
     /// <remarks>
-    /// <para>Layout (little endian): header (64 bytes) { "LPWA", ushort version, ushort reserved, float voxelSize,
+    /// <para>Layout (little endian): header (64 bytes) { "LPWA", ushort version, ushort flags, float voxelSize,
     /// int brickShift, int chunkBricks, int entryCount, long indexOffset, int indexLength, uint indexCrc,
     /// ulong bakeHash, 20 reserved bytes }, the blobs, then the index (32 bytes per entry: int x, int z, int layer,
-    /// int rawLength, long offset, int length, int reserved).</para>
+    /// int rawLength, long offset, int length, uint checksum).</para>
+    /// <para>Flag bit 0 (<see cref="FlagBlobChecksums"/>, T-43): the index carries a checksum per blob, which the
+    /// reader checks before it decompresses, so a damaged blob is skipped instead of decoded. Archives written before
+    /// T-43 have the flag clear and a zero in that field; they still load.</para>
     /// <para>Blobs are written sorted by chunk Morton code, then layer, so neighbouring chunks lie close together and two
     /// bakes of the same data produce the same bytes (BK-04).</para>
     /// </remarks>
@@ -54,12 +64,16 @@ namespace LowPolyWorldbuilder.Baking
         /// <summary>Index entry size in bytes.</summary>
         public const int EntryBytes = 32;
 
+        /// <summary>Header flag: the index holds a checksum per blob.</summary>
+        public const ushort FlagBlobChecksums = 1;
+
         private readonly Dictionary<long, ChunkArchiveEntry> _entries;
         private readonly List<ChunkArchiveEntry> _ordered;
 
-        private ChunkArchive(string path, ChunkGrid grid, ulong bakeHash, List<ChunkArchiveEntry> entries)
+        private ChunkArchive(string path, ChunkGrid grid, ulong bakeHash, List<ChunkArchiveEntry> entries, bool checksums)
         {
             Path = path;
+            HasBlobChecksums = checksums;
             Grid = grid;
             BakeHash = bakeHash;
             _ordered = entries;
@@ -78,6 +92,26 @@ namespace LowPolyWorldbuilder.Baking
 
         /// <summary>Hash of the baked content (diagnostics).</summary>
         public ulong BakeHash { get; }
+
+        /// <summary>True if every entry carries a blob checksum (archives baked from T-43 on).</summary>
+        public bool HasBlobChecksums { get; }
+
+        /// <summary>The checksum stored for a compressed blob: the low 32 bits of xxHash3 (fast enough to check on load).</summary>
+        public static unsafe uint BlobChecksum(byte* data, int length) => length <= 0 ? 0u : xxHash3.Hash64(data, length).x;
+
+        /// <summary>Managed overload of <see cref="BlobChecksum(byte*, int)"/>.</summary>
+        public static unsafe uint BlobChecksum(byte[] data, int length)
+        {
+            if (data == null || length <= 0)
+            {
+                return 0u;
+            }
+
+            fixed (byte* p = data)
+            {
+                return BlobChecksum(p, length);
+            }
+        }
 
         /// <summary>Number of index entries.</summary>
         public int EntryCount => _ordered.Count;
@@ -100,7 +134,7 @@ namespace LowPolyWorldbuilder.Baking
             {
                 if (stream.Length < HeaderBytes || reader.ReadUInt32() != Magic)
                 {
-                    throw new InvalidDataException("Not a Geoshift chunk archive: " + path);
+                    throw new InvalidDataException("Not a Geoshift chunk archive (bake the world again): " + path);
                 }
 
                 ushort version = reader.ReadUInt16();
@@ -109,7 +143,8 @@ namespace LowPolyWorldbuilder.Baking
                     throw new InvalidDataException($"Chunk archive version {version} is not supported (expected {Version}); bake the world again: {path}");
                 }
 
-                reader.ReadUInt16();
+                ushort flags = reader.ReadUInt16();
+                bool checksums = (flags & FlagBlobChecksums) != 0;
                 float voxelSize = reader.ReadSingle();
                 int brickShift = reader.ReadInt32();
                 int chunkBricks = reader.ReadInt32();
@@ -120,14 +155,14 @@ namespace LowPolyWorldbuilder.Baking
                 ulong bakeHash = reader.ReadUInt64();
                 if (count < 0 || indexLength != count * EntryBytes || indexOffset < HeaderBytes || indexOffset + indexLength > stream.Length)
                 {
-                    throw new InvalidDataException("Damaged chunk archive index: " + path);
+                    throw new InvalidDataException("Damaged chunk archive index (bake the world again): " + path);
                 }
 
                 stream.Position = indexOffset;
                 byte[] index = reader.ReadBytes(indexLength);
                 if (new Crc32().Compute(index) != indexCrc)
                 {
-                    throw new InvalidDataException("Chunk archive index checksum mismatch: " + path);
+                    throw new InvalidDataException("Chunk archive index checksum mismatch (bake the world again): " + path);
                 }
 
                 var entries = new List<ChunkArchiveEntry>(count);
@@ -141,16 +176,17 @@ namespace LowPolyWorldbuilder.Baking
                         RawLength = BitConverter.ToInt32(index, o + 12),
                         Offset = BitConverter.ToInt64(index, o + 16),
                         Length = BitConverter.ToInt32(index, o + 24),
+                        Checksum = checksums ? BitConverter.ToUInt32(index, o + 28) : 0u,
                     };
-                    if (e.Offset < HeaderBytes || e.Length < 0 || e.Offset + e.Length > indexOffset)
+                    if (e.Offset < HeaderBytes || e.Length < 0 || e.RawLength < 0 || e.Offset + e.Length > indexOffset)
                     {
-                        throw new InvalidDataException("Damaged chunk archive entry: " + path);
+                        throw new InvalidDataException("Damaged chunk archive entry (bake the world again): " + path);
                     }
 
                     entries.Add(e);
                 }
 
-                return new ChunkArchive(path, ChunkGrid.FromBricks(voxelSize, brickShift, chunkBricks), bakeHash, entries);
+                return new ChunkArchive(path, ChunkGrid.FromBricks(voxelSize, brickShift, chunkBricks), bakeHash, entries, checksums);
             }
         }
 
@@ -193,6 +229,7 @@ namespace LowPolyWorldbuilder.Baking
                     }
 
                     e.Offset = stream.Position;
+                    e.Checksum = BlobChecksum(blob, blob.Length);
                     ordered[i] = e;
                     writer.Write(blob);
                     bakeHash = (bakeHash ^ crc.Compute(blob)) * 0x100000001B3UL + (ulong)e.Length;
@@ -210,13 +247,14 @@ namespace LowPolyWorldbuilder.Baking
                     WriteInt(index, o + 12, e.RawLength);
                     WriteLong(index, o + 16, e.Offset);
                     WriteInt(index, o + 24, e.Length);
+                    WriteInt(index, o + 28, (int)e.Checksum);
                 }
 
                 writer.Write(index);
                 stream.Position = 0;
                 writer.Write(Magic);
                 writer.Write(Version);
-                writer.Write((ushort)0);
+                writer.Write(FlagBlobChecksums);
                 writer.Write(grid.VoxelSize);
                 writer.Write(grid.BrickShift);
                 writer.Write(grid.ChunkBricks);

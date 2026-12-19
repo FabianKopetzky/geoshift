@@ -2333,6 +2333,209 @@ merges slots holding the same material and shapes the weights with noise keyed b
 style band, so the colour depends only on the (material, weight) pairs and neighbouring triangles agree on every shared
 edge. `LPW_ShapeBlend` is kept for reference but no longer used by the terrain surface.
 
+## T-43
+
+### T43-1 · Damaged and missing chunks: blob checksums, one clear error, skip
+NF-Q03. Every archive blob now carries a checksum: the low 32 bits of xxHash3 over the compressed bytes, stored in the
+index entry's reserved int; header flag bit 0 (`ChunkArchive.FlagBlobChecksums`) says the archive has them. Older
+archives (flag clear) still load, unchecked. The decode job checks the hash before LZ4, so a damaged blob never reaches
+the decoder. `ChunkReadRequest.Error` tells *missing*, *read failed*, *checksum mismatch*, *decompress failed* and
+*cancelled* apart. `BakedChunkSource` logs **one** error per chunk and layer, naming the chunk, the layer
+(`BakeLayers.Describe`), the reason and the archive, and saying to bake again; the chunk is skipped and retried only after
+it leaves the radius and comes back (no error spam). `IsAreaReady` and load readiness count a failed chunk as done, so a
+load never waits on it. A missing or damaged archive at load time throws `FileNotFoundException` /
+`InvalidDataException` with "bake it first" / "bake the world again" and registers no world. `BakeCommand.Validate`
+checks the checksums too. Tests: `RobustnessPlayModeTests`, `ArchiveIntegrityTests`.
+
+### T43-2 · Floating origin: Unity space at the API, world coordinates inside
+Answer of the product owner (2026-12-19): all runtime API positions are **Unity space**, so game code keeps using
+`transform.position`; snapshots keep absolute world positions; `world.Origin.ToWorld / ToUnity` convert. Inside, every
+structure (chunks, culling data, zone and map records, dynamic home positions, tracked positions) stays in absolute world
+coordinates; conversions happen only where positions enter or leave (transforms, interest sources, API calls).
+`Core.OriginFrame` holds the offset in **whole metres** (exact in single precision up to 16,777 km; section and chunk
+origins re-base without rounding), so `Shift` rounds the delta.
+
+### T43-3 · How each layer re-bases (spike result)
+The ticket's suggested approach was confirmed in a spike, with one change for instanced content:
+- **GameObject content** (terrain sections, collision, distant terrain, merged objects, collider proxies, pooled
+  GameObject objects and elements) lives under the runtime root; the root moves to `-offset`, children use
+  root-local placement (`SetLocalPositionAndRotation`), so nothing else moves.
+- **Instanced content (foliage, objects):** instead of a per-batch origin offset in the shader, the CPU copy of the
+  matrices stays absolute and the **GPU copy is written relative to the origin** (a Burst job on upload;
+  `InstanceBatchRenderer.Rebase` re-uploads the used pages after a shift, 48 bytes per resident instance, once).
+  This keeps every DOTS-instanced shader working unchanged (foliage, objects, user shaders). Culling converts the
+  camera's planes (`d - n·o`) and position into world coordinates, so culling data never changes.
+- **Materials:** the terrain shader gets `_LPW_Origin`, so triplanar texturing and the distant terrain mask stay fixed to
+  the world. Wind gust noise adds `_LPW_WindOrigin` (the origin wrapped by the noise scale, exact in float); leaf
+  flutter and the per-instance phase use Unity-space positions and pop once at a shift (barely visible; documented).
+- **Physics:** colliders move with the root; registered dynamic objects outside the root move with their rigidbodies;
+  `Physics.SyncTransforms` runs once.
+
+### T43-4 · What a shift moves
+Manual `world.Origin.Shift(delta)` moves the world content, registered dynamic objects, point interest sources and area
+watches; it raises `OnShifted(delta)` for everything else (player, camera rig, particles, caches): the tool never moves
+scene objects it does not own (RT-04). The optional `AutoShiftDistance` (0 = off, the default) shifts when the first
+transform interest source is farther than the distance from Unity's origin in X or Z, re-centres on it and moves that
+transform's root along unless the shift already moved it. Streaming does not notice a shift (no chunk changes state).
+Review gate test `FloatingOriginPlayModeTests`: a world 20 km out, shifted by 20,480 m: vertex error 7.6 µm (9.8e-4 m
+before), a resting box drifts 0.16 mm over 300 physics steps, 44 chunks stay active, none reloads.
+
+### T43-5 · Measurements without the performance testing package
+Answer of the product owner (2026-12-19): no new package. `Debugging.WorldBenchmarkRecorder` records with
+`ProfilerRecorder` (memory, draw calls, batches, SetPass, triangles, GC per frame) and `FrameTimingManager` (CPU and GPU
+frame time) in a Windows **development** player (render counters and GC per frame need one; frame timing stats are
+switched on for the build only). The world's main-thread cost is new public data: `WorldInstance.LastTickMilliseconds`
+(also a `LPW.World.Tick` profiler marker) plus `InstanceBatchRenderer.LastFrameCullMilliseconds` (all culling callbacks
+of a frame; the culling jobs run on workers).
+
+### T43-6 · Reference world
+Answer of the product owner (2026-12-19): **1 m voxels** (6.1 says 2 m; 1 m is the stricter case and the T-16 bake
+benchmark used it), measured in the Windows player as in T-24. `Editor/Benchmarks/ReferenceWorldBenchmark` generates
+4 × 4 km of noise mountains up to 150 m with 16 cliffs, 30 rock overhangs, 24 cave systems with entrances and 30 closed
+caves; 1.5 million foliage instances (a 5 per m² meadow of 235 m radius around the centre, bushes and trees everywhere),
+20,000 placed objects (rocks, trees, plants and 100 lamp elements), 40 zones and 24 markers; the player recorder spawns
+the 200 dynamic objects. "500,000 visible at once" is read as instances within their draw distance; the report gives
+the instances drawn after frustum culling as well. NF-P06 Scene view navigation is measured by a batch-mode stand-in
+(terrain and foliage views updated plus a 1080p render per step, no Scene view overhead); Scene view interaction itself
+needs a manual check.
+
+### T43-7 · Audits as opt-in Play Mode tests
+Answer of the product owner (2026-12-19): the GC, leak and draw-call/triangle audits are `Explicit` Play Mode tests in
+the editor (`PerformanceAuditPlayModeTests`, category *Performance*) on the reference world with every layer active,
+ignored when the world has not been generated. Run them with
+`./run_tests.ps1 -Platform PlayMode -Filter PerformanceAuditPlayModeTests` after
+`ReferenceWorldBenchmark.CreateFromCommandLine`.
+
+### T43-8 · What the audits found and fixed
+GC audit (every layer, 200 dynamics, walking the reference world at 4 m per frame):
+- `ColliderProxyPool` free lists are lists whose capacity grows with the proxies created, so releasing never allocates
+  (a `Stack` grew on release).
+- Terrain LOD cross-fades share one `MaterialPropertyBlock` per layer (each section renderer made its own on first fade).
+- Pooled chunk records of the foliage collision, object collision and GameObject object layers reserve their lists to the
+  largest size any record needed (`Reserve`), in one step instead of doubling per record and reuse.
+- `FreezeState` (dynamics unload policy *Freeze*) used `GetComponentsInChildren<Rigidbody>()` (an array per freeze) and
+  `Type.Namespace` (a string per behaviour); now a reused list and an assembly check.
+- `IJob.Run()` allocates managed memory in the editor; the new terrain merge jobs are scheduled and completed instead.
+What stays: a pool reaching a new peak (more proxies, instance pages, records than ever before) allocates once. The audit
+verdict is therefore: median allocation per frame equal to the control (same render, world unloaded), steady state
+without allocating frames after 30 settling frames (two frames of editor noise allowed), and while streaming at most
+one frame in five with pool growth (measured: 14 of 141 frames, 38 KB in all, at 240 m/s through unvisited land).
+Pre-warming those pools is in BACKLOG. Leak audit: 50 load/unload cycles with every layer: managed and native memory,
+meshes, materials and GameObjects back at the baseline; nothing to fix.
+
+### T43-9 · Far terrain chunks drawn merged (NF-P02 draw calls)
+The reference world at the default 1,500 m terrain radius showed about 1,860 terrain chunks, one renderer each: 2,470
+draw calls on average against the 400 target (SetPass calls 80–108, GPU 3 ms, so the cost was CPU-side submission).
+Answer of the product owner (2026-12-19): merge far chunks in T-43. `TerrainVisualLayer` now draws chunks at
+`MergeFromLod` (default LOD2, 350 m) and coarser through one renderer per group of `MergeGroupChunks` (default 4) chunks
+per side, doubling per coarser level (LOD3 8 × 8, at most 16 × 16). Design:
+- The per-chunk path (loads, uploads, LOD switches, cross-fades) is unchanged; merging is an overlay. A merged chunk's
+  own renderers stay uploaded but hidden (`forceRenderingOff`); VRAM pays the far chunks twice (small at LOD2+).
+- The layer keeps a CPU copy of each merged chunk (chunk-local vertices, 32-bit indices) copied at upload, freed when the
+  chunk leaves the merged levels (pooled records would otherwise keep the largest copy each held).
+- A group is rebuilt (one Burst job concatenating its members, upload into a hidden pooled renderer, then swap) when its
+  members change. Additions wait `MergeDelaySeconds` (0.25 s) so a ring of chunks joining costs one rebuild; removals
+  rebuild at once. At least one rebuild per frame, more within the frame budget.
+- A chunk that switches LOD leaves its group first and starts its cross-fade only once the group was rebuilt without it,
+  so fades look as before. A group with a single member draws nothing (the chunk draws itself).
+Tests: `TerrainLodPlayModeTests.FarChunksAreDrawnMergedAndLookTheSame` (visible triangles equal the per-chunk count,
+the merged and unmerged images match pixel for pixel, the invariant holds after moving 256 m, renderers 186 → 76).
+
+### T43-10 · Foliage and objects drawn with indirect BRG commands (NF-P02 draw calls)
+With direct `BatchDrawCommand`s Unity splits every command into draws of at most 256 instances (the size of
+`unity_DOTSVisibleInstances`), so 5,000 visible grass instances of one part were 20 draws, and foliage was about 1,000 of
+the 1,400 draw calls in the reference world. Answer of the product owner (2026-12-19): indirect BRG draws.
+`InstanceBatchRenderer` now emits one `BatchDrawCommandIndirect` per visible (part, LOD) and pass. The culling job
+writes the visible instance indices and the `IndirectDrawIndexedArgs` into CPU arrays of a per-pass slot (raw and
+indirect-args graphics buffers, pooled per frame), and `OnFinishedCulling` uploads them with `GraphicsBuffer.SetData`,
+which Unity orders before the draws. The shader reads the indices through the BRG's indirect visibility buffer (window
+offset and size 0 in raw-buffer mode). GPU-written arguments (a compute cull) were not needed: the counts are on the
+CPU after culling anyway. `IndirectDraws` (default: `SystemInfo.supportsIndirectArgumentsBuffer`) switches back to direct
+commands, for example on GLES. Test: `FoliageRenderTests` renders the same view both ways, and the images match
+(fewer than 1 pixel in 500 differ, from MSAA). Measured in the draw-call audit: worst view 219 draw calls (was 703).
+
+### T43-11 · The editor loads the field lazily (NF-P06 World Scene open time)
+Opening the reference World Scene took 74 s. Reading and decompressing the 1,024 tile files took 48 s of that, single
+threaded; the import into the field took 3.5 s and foliage 1 s. Answer of the product owner (2026-12-19): lazy field
+loading. The editor's `AuthoringContext` (opened by `EditorWorldHost`) now starts with an empty field.
+`WorldStorage.Pump` reads tiles on worker threads (`MaxParallelReads`, processor count minus two), nearest to the Scene
+view first, and imports finished tiles within 12 ms per editor update (`LoadBudgetMilliseconds`). The imported bricks
+mark the meshes dirty, as an edit does, but never become unsaved changes. Correctness while tiles are missing:
+- `TerrainField.ResidencyCallback` is set while tiles are missing. Every field entry point that reads the field
+  calls it with the brick range it is about to read, and that range loads at once, with its reads in parallel:
+  - `GetVoxel`
+  - field op, paint and region-capture bounds
+  - raycasts: the columns the ray crosses
+  - `TrySurfaceHeight`
+- Whole-field consumers load everything first: `GetBrickCoords` (used by resample, rule paint, fill, tile add and
+  remove, scatter), content hashes, the bake (`BakeService`), *Validate*, *Map Capture* and `SaveAll`.
+  `GetLoadedBrickCoords` is the non-loading variant the mesh view uses. `SaveDirty` needs nothing: only edited tiles are
+  dirty, and an edit loads its tiles first.
+- The Scene overlay shows "Loading terrain: N tiles left".
+Jobs that read `Snapshot` directly do not load. The editor services that do this read only around edits, and those are
+loaded already. Runtime streaming is unaffected: it reads baked chunks. `AuthoringContext`'s old constructor still loads
+eagerly. Tests: `LazyFieldLoadingTests`. The benchmark now opens the editor first, so the bake measurements (BK-09) find
+the field in memory, as they do while someone works in the editor.
+
+### T43-12 · Bake after an edit (BK-09)
+The incremental bake took 10.8 s with the field in memory. Phases measured on the reference world:
+
+| Phase | Time | What it was |
+|---|---|---|
+| Object collection | 4.7 s | collecting the 20,000 scene objects into the registry on every bake |
+| Hashing | 3.5 s | 2.2 s of it one `File.Exists` per chunk blob |
+| Meshing | 0.03 s | |
+| Archive rewrite | 2.2 s | |
+
+Fixes:
+- One directory listing replaces the 28,000 `File.Exists` calls; hashing now takes 1.5 s.
+- `ObjectRegistryCache` reuses the collected registry while nothing changed. The cache is dropped by any recorded change
+  (`ObjectChangeEvents`), any asset import, a scene opening or closing, Play Mode and domain reload. A bake also
+  collects again if the world's set of objects differs or a transform moved: `Transform.hasChanged` catches moves made
+  by scripts without Undo. Collecting resets that flag, which nothing else in the tool uses.
+- The benchmark measures the bake from the start, including object collection, and opens the editor first, so the
+  field is in memory as it is while someone works.
+
+Result: 3.99 s after a single-chunk edit. The first bake of an editor session still collects the objects (25.7 s on
+the reference world, which includes storing the registry once). Patching the archive in place is in BACKLOG.
+
+### T43-13 · Main-thread cost: what was fixed and what is excepted (NF-P01, NF-P07)
+The player measurement now attributes every millisecond:
+- `WorldInstance.LastTickPhases` and `DynamicsSystem.LastTickPhases` split the tick.
+- `InstanceBatchRenderer.LastFrameFinishMilliseconds` covers the indirect upload, which is now counted as world cost.
+- The streamer phases are recorded for the slowest frame.
+
+Fixes:
+- The view direction only orders the load queue, so turning in place no longer rescans every layer when nothing is
+  queued. Those rescans were the steady 6 ms frames.
+- A rescan now runs one layer at a time: at least one per frame, more within the frame budget, round robin. The walk's
+  worst streaming frame went from 12.5 ms to 5.6 ms (scan 3.4 → 1.9 ms). `ChunkStreamer.IsIdle` and
+  `IsScanPending(layer)` tell settle loops that a layer still waits for its scan.
+- The culling scratch arrays (two instance-sized arrays per pass, 8 MB of TempJob allocations per pass on the
+  reference world) are kept with the indirect slot.
+
+Measured in the reference player: steady world cost 0.62 ms on average, p99 0.95–1.08 ms. 1–2 % of steady frames
+exceed 1 ms, mostly in the BRG culling callbacks of the two instanced renderers (camera plus 4 shadow cascades each).
+Product owner (2026-12-19): NF-P01 is an approved exception, and a shared BRG for foliage and objects goes to BACKLOG.
+Streaming while walking at 10 m/s still exceeds the RT-13 budget in single frames: a 3.5 ms activation, mostly
+collider proxies that log a Unity error each because the pack's meshes are not readable, plus a 1.9 ms layer scan.
+Product owner (2026-12-19): NF-P07's main-thread part is an approved exception, with slicing activations, an
+incremental ring scan and the mesh fix in BACKLOG. The leak part of NF-P07 passes.
+
+### T43-14 · World Scene open time with 20,000 placed objects (NF-P06)
+With lazy loading, the tool's part of opening the World Scene takes 0.9–1.8 s: the world data, then the first
+terrain around the Scene view. Unity's own `OpenScene` of the reference scene takes 5.4–10.1 s depending on the run
+(85 MB of YAML; 2.2 s deserialising and 7.8 s integrating 20,000 prefab instances in the slow run). Product owner
+(2026-12-19): approved exception. Moving placed objects out of the scene is in BACKLOG.
+
+### T43-15 · Benchmark robustness
+- The recorder sets `Application.runInBackground`: a windowed player without it pauses when it loses focus. Two runs
+  hung that way while the machine was in use.
+- The recorder's settle wait gives up after 2 minutes and reports what was still busy.
+- The draw-call budget is measured in a separate turn with the 200 dynamic test objects hidden (NF-P02 counts the
+  world's terrain, foliage and objects). The editor audit adds a shadow-casting sun, as in the player.
+- `ReferenceWorldBenchmark.PlayerFromCommandLine` builds and runs only the player, for iterating on runtime costs.
+
 ## Rename
 
 ### R-1 · Product name Geoshift (product owner, 2026-12-15)

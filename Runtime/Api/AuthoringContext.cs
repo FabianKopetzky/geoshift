@@ -35,13 +35,32 @@ namespace LowPolyWorldbuilder
         /// <param name="parent">Transform the hidden, non-saved section renderers are created under.</param>
         /// <param name="terrainShader">Terrain shader (normally <see cref="WorldResources.TerrainShader"/>).</param>
         public AuthoringContext(WorldAsset asset, string dataFolder, Transform parent, Shader terrainShader)
+            : this(asset, dataFolder, parent, terrainShader, false)
+        {
+        }
+
+        /// <summary>
+        /// Opens a world for authoring. With <paramref name="lazy"/> the field is loaded in the background, nearest to the
+        /// viewer first (T-43, NF-P06): <see cref="Update"/> continues it, operations load what they read at once, and
+        /// <see cref="EnsureFieldLoaded"/> completes it for whole-world work.
+        /// </summary>
+        public AuthoringContext(WorldAsset asset, string dataFolder, Transform parent, Shader terrainShader, bool lazy)
         {
             Asset = asset ? asset : throw new ArgumentNullException(nameof(asset));
             _scope = new NativeScope("Authoring " + asset.name);
             Storage = new WorldStorage(asset, new WorldDataStore(dataFolder));
             Field = Storage.CreateField(_scope);
-            Storage.LoadAll(Field);
-            Storage.Attach(Field);
+            if (lazy)
+            {
+                Storage.Attach(Field);
+                Storage.BeginLazyLoad(Field);
+            }
+            else
+            {
+                Storage.LoadAll(Field);
+                Storage.Attach(Field);
+            }
+
             Foliage = Storage.CreateFoliage(_scope);
             Storage.LoadFoliage(Foliage);
             Zones = Storage.LoadZones();
@@ -112,6 +131,18 @@ namespace LowPolyWorldbuilder
         /// </summary>
         public bool IsBusy => _busy > 0;
 
+        /// <summary>True while field tiles are still being loaded (lazy loading, T-43).</summary>
+        public bool IsLoading => !Storage.IsFullyLoaded;
+
+        /// <summary>Field tiles still to load.</summary>
+        public int PendingTileCount => Storage.PendingTileCount;
+
+        /// <summary>Main-thread time per <see cref="Update"/> for importing loaded tiles, in milliseconds.</summary>
+        public double LoadBudgetMilliseconds { get; set; } = 12.0;
+
+        /// <summary>Loads the rest of the field now (whole-world work: bake, scatter, validation, captures).</summary>
+        public void EnsureFieldLoaded() => Storage.EnsureAllLoaded();
+
         /// <summary>Marks the start of a job that reads the field asynchronously.</summary>
         public void BeginBusy() => _busy++;
 
@@ -140,6 +171,7 @@ namespace LowPolyWorldbuilder
         /// </summary>
         public void Update(float3 viewer)
         {
+            Storage.Pump(viewer, LoadBudgetMilliseconds);
             _palette.Sync(Asset.Palette, Asset.MaterialBlendMode);
             ApplyShading();
             ApplyMeshSettings();

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LowPolyWorldbuilder.Core;
 using LowPolyWorldbuilder.Settings;
 using Unity.Mathematics;
 using UnityEngine;
@@ -11,7 +12,7 @@ namespace LowPolyWorldbuilder.Streaming
     /// </summary>
     public interface IInterestSource
     {
-        /// <summary>World position.</summary>
+        /// <summary>Position in Unity space (what transforms report; see <see cref="InterestSet.WorldPosition"/>).</summary>
         float3 Position { get; }
 
         /// <summary>View direction, used to prioritise chunks ahead (RT-14). Zero means no preference.</summary>
@@ -88,6 +89,18 @@ namespace LowPolyWorldbuilder.Streaming
 
         /// <summary>Incremented whenever a source is added or removed.</summary>
         public int Version { get; private set; }
+
+        /// <summary>
+        /// The world's floating origin (T-43): sources report Unity-space positions, streaming works in absolute world
+        /// coordinates. Null means no origin (Unity space is world space).
+        /// </summary>
+        public OriginFrame Origin { get; set; }
+
+        /// <summary>A source's position in absolute world coordinates (its Unity-space position plus the origin offset).</summary>
+        public float3 WorldPosition(IInterestSource source) => Origin != null ? Origin.ToWorld(source.Position) : source.Position;
+
+        /// <summary>The world position of the source at <paramref name="index"/>.</summary>
+        public float3 WorldPosition(int index) => WorldPosition(_sources[index]);
 
         /// <summary>Adds a source. Ignored if already present.</summary>
         public void Add(IInterestSource source)

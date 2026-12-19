@@ -191,10 +191,16 @@ namespace LowPolyWorldbuilder.Debugging
             ChunkStreamer s = world.Streamer;
             for (int layer = 0; layer < s.LayerCount; layer++)
             {
-                if (s.GetQueueLength(layer) > 0 || s.CountInState(layer, ChunkState.Loading) > 0 || s.CountInState(layer, ChunkState.Ready) > 0)
+                if (s.IsScanPending(layer) || s.GetQueueLength(layer) > 0 || s.CountInState(layer, ChunkState.Loading) > 0 || s.CountInState(layer, ChunkState.Ready) > 0)
                 {
                     return true;
                 }
+            }
+
+            // Merged far terrain still being rebuilt and LOD cross-fades also cost frame time (T-43).
+            if (world.TerrainLayer != null && (world.TerrainLayer.MergesPending > 0 || world.TerrainLayer.SwitchesInFlight > 0))
+            {
+                return true;
             }
 
             return world.FoliageLayer != null && world.FoliageLayer.ReloadsInFlight > 0;

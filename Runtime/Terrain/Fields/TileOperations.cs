@@ -157,6 +157,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields
         /// </summary>
         public static bool TrySurfaceHeight(TerrainField field, int2 column, float searchTop, int searchVoxels, out float height)
         {
+            field.EnsureResident(new int3(column.x >> field.BrickShift, 0, column.y >> field.BrickShift), new int3(column.x >> field.BrickShift, 0, column.y >> field.BrickShift));
             FieldSnapshot snapshot = field.Snapshot;
             int top = (int)math.ceil(searchTop / field.VoxelSize);
             float above = snapshot.GetVoxel(new int3(column.x, top, column.y)).DistanceVoxels;

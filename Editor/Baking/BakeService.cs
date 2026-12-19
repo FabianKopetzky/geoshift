@@ -74,6 +74,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
             {
                 if (world.Asset == asset && world.Context != null)
                 {
+                    world.Context.EnsureFieldLoaded(); // the bake reads the whole field (lazy loading, T-43)
                     world.Context.Field.CommitEdits();
                     world.Context.BeginBusy();
                     return new BakeSource(asset, world.Context, null, null, world.Context.Field, default, world.Context.Foliage, world.Context.Zones, MapMarker.CollectScene());

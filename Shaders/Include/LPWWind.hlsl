@@ -21,6 +21,8 @@ float4 _LPW_WindParams;
 float4 _LPW_WindGlobal0;
 // x turbulence, y gust, z simplify distance (m), w active zone count
 float4 _LPW_WindGlobal1;
+// xz: the floating origin (T-43) wrapped to one gust noise tile, so the gusts stay fixed to the world
+float4 _LPW_WindOrigin;
 // Per zone: (centre, shape) (half extents, falloff) (direction * strength, blend) (inverse rotation) (speed, turbulence, gust, 0)
 float4 _LPW_WindZones[LPW_WIND_MAX_ZONES * LPW_WIND_ZONE_VECTORS];
 TEXTURE2D(_LPW_WindNoise);
@@ -114,7 +116,7 @@ float3 LPW_WindVector(float3 positionWS, float time, bool detail)
     float n2 = 0.5;
     if (detail)
     {
-        float2 uv = (positionWS.xz - dir * (s.speed * time)) * _LPW_WindParams.z;
+        float2 uv = (positionWS.xz + _LPW_WindOrigin.xz - dir * (s.speed * time)) * _LPW_WindParams.z;
         n = SAMPLE_TEXTURE2D_LOD(_LPW_WindNoise, sampler_LPW_WindNoise, uv, 0).r;
         n2 = SAMPLE_TEXTURE2D_LOD(_LPW_WindNoise, sampler_LPW_WindNoise, uv * 3.0 + 0.37, 0).r;
     }

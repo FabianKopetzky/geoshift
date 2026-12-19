@@ -25,6 +25,28 @@ namespace LowPolyWorldbuilder.Streaming
         Failed,
     }
 
+    /// <summary>Why a <see cref="ChunkReadRequest"/> failed (T-43, NF-Q03).</summary>
+    public enum ChunkReadError
+    {
+        /// <summary>No failure.</summary>
+        None,
+
+        /// <summary>The archive has no blob for the chunk and layer, or the source was closed.</summary>
+        Missing,
+
+        /// <summary>The disk read did not complete (file gone, truncated or locked).</summary>
+        ReadFailed,
+
+        /// <summary>The blob's checksum does not match the index: the archive is damaged.</summary>
+        ChecksumMismatch,
+
+        /// <summary>The blob did not decompress to its recorded size.</summary>
+        DecompressFailed,
+
+        /// <summary>The read was cancelled.</summary>
+        Cancelled,
+    }
+
     /// <summary>
     /// A reusable request for one chunk blob: compressed and decompressed buffers plus the in-flight IO and job
     /// handles. Owned by a layer and reused for many chunks, so streaming allocates nothing after warm-up.
@@ -54,6 +76,9 @@ namespace LowPolyWorldbuilder.Streaming
 
         /// <summary>Status.</summary>
         public ChunkReadStatus Status { get; internal set; }
+
+        /// <summary>Why the last read failed (<see cref="ChunkReadError.None"/> unless <see cref="Status"/> is Failed).</summary>
+        public ChunkReadError Error { get; internal set; }
 
         /// <summary>The decompressed blob (valid when <see cref="Status"/> is <see cref="ChunkReadStatus.Ready"/>).</summary>
         public NativeList<byte> Raw;
@@ -146,10 +171,13 @@ namespace LowPolyWorldbuilder.Streaming
 
             request.Chunk = chunk;
             request.Layer = layer;
+            request.Error = ChunkReadError.None;
             if (_disposed || !Archive.TryGetEntry(chunk, layer, out ChunkArchiveEntry entry))
             {
                 request.Status = ChunkReadStatus.Failed;
+                request.Error = ChunkReadError.Missing;
                 request.Job = default;
+                ReportFailure(request);
                 return default;
             }
 
@@ -166,6 +194,8 @@ namespace LowPolyWorldbuilder.Streaming
                 SourceLength = entry.Length,
                 Destination = request.Raw.GetUnsafePtr(),
                 DestinationLength = entry.RawLength,
+                Checksum = entry.Checksum,
+                CheckChecksum = Archive.HasBlobChecksums,
                 Result = request.Result,
             }.Schedule(request.Handle.JobHandle);
             return request.Job;
@@ -180,15 +210,59 @@ namespace LowPolyWorldbuilder.Streaming
             }
 
             request.Job.Complete();
-            bool ok = request.HasHandle && request.Handle.Status == ReadStatus.Complete && request.Result[0] == request.Raw.Length;
+            ReadStatus io = request.HasHandle ? request.Handle.Status : ReadStatus.Failed;
+            int result = request.Result[0];
             if (request.HasHandle)
             {
                 request.Handle.Dispose();
                 request.HasHandle = false;
             }
 
-            request.Status = ok ? ChunkReadStatus.Ready : ChunkReadStatus.Failed;
+            request.Error = io == ReadStatus.Canceled ? ChunkReadError.Cancelled
+                : io != ReadStatus.Complete ? ChunkReadError.ReadFailed
+                : result == ChecksumFailed ? ChunkReadError.ChecksumMismatch
+                : result != request.Raw.Length ? ChunkReadError.DecompressFailed
+                : ChunkReadError.None;
+            request.Status = request.Error == ChunkReadError.None ? ChunkReadStatus.Ready : ChunkReadStatus.Failed;
+            if (request.Error != ChunkReadError.None && request.Error != ChunkReadError.Cancelled)
+            {
+                ReportFailure(request);
+            }
         }
+
+        /// <summary>Number of reads that failed with a damaged or unreadable blob since the source opened.</summary>
+        public int FailureCount { get; private set; }
+
+        /// <summary>
+        /// Logs a clear error for a failed read, once per chunk and layer (NF-Q03): the layer skips the chunk, and the
+        /// streamer retries it only after it left the radius.
+        /// </summary>
+        private void ReportFailure(ChunkReadRequest request)
+        {
+            FailureCount++;
+            _reported ??= new System.Collections.Generic.HashSet<long>();
+            long key = ((long)request.Chunk.X << 40) ^ ((long)(request.Chunk.Z & 0xFFFFF) << 20) ^ (request.Layer & 0xFFFFF);
+            if (!_reported.Add(key))
+            {
+                return;
+            }
+
+            string reason = request.Error switch
+            {
+                ChunkReadError.Missing => "the archive has no data for it",
+                ChunkReadError.ReadFailed => "the disk read failed (file missing, truncated or locked)",
+                ChunkReadError.ChecksumMismatch => "its data is damaged (checksum mismatch)",
+                ChunkReadError.DecompressFailed => "its data is damaged (it does not decompress)",
+                _ => request.Error.ToString(),
+            };
+            WorldLog.Error("Streaming", $"{request.Chunk} ({BakeLayers.Describe(request.Layer)}) cannot be loaded: {reason}. The chunk is skipped. " +
+                                        $"Bake the world again to repair the archive: {Archive.Path}");
+        }
+
+        private System.Collections.Generic.HashSet<long> _reported;
+
+        /// <summary>DecompressJob result for a checksum mismatch.</summary>
+        private const int ChecksumFailed = -2;
 
         /// <inheritdoc/>
         public void Cancel(ChunkReadRequest request)
@@ -221,11 +295,20 @@ namespace LowPolyWorldbuilder.Streaming
             public int SourceLength;
             [NativeDisableUnsafePtrRestriction] public byte* Destination;
             public int DestinationLength;
+            public uint Checksum;
+            public bool CheckChecksum;
             public NativeArray<int> Result;
 
             public void Execute()
             {
-                // A cancelled or failed read leaves garbage; the length check in Lz4 and EndRead catch it.
+                // A damaged blob never reaches a decoder (NF-Q03); a cancelled or failed read leaves garbage, which the
+                // checksum, the length check in Lz4 and EndRead catch.
+                if (CheckChecksum && ChunkArchive.BlobChecksum(Source, SourceLength) != Checksum)
+                {
+                    Result[0] = ChecksumFailed;
+                    return;
+                }
+
                 Result[0] = Lz4.Decompress(Source, SourceLength, Destination, DestinationLength);
             }
         }

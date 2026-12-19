@@ -46,6 +46,10 @@ namespace LowPolyWorldbuilder.Editor.Core
 
             GUILayout.Label($"{world.Asset.name}: {world.Asset.Tiles.Count} tiles of {world.Asset.TileWorldSize:F0} m, voxel {world.Asset.VoxelSize:0.##} m");
             GUILayout.Label($"Bricks {context.Field.BrickCount:N0} ({context.Field.DenseBrickCount:N0} dense)");
+            if (context.IsLoading)
+            {
+                GUILayout.Label($"Loading terrain: {context.PendingTileCount:N0} tiles left");
+            }
             GUILayout.Label($"Sections {context.MeshView.ActiveSectionCount:N0}, triangles {context.MeshView.TriangleCount:N0}, pending {context.MeshView.PendingCount}");
             if (context.Foliage.Count > 0)
             {

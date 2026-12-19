@@ -203,11 +203,17 @@ namespace LowPolyWorldbuilder.Zones
         public IReadOnlyList<ZoneMapEntry> MapEntries => _mapEntries ??= BuildMapEntries();
 
         /// <summary>
+        /// The loaded world's floating origin (T-43), or null. Query positions are Unity space (what transforms report) and
+        /// are converted to the zones' world coordinates; <see cref="MapEntries"/> stay in world coordinates.
+        /// </summary>
+        public LowPolyWorldbuilder.Core.OriginFrame Origin { get; set; }
+
+        /// <summary>
         /// The share of each of <paramref name="zones"/> that shows at <paramref name="position"/> when the covering zones are
         /// stacked by priority: the highest-priority zone takes its weight, the next one takes its weight of what is left, and so
         /// on. Weights are continuous across feathered borders and never sum above 1. Used by <c>ZoneVolumeBlender</c>.
         /// </summary>
-        /// <param name="position">World position.</param>
+        /// <param name="position">Position in Unity space (see <see cref="Origin"/>).</param>
         /// <param name="zones">The zones to weigh.</param>
         /// <param name="result">Receives one weight per zone (at least <c>zones.Count</c> long); zones not covering the point get 0.</param>
         public unsafe void GetStackWeights(float3 position, IReadOnlyList<ZoneDefinition> zones, float[] result)
@@ -313,6 +319,7 @@ namespace LowPolyWorldbuilder.Zones
             }
 
             float best = float.MaxValue;
+            position = Origin != null ? Origin.ToWorld(position) : position;
             ShapeRef[] shapes = _zoneShapes[zone.Index];
             for (int i = 0; i < shapes.Length; i++)
             {
@@ -600,6 +607,7 @@ namespace LowPolyWorldbuilder.Zones
         /// </summary>
         private unsafe int Collect(float3 p, float margin, Candidate* buffer)
         {
+            p = Origin != null ? Origin.ToWorld(p) : p;
             if (!_cells.TryGetValue(Key((int)math.floor(p.x / CellSize), (int)math.floor(p.z / CellSize)), out ShapeRef[] cell))
             {
                 return 0;

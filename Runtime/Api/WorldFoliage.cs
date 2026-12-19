@@ -54,7 +54,15 @@ namespace LowPolyWorldbuilder
                 return 0;
             }
 
-            _world.FoliageLayer?.Query(position, radius, typeIndex, results);
+            // Instances are in world coordinates; positions in and out are Unity space (T-43).
+            _world.FoliageLayer?.Query(_world.Origin.Frame.ToWorld(position), radius, typeIndex, results);
+            for (int i = before; i < results.Count && !_world.Origin.Frame.IsIdentity; i++)
+            {
+                FoliageHit hit = results[i];
+                hit.Position = _world.Origin.Frame.ToUnity(hit.Position);
+                results[i] = hit;
+            }
+
             return results.Count - before;
         }
 

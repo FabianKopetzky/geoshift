@@ -78,7 +78,7 @@ namespace LowPolyWorldbuilder.Maps
         /// <summary>A fixed view size in pixels for offscreen use and tests; zero uses the laid-out size.</summary>
         public Vector2 ViewportOverride { get; set; }
 
-        /// <summary>Raised when the user clicks the map (not a drag), with the world (x, z) position.</summary>
+        /// <summary>Raised when the user clicks the map (not a drag), with the Unity-space (x, z) position (T-43: shifted by the floating origin).</summary>
         public event Action<float2> MapClicked;
 
         /// <summary>The world map supplying markers, the map asset and the zone overlay.</summary>
@@ -89,6 +89,7 @@ namespace LowPolyWorldbuilder.Maps
             {
                 _map = value;
                 _model.Asset = value?.Asset;
+                _model.Origin = value?.Origin;
                 Refresh(true);
             }
         }
@@ -455,7 +456,7 @@ namespace LowPolyWorldbuilder.Maps
             if (!_dragging)
             {
                 _model.ViewportSize = ViewSize();
-                MapClicked?.Invoke(_model.ScreenToWorld(e.localPosition));
+                MapClicked?.Invoke(_model.ScreenToUnity(e.localPosition));
             }
 
             _dragging = false;

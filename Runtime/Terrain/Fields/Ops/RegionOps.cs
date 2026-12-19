@@ -185,6 +185,7 @@ namespace LowPolyWorldbuilder.Terrain.Fields.Ops
             Aabb b = selection.Bounds;
             var min = (int3)math.floor(b.Min / field.VoxelSize) - 2;
             var max = (int3)math.ceil(b.Max / field.VoxelSize) + 2;
+            field.EnsureResidentVoxels(min, max);
             int3 size = max - min + 1;
             var clip = new RegionClipboard(scope, selection, min, size, field.VoxelSize);
             int i = 0;

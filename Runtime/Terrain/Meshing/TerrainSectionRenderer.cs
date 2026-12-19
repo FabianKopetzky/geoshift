@@ -11,7 +11,6 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
     public sealed class TerrainSectionRenderer
     {
         private static readonly int LodFadeId = Shader.PropertyToID("_LPW_LodFade");
-        private MaterialPropertyBlock _block;
         private bool _fading;
 
         /// <summary>Creates a renderer under <paramref name="parent"/>.</summary>
@@ -59,9 +58,10 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
 
         /// <summary>
         /// Sets the LOD cross-fade of this renderer (T-19): 0 off, f in (0, 1) fading in, -f fading out. A property block
-        /// is used only while fading (the renderer then leaves the SRP Batcher for those frames).
+        /// is used only while fading (the renderer then leaves the SRP Batcher for those frames). <paramref name="block"/> is
+        /// shared by the layer's renderers (the renderer copies its values), so fading allocates nothing (T-43).
         /// </summary>
-        internal void SetLodFade(float fade)
+        internal void SetLodFade(float fade, MaterialPropertyBlock block)
         {
             if (fade == 0f)
             {
@@ -74,9 +74,8 @@ namespace LowPolyWorldbuilder.Terrain.Meshing
                 return;
             }
 
-            _block ??= new MaterialPropertyBlock();
-            _block.SetFloat(LodFadeId, fade);
-            Renderer.SetPropertyBlock(_block);
+            block.SetFloat(LodFadeId, fade);
+            Renderer.SetPropertyBlock(block);
             _fading = true;
         }
 

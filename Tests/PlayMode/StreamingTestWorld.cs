@@ -40,11 +40,12 @@ namespace LowPolyWorldbuilder.Tests
 
         /// <summary>
         /// Generates hills (up to <paramref name="hills"/> m) over the rectangle, applies <paramref name="edit"/> (carving,
-        /// painting) and bakes them with <paramref name="lodLevels"/> terrain LODs (T-19).
+        /// painting) and bakes them with <paramref name="lodLevels"/> terrain LODs (T-19). <paramref name="centerTiles"/>
+        /// moves the rectangle by whole 128 m tiles (T-43: a world 20 km from the origin).
         /// </summary>
         public static StreamingTestWorld Create(float2 halfSize, float chunkSize = 64f, float hills = 40f, int caves = 0,
             Action<TerrainField, NativeScope> edit = null, int lodLevels = 1, float hillWavelength = 0f, int farTileChunks = 0, float voxelSize = 1f,
-            int brickCapacity = 1 << 16)
+            int brickCapacity = 1 << 16, int2 centerTiles = default)
         {
             string folder = Path.Combine(Path.GetTempPath(), "LPW_T17_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
@@ -75,7 +76,8 @@ namespace LowPolyWorldbuilder.Tests
                 {
                     IntAabb all = source.BrickBounds(voxelSize, field.BrickSize);
                     int2 brickHalf = (int2)math.ceil(halfSize / brickWorld);
-                    var bounds = new IntAabb(new int3(-brickHalf.x - 1, all.Min.y, -brickHalf.y - 1), new int3(brickHalf.x, all.Max.y, brickHalf.y));
+                    int3 shift = new int3(centerTiles.x * tileBricks, 0, centerTiles.y * tileBricks); // T-43: worlds far from the origin
+                    var bounds = new IntAabb(new int3(-brickHalf.x - 1, all.Min.y, -brickHalf.y - 1) + shift, new int3(brickHalf.x, all.Max.y, brickHalf.y) + shift);
                     FieldGenerator.Generate(field, source, bounds);
                     if (edit != null)
                     {
@@ -86,7 +88,7 @@ namespace LowPolyWorldbuilder.Tests
                     {
                         for (int x = -tileMax.x; x < tileMax.x; x++)
                         {
-                            extent.Tiles.Add(new int2(x, z));
+                            extent.Tiles.Add(new int2(x, z) + centerTiles);
                         }
                     }
 

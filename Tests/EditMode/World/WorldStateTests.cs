@@ -288,7 +288,7 @@ namespace LowPolyWorldbuilder.Tests
                 busy |= world.FoliageLayer != null && world.FoliageLayer.ReloadsInFlight > 0;
                 for (int l = 0; l < world.Streamer.LayerCount; l++)
                 {
-                    busy |= world.Streamer.GetQueueLength(l) > 0 || world.Streamer.CountInState(l, ChunkState.Loading) > 0 ||
+                    busy |= world.Streamer.IsScanPending(l) || world.Streamer.GetQueueLength(l) > 0 || world.Streamer.CountInState(l, ChunkState.Loading) > 0 ||
                             world.Streamer.CountInState(l, ChunkState.Ready) > 0;
                 }
 

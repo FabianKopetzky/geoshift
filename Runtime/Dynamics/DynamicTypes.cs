@@ -95,7 +95,10 @@ namespace LowPolyWorldbuilder.Dynamics
     /// <summary>Pool of spawned dynamic objects (DY-09). The default wraps the world's prefab pool; a game can replace it.</summary>
     public interface IWorldObjectPool
     {
-        /// <summary>An active instance of a prefab placed at a transform (null if the prefab is missing).</summary>
+        /// <summary>
+        /// An active instance of a prefab placed at a transform in Unity space (null if the prefab is missing). With a
+        /// shifted floating origin (T-43) the matrix is already relative to it.
+        /// </summary>
         GameObject Spawn(int prefab, in float4x4 localToWorld, int layer, int tag);
 
         /// <summary>Returns an instance.</summary>

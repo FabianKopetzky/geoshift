@@ -436,7 +436,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
                 {
                     if (active == 0)
                     {
-                        first = interests[i].Position;
+                        first = interests.WorldPosition(i);
                     }
 
                     active++;
@@ -468,7 +468,7 @@ namespace LowPolyWorldbuilder.Streaming.Layers
                     IInterestSource s = interests[i];
                     if (s.IsActive)
                     {
-                        float2 p = s.Position.xz;
+                        float2 p = interests.WorldPosition(s).xz;
                         float2 d = math.max(math.max(tile.Rect.xy - p, p - tile.Rect.zw), 0f);
                         inRange = math.lengthsq(d) <= far2;
                     }
