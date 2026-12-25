@@ -4,6 +4,8 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-25
+
 ### T-45 · Package and releases
 - Geoshift is now a Unity package, `com.fabiankopetzky.geoshift`. The source stays in `Assets/LowPolyWorldbuilder`;
   `release.cmd` (or `./release.ps1`) builds the package from the last commit, checks it and publishes it to the Git
