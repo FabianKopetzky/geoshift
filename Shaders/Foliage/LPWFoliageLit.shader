@@ -4,7 +4,8 @@
 // because BRG draws have no per-object probe data. Wind (T-27): Shaders/Include/LPWWind.hlsl moves vertices in every pass
 // when _WindMode is not None (a uniform branch; types without wind skip the wind code). Ground colour (T-28, FO-35): with
 // _GroundBlend above 0 the base of the mesh blends toward the palette colour of the ground material, whose index the
-// renderer stores in the alpha of _LPWInstanceTint.
+// renderer stores in the alpha of _LPWInstanceTint. _ALPHATEST_ON must stay multi_compile: only materials converted at
+// runtime set it, so a build would strip a shader_feature and draw cutout foliage with a black background (T28-10).
 Shader "Geoshift/FoliageLit"
 {
     Properties
@@ -144,7 +145,7 @@ Shader "Geoshift/FoliageLit"
 
             #pragma multi_compile _ DOTS_INSTANCING_ON
             #pragma multi_compile_instancing
-            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma multi_compile_local_fragment _ _ALPHATEST_ON
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _LIGHT_LAYERS
@@ -242,7 +243,7 @@ Shader "Geoshift/FoliageLit"
             #pragma fragment ShadowFrag
             #pragma multi_compile _ DOTS_INSTANCING_ON
             #pragma multi_compile_instancing
-            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma multi_compile_local_fragment _ _ALPHATEST_ON
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
@@ -302,7 +303,7 @@ Shader "Geoshift/FoliageLit"
             #pragma fragment DepthFrag
             #pragma multi_compile _ DOTS_INSTANCING_ON
             #pragma multi_compile_instancing
-            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma multi_compile_local_fragment _ _ALPHATEST_ON
 
             struct Attributes
             {
@@ -347,7 +348,7 @@ Shader "Geoshift/FoliageLit"
             #pragma fragment DepthNormalsFrag
             #pragma multi_compile _ DOTS_INSTANCING_ON
             #pragma multi_compile_instancing
-            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma multi_compile_local_fragment _ _ALPHATEST_ON
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
 
             struct Attributes

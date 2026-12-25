@@ -219,6 +219,18 @@ namespace LowPolyWorldbuilder.Tests
         }
 
         [Test]
+        public void AlphaClipVariantsAreNotStrippedFromBuilds()
+        {
+            // Only materials converted at runtime enable the keyword, so a shader_feature variant would be missing in players (T28-10).
+            string source = File.ReadAllText(AssetDatabase.GetAssetPath(WorldResources.Load().FoliageShader));
+            Assert.That(source, Does.Not.Match(@"#pragma\s+shader_feature\w*[^\r\n]*_ALPHATEST_ON"));
+            int passes = System.Text.RegularExpressions.Regex.Matches(source, @"\bHLSLPROGRAM\b").Count;
+            int declared = System.Text.RegularExpressions.Regex.Matches(source, @"#pragma\s+multi_compile\w*[^\r\n]*_ALPHATEST_ON").Count;
+            Assert.That(passes, Is.GreaterThan(0));
+            Assert.That(declared, Is.EqualTo(passes), "every pass clips");
+        }
+
+        [Test]
         public void PackFoliageDrawsThroughTheBatchRendererGroup()
         {
             if (!FoliagePackAssets.Available)

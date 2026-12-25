@@ -1571,6 +1571,12 @@ without clipping, so the pack's grass cards drew their transparent texels as a d
 T-28 captures). It is now converted with `_ALPHATEST_ON` and a cutoff of 0.5; alpha-tested sources keep their cutoff.
 Sorted transparency is not supported for foliage (BRG, thousands of instances).
 
+### T28-10 · Alpha clip is a `multi_compile`, not a `shader_feature` (T28-9 fix)
+`_ALPHATEST_ON` was a `shader_feature` in `LPWFoliageLit`. It is enabled only on materials converted at runtime, which a
+build cannot see, so players had no clip variant and drew grass cards with a black background (the editor compiles
+missing variants on demand). It is now `multi_compile_local_fragment` in all four passes: twice the fragment variants
+of this shader in a build, no runtime cost.
+
 ### T28-8 · Tree colliders move to T-29
 Product owner, 2026-12-12: foliage colliders (FO-12, scheduled in T-46) are built in T-29 together with the pooled
 collider proxies for placed objects. A note in the T-27 handoff named FO-35 for them by mistake.

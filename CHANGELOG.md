@@ -4,6 +4,11 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-28 fix · Foliage transparency in player builds
+- Grass and other cutout foliage no longer has a black background in builds: the alpha clip variants of
+  `Geoshift/FoliageLit` were stripped because only materials converted at runtime use them. The same fix covers
+  instanced objects with cutout materials. **How to use:** nothing to set up; build the player again.
+
 ### T-43 · Performance hardening and large-world support
 - **Floating origin** (WA-09): `world.Origin.Shift(delta)` moves Unity's origin through the world, so a player who
   travelled far stays near Unity's origin with full precision (no vertex jitter, stable physics). Terrain, collision,
