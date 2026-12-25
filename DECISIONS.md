@@ -2542,6 +2542,47 @@ terrain around the Scene view. Unity's own `OpenScene` of the reference scene ta
   world's terrain, foliage and objects). The editor audit adds a shadow-casting sun, as in the player.
 - `ReferenceWorldBenchmark.PlayerFromCommandLine` builds and runs only the player, for iterating on runtime costs.
 
+## T-45
+
+### T45-1 · The source stays in `Assets`; the package is built from it
+The ticket moves the folder to `Packages/`. Instead `release.ps1` assembles the package from the last commit. The demo
+scenes, their builders, the benchmarks and the tests keep working in the development project, and nothing moves for the
+existing world data. GUIDs and assembly names are the same in both forms.
+
+### T45-2 · Package ID and distribution (product owner, 2026-12-25)
+`com.fabiankopetzky.geoshift`, published to a local Git repository (`geoshift-releases/geoshift.git` next to the Unity
+project), one commit and tag per version, plus a `.tgz`. Projects install it by `file:///` Git URL. Each project stays on
+its commit (`packages-lock.json`) until it is updated.
+
+### T45-3 · Minimum editor 6000.6, not 6000.0
+Mathematics is an engine module and Burst a shim there (T00-1), so the asmdefs do not fit older editors, and only
+6000.6.6f1 is tested. AI Navigation is not listed: nothing uses it before T-48.
+
+### T45-4 · Compatibility gate
+A release is compared with the previous one: asset GUIDs, shader names and properties, and the output of `ApiSurface`
+(runtime API, serialized fields and enum values of both assemblies, members that implementers must provide). A removal or
+change stops the release unless `-AllowBreaking` is given, which raises the minor version (major from 1.0.0 on). Other
+public editor members are only listed. Behaviour changes with the same names are not detected; the tests and the update of
+worlds made with the previous release cover part of that. `[MovedFrom]` is not understood: such moves count as breaking.
+
+### T45-5 · Bake data belongs to one tool version
+The bake manifest and the Play Mode fingerprint contain the package version. After an update everything is baked once.
+Before, a changed mesher would have kept old chunks, because only the source data was hashed.
+
+### T45-6 · The build sets BatchRendererGroup Variants to Keep All
+T24-1 set this by hand in the development project only. A new project strips the variants and foliage is invisible in
+players. `BuildRequirements` sets it when a build contains a world and logs that. There is no public setter, so it goes
+through the serialized property; `PackageTests` fails if Unity renames it.
+
+### T45-7 · Tests that depended on this project's settings
+Found by running the suite in an empty project: `WorldSceneTests` needed *Domain Reload* off (it sets it itself now), and
+`CutawayRenderTests` compared the first draw after shader compilation, which has wrong colours with an empty shader cache
+(it renders once before comparing now; BACKLOG).
+
+### T45-8 · Development menus and reports
+*Window > Geoshift > Development* is compiled out of the package (`GEOSHIFT_PACKAGE`, a version define on the package
+itself), because those commands write into the tool folder. Benchmark reports of an installed package go to `Logs/LPW`.
+
 ## Rename
 
 ### R-1 · Product name Geoshift (product owner, 2026-12-15)

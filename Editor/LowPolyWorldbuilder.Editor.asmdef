@@ -17,6 +17,12 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.fabiankopetzky.geoshift",
+            "expression": "",
+            "define": "GEOSHIFT_PACKAGE"
+        }
+    ],
     "noEngineReferences": false
 }

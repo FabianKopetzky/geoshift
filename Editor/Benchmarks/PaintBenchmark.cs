@@ -23,7 +23,9 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const uint Seed = 20261207u;
 
         /// <summary>Runs the benchmark and writes the report.</summary>
+#if !GEOSHIFT_PACKAGE
         [MenuItem("Window/Geoshift/Development/Run Paint Benchmark (T-14)")]
+#endif
         public static void RunAndReport()
         {
             var sw = Stopwatch.StartNew();
@@ -122,7 +124,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             sb.AppendLine();
             sb.AppendLine(string.Format(ci, "Unity {0}, {1}, {2}.", UnityEngine.Application.unityVersion,
                 UnityEngine.SystemInfo.processorType.Trim(), DateTime.Now.ToString("yyyy-MM-dd", ci)));
-            string folder = PackagePaths.GetToolPath("Docs/Benchmarks");
+            string folder = PackagePaths.BenchmarkFolder;
             Directory.CreateDirectory(folder);
             string path = folder + "/T-14_Paint.md";
             File.WriteAllText(path, sb.ToString().Replace("\r\n", "\n"));

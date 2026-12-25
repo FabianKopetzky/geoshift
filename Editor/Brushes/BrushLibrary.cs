@@ -88,7 +88,9 @@ namespace LowPolyWorldbuilder.Editor.Brushes
         }
 
         /// <summary>Creates or updates the default brush assets. Menu entry and batch-mode entry point.</summary>
+#if !GEOSHIFT_PACKAGE
         [MenuItem("Window/Geoshift/Development/Rebuild Default Brushes")]
+#endif
         public static void CreateDefaultAssets()
         {
             string folder = PackagePaths.GetToolPath(LibraryFolder);

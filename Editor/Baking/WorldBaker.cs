@@ -87,7 +87,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
     {
         private const string ManifestFile = "manifest.bin";
         private const uint ManifestMagic = 0x4D57504C; // "LPWM"
-        private const int ManifestVersion = 4; // 3: per-chunk cost statistics (T-41); 4: terrain blob v4, three seam materials
+        private const int ManifestVersion = 5; // 3: per-chunk cost statistics (T-41); 4: terrain blob v4, three seam materials; 5: tool version (T-45)
 
         private readonly BakeContext _context;
         private readonly IReadOnlyList<IBakeStep> _steps;
@@ -652,6 +652,12 @@ namespace LowPolyWorldbuilder.Editor.Baking
                         return;
                     }
 
+                    // Another tool version may mesh or pack differently from the same source: bake everything once (T45-5).
+                    if (reader.ReadString() != PackagePaths.ToolVersion)
+                    {
+                        return;
+                    }
+
                     _archiveInSync = reader.ReadBoolean();
                     int count = reader.ReadInt32();
                     for (int i = 0; i < count; i++)
@@ -702,6 +708,7 @@ namespace LowPolyWorldbuilder.Editor.Baking
             {
                 writer.Write(ManifestMagic);
                 writer.Write(ManifestVersion);
+                writer.Write(PackagePaths.ToolVersion);
                 writer.Write(_archiveInSync);
                 writer.Write(keys.Count);
                 foreach ((int layer, ChunkCoord chunk) in keys)

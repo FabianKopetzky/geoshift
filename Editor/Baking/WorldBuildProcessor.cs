@@ -36,7 +36,13 @@ namespace LowPolyWorldbuilder.Editor.Baking
                 scenes = EnabledBuildScenes();
             }
 
-            foreach (WorldAsset world in WorldsUsedBy(scenes))
+            List<WorldAsset> worlds = WorldsUsedBy(scenes);
+            if (worlds.Count > 0 && BuildRequirements.KeepInstancingVariants())
+            {
+                WorldLog.Info("Build", "Set Project Settings > Graphics > BatchRendererGroup Variants to Keep All: without it, foliage and instanced objects are invisible in builds.");
+            }
+
+            foreach (WorldAsset world in worlds)
             {
                 string archive = PrepareArchive(world, WorldEditorSettings.instance.BakeOnBuild);
                 buildPlayerContext.AddAdditionalPathToStreamingAssets(archive, PlayerArchivePath(world));

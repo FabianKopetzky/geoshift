@@ -21,7 +21,7 @@ namespace LowPolyWorldbuilder.Tests
     /// <summary>T-27: the wind system (zones, CPU sampler, shader data), wind materials and the rock-and-tree render check.</summary>
     public class WindTests
     {
-        private const string SubgraphPath = "Assets/LowPolyWorldbuilder/Shaders/Include/LPW Wind.shadersubgraph";
+        private static string SubgraphPath => PackagePaths.GetToolPath("Shaders/Include/LPW Wind.shadersubgraph");
 
         private readonly List<UnityEngine.Object> _destroy = new List<UnityEngine.Object>();
         private readonly List<IDisposable> _dispose = new List<IDisposable>();

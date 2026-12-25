@@ -9,6 +9,25 @@ namespace LowPolyWorldbuilder.Editor
         /// <summary>Product name as shown in window titles.</summary>
         public const string Product = "Geoshift";
 
+        /// <summary>Package updates (T-45).</summary>
+        public static class Package
+        {
+            /// <summary>Shown when the package was not installed from a Git URL.</summary>
+            public const string NotFromGit = "Geoshift was not installed from a Git URL. Update it in the Package Manager.";
+
+            /// <summary>Dialog button.</summary>
+            public const string Ok = "OK";
+
+            /// <summary>The update failed ({0} = reason).</summary>
+            public const string Failed = "Update failed: {0}";
+
+            /// <summary>No newer release ({0} = version).</summary>
+            public const string UpToDate = "Already the newest version ({0}).";
+
+            /// <summary>Updated ({0} = old, {1} = new version).</summary>
+            public const string Updated = "Updated from {0} to {1}. The next bake rebuilds the whole world once.";
+        }
+
         /// <summary>The World window.</summary>
         public static class World
         {

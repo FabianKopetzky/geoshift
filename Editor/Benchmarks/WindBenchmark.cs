@@ -47,7 +47,9 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         }
 
         /// <summary>Creates the world, bakes, builds and runs the player and writes the report. True on success.</summary>
+#if !GEOSHIFT_PACKAGE
         [MenuItem("Window/Geoshift/Development/Run Wind Benchmark (T-27)")]
+#endif
         public static bool Run()
         {
             if (!FoliagePackAssets.Available)

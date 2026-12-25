@@ -203,6 +203,7 @@ namespace LowPolyWorldbuilder.Tests
         {
             long meshed = _view.TotalSectionsMeshed;
             yield return null;
+            Capture("T-15_Warmup"); // with an empty shader cache, the first draw after compiling has wrong colours (T45-7)
             Color32[] normal = Capture("T-15_Normal");
             Assert.That(Sandy(normal), Is.LessThan(0.02f), "The cave is hidden under the ground");
 

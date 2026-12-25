@@ -6,8 +6,8 @@ namespace LowPolyWorldbuilder.Core
     /// </summary>
     public static class PackagePaths
     {
-        /// <summary>Planned Unity package name, used once the tool is converted to a package (T-45).</summary>
-        public const string PackageName = "com.yourcompany.lowpolyworldbuilder";
+        /// <summary>Unity package name (T-45). Projects reference the package by it, so it never changes.</summary>
+        public const string PackageName = "com.fabiankopetzky.geoshift";
 
         /// <summary>Name of the runtime assembly. Used to locate the tool root in the editor.</summary>
         public const string RuntimeAssemblyName = "LowPolyWorldbuilder.Runtime";
@@ -21,7 +21,7 @@ namespace LowPolyWorldbuilder.Core
 #if UNITY_EDITOR
         /// <summary>
         /// Project-relative root folder of the tool, for example <c>Assets/LowPolyWorldbuilder</c> or
-        /// <c>Packages/com.yourcompany.lowpolyworldbuilder</c>. Editor only. Returns null if it cannot be resolved.
+        /// <c>Packages/com.fabiankopetzky.geoshift</c>. Editor only. Returns null if it cannot be resolved.
         /// </summary>
         public static string ToolRoot
         {
@@ -66,9 +66,46 @@ namespace LowPolyWorldbuilder.Core
         {
             get
             {
+                var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(PackagePaths).Assembly);
+                if (package != null)
+                {
+                    return package.resolvedPath.Replace('\\', '/');
+                }
+
                 string root = ToolRoot;
                 return root == null ? null : System.IO.Path.GetFullPath(root).Replace('\\', '/');
             }
+        }
+
+        /// <summary>True if the tool is installed as a package (read-only), false if it is a folder under <c>Assets</c>. Editor only.</summary>
+        public static bool IsPackage => UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(PackagePaths).Assembly) != null;
+
+        /// <summary>The tool's version from <c>package.json</c>, for example <c>0.1.0</c> (empty if unknown). Editor only.</summary>
+        public static string ToolVersion
+        {
+            get
+            {
+                var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(PackagePaths).Assembly);
+                if (package != null)
+                {
+                    return package.version;
+                }
+
+                string file = ToolRootFullPath + "/package.json";
+                return System.IO.File.Exists(file) ? UnityEngine.JsonUtility.FromJson<Manifest>(System.IO.File.ReadAllText(file)).version ?? "" : "";
+            }
+        }
+
+        /// <summary>
+        /// Folder benchmark reports are written to: <c>Docs/Benchmarks</c> of the tool, or <c>Logs/LPW/Benchmarks</c> of the
+        /// project when the tool is a (read-only) package. Editor only.
+        /// </summary>
+        public static string BenchmarkFolder => IsPackage ? "Logs/LPW/Benchmarks" : GetToolPath("Docs/Benchmarks");
+
+        [System.Serializable]
+        private struct Manifest
+        {
+            public string version;
         }
 #endif
     }

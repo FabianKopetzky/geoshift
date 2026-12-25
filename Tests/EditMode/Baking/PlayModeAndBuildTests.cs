@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using LowPolyWorldbuilder.Baking;
 using LowPolyWorldbuilder.Editor.Baking;
 using LowPolyWorldbuilder.Editor.Benchmarks;
@@ -146,6 +147,11 @@ namespace LowPolyWorldbuilder.Tests
             }
 
             // Discovery: the sample processor runs only when switched on.
+            if (!TypeCache.GetTypesDerivedFrom<IWorldBakeProcessor>().Any(t => t.Name == "ChunkStatisticsBakeProcessor"))
+            {
+                Assert.Ignore("The bake processor sample is not imported.");
+            }
+
             bool before = EditorPrefs.GetBool("LowPolyWorldbuilder.Samples.ChunkStatisticsBakeProcessor", false);
             try
             {

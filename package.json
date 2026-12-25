@@ -1,0 +1,44 @@
+{
+  "name": "com.fabiankopetzky.geoshift",
+  "version": "0.1.0",
+  "displayName": "Geoshift",
+  "description": "Build and ship volumetric low poly open worlds in URP: sculpt one seamless world with caves and overhangs in the editor, paint terrain and foliage, bake it, and stream it at runtime through one API.",
+  "unity": "6000.6",
+  "author": {
+    "name": "Fabian Kopetzky"
+  },
+  "keywords": [
+    "terrain",
+    "low poly",
+    "open world",
+    "streaming",
+    "foliage"
+  ],
+  "dependencies": {
+    "com.unity.burst": "2.0.0",
+    "com.unity.collections": "6.6.0",
+    "com.unity.render-pipelines.universal": "17.6.0",
+    "com.unity.shadergraph": "17.6.0",
+    "com.unity.ugui": "2.6.0",
+    "com.unity.modules.audio": "1.0.0",
+    "com.unity.modules.imageconversion": "1.0.0",
+    "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.jsonserialize": "1.0.0",
+    "com.unity.modules.particlesystem": "1.0.0",
+    "com.unity.modules.physics": "1.0.0",
+    "com.unity.modules.ui": "1.0.0",
+    "com.unity.modules.uielements": "1.0.0"
+  },
+  "samples": [
+    {
+      "displayName": "Demo Scenes",
+      "description": "Small scenes that show terrain, caves, cliffs, sculpting and storage, one per feature.",
+      "path": "Samples~/DemoScenes"
+    },
+    {
+      "displayName": "Bake Processor",
+      "description": "A custom bake processor that logs statistics for every chunk (Tools > Geoshift > Samples).",
+      "path": "Samples~/BakeProcessor"
+    }
+  ]
+}

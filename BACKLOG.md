@@ -257,3 +257,11 @@ Things noticed outside the current ticket's scope. Each item names where it came
 - (T-43, NF-P01) One steady frame per reference player run spends 2.3 to 12.6 ms in the dynamics unload policies
   (`DynamicsSystem.Tick`, `LastTickPhases.y`), with 200 rigidbodies and nothing loading. Find which policy action
   (freeze, resume, respawn) runs then; it may also be the thread being preempted.
+- (T-45) With an empty shader cache, the first draw of the terrain shader right after it compiled has wrong colours (one
+  draw, random colour, right again within the same frame; seen in batch mode, 6000.6.6f1). Cause inside Unity unknown;
+  not checked whether a player's first frame is affected.
+- (T-45) `run_tests.ps1` still uses `Start-Process -Wait`, which can hang on helper processes Unity leaves running. Use
+  `WaitForExit` as `release.ps1` does.
+- (T-45) Support for editors older than 6000.6 (several projects use 6000.3): needs a `Unity.Mathematics` reference and
+  package dependency there, and a test run per editor version.
+- (T-45) The manual in the package is a short page; the full one is T-44, which is still open.

@@ -16,24 +16,37 @@ namespace LowPolyWorldbuilder.Tests
     /// </summary>
     public class DemoSceneSmokeTests
     {
+        /// <summary>Where the Package Manager imports the samples (T-45).</summary>
+        private const string ImportedSamples = "Assets/Samples/Geoshift";
+
         private static IEnumerable<string> DemoScenes()
         {
-            string root = PackagePaths.ToolRoot;
-            if (root == null)
+            foreach (string folder in new[] { PackagePaths.ToolRoot + "/Samples/Tickets", ImportedSamples })
             {
-                yield break;
+                if (!PackagePaths.IsPackage != (folder != ImportedSamples) || !Directory.Exists(folder))
+                {
+                    continue;
+                }
+
+                foreach (string file in Directory.GetFiles(folder, "T-*.unity", SearchOption.AllDirectories))
+                {
+                    yield return file.Replace('\\', '/');
+                }
+            }
+        }
+
+        /// <summary>Path of a demo scene, in the tool folder or among the imported package samples; null if it is not there.</summary>
+        internal static string FindScene(string name)
+        {
+            foreach (string path in DemoScenes())
+            {
+                if (Path.GetFileNameWithoutExtension(path) == name)
+                {
+                    return path;
+                }
             }
 
-            string folder = Path.Combine(PackagePaths.ToolRootFullPath, "Samples", "Tickets");
-            if (!Directory.Exists(folder))
-            {
-                yield break;
-            }
-
-            foreach (string file in Directory.GetFiles(folder, "*.unity", SearchOption.AllDirectories))
-            {
-                yield return root + "/" + file.Replace('\\', '/').Substring(PackagePaths.ToolRootFullPath.Length + 1);
-            }
+            return null;
         }
 
         [UnityTest]

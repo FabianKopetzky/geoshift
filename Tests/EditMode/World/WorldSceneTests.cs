@@ -22,9 +22,17 @@ namespace LowPolyWorldbuilder.Tests
         private const string Folder = "Assets/LPWTestTemp7";
         private const string ScenePath = Folder + "/SceneWorld.unity";
 
+        private bool _playModeOptionsEnabled;
+        private EnterPlayModeOptions _playModeOptions;
+
         [SetUp]
         public void SetUp()
         {
+            // The Play Mode tests keep state in locals, so they need Play Mode without a domain reload in any project.
+            _playModeOptionsEnabled = EditorSettings.enterPlayModeOptionsEnabled;
+            _playModeOptions = EditorSettings.enterPlayModeOptions;
+            EditorSettings.enterPlayModeOptionsEnabled = true;
+            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             AssetDatabase.DeleteAsset(Folder);
         }
@@ -32,6 +40,8 @@ namespace LowPolyWorldbuilder.Tests
         [TearDown]
         public void TearDown()
         {
+            EditorSettings.enterPlayModeOptionsEnabled = _playModeOptionsEnabled;
+            EditorSettings.enterPlayModeOptions = _playModeOptions;
             EditorWorldHost.ReleaseAll();
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             AssetDatabase.DeleteAsset(Folder);
@@ -153,7 +163,7 @@ namespace LowPolyWorldbuilder.Tests
         [UnityTest]
         public IEnumerator UnsavedEditsSurvivePlayMode()
         {
-            // Regression: with domain reload disabled (this project's Enter Play Mode Options), no reload saved the
+            // Regression: with domain reload disabled (Enter Play Mode Options), no reload saved the
             // world, and Play Mode released the editor copy of a streamed world, so unsaved foliage was lost.
             WorldEditorSettings settings = WorldEditorSettings.instance;
             bool stream = settings.StreamWorldScenes, bake = settings.BakeBeforePlayMode;

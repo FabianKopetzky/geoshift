@@ -18,7 +18,12 @@ namespace LowPolyWorldbuilder.Tests
         [UnityTest]
         public IEnumerator CarvingDemoHolds60Fps()
         {
-            string scene = PackagePaths.ToolRoot + "/Samples/Tickets/T-04/T-04_IncrementalRemesh.unity";
+            string scene = DemoSceneSmokeTests.FindScene("T-04_IncrementalRemesh");
+            if (scene == null)
+            {
+                Assert.Ignore("The demo scenes sample is not imported.");
+            }
+
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
                 scene, new LoadSceneParameters(LoadSceneMode.Single));
 

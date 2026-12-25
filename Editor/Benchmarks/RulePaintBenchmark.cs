@@ -24,7 +24,9 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const uint Seed = 20261207u;
 
         /// <summary>Runs the benchmark and writes the report.</summary>
+#if !GEOSHIFT_PACKAGE
         [MenuItem("Window/Geoshift/Development/Run Rule Paint Benchmark (T-40)")]
+#endif
         public static void RunAndReport()
         {
             var ci = CultureInfo.InvariantCulture;
@@ -65,7 +67,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                     sb.AppendLine("Enclosure rays are cast only for voxels that every other condition of an enclosure rule already accepts, and once per voxel.");
                     sb.AppendLine();
                     sb.AppendLine(string.Format(ci, "Unity {0}, {1}, {2}.", Application.unityVersion, SystemInfo.processorType.Trim(), DateTime.Now.ToString("yyyy-MM-dd", ci)));
-                    string folder = PackagePaths.GetToolPath("Docs/Benchmarks");
+                    string folder = PackagePaths.BenchmarkFolder;
                     Directory.CreateDirectory(folder);
                     string path = folder + "/T-40_RulePaint.md";
                     File.WriteAllText(path, sb.ToString().Replace("\r\n", "\n"));

@@ -4,6 +4,22 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-45 · Package and releases
+- Geoshift is now a Unity package, `com.fabiankopetzky.geoshift`. The source stays in `Assets/LowPolyWorldbuilder`;
+  `release.cmd` (or `./release.ps1`) builds the package from the last commit, checks it and publishes it to the Git
+  repository `geoshift-releases/geoshift.git` next to the Unity project.
+- A release stops if it would break projects using the previous one: removed assets or changed GUIDs, runtime API,
+  serialized fields, enum values, shader names and properties. It also opens and bakes worlds made with the previous
+  release, runs the tests against the installed package, and builds and runs a player.
+- *Tools > Geoshift > Update Package* (only in the package) installs the newest release.
+- Builds with a world set *Project Settings > Graphics > BatchRendererGroup Variants* to *Keep All*, so foliage is
+  visible in projects that never changed that setting.
+- After a tool update, the next bake rebuilds the whole world once instead of reusing data of the old version.
+
+**How to use:** commit, double-click `release.cmd`, and wait for "Released Geoshift x.y.z". In the other project, choose
+*Install package from git URL* in the Package Manager once and enter the printed URL; later, *Tools > Geoshift > Update
+Package*. See `Documentation/index.md` for updating and `README.md` for the options of the release script.
+
 ### T-28 fix · Foliage transparency in player builds
 - Grass and other cutout foliage no longer has a black background in builds: the alpha clip variants of
   `Geoshift/FoliageLit` were stripped because only materials converted at runtime use them. The same fix covers
