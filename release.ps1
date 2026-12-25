@@ -256,7 +256,10 @@ function Invoke-Tests([string]$platform, [string]$filter) {
     $bad = [int]$run.failed -gt 0 -or [int]$run.total -eq 0
     Say "$id`: $($run.passed) passed, $($run.failed) failed, $($run.skipped) skipped" ($bad ? 'Red' : 'Green')
     if ($bad) {
-        $names = $doc.SelectNodes("//test-case[@result='Failed']") | ForEach-Object { "  $($_.fullname): $($_.failure.message.'#cdata-section')" }
+        $names = $doc.SelectNodes("//test-case[@result='Failed']") | ForEach-Object {
+            $message = "$($_.failure.message.'#cdata-section')".Trim()
+            "  $($_.fullname): $($message.Length -gt 600 ? $message.Substring(0, 600) + ' ...' : $message)"
+        }
         throw "$platform tests failed (see $xml):`n$($names -join "`n")"
     }
 }

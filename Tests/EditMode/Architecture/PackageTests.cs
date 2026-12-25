@@ -29,10 +29,16 @@ namespace LowPolyWorldbuilder.Tests
         public void WritesTheApiSurface()
         {
             List<string> lines = ApiSurface.Read(typeof(WorldManager).Assembly.Location, typeof(WorldBuildProcessor).Assembly.Location);
-            string text = string.Join("\n", lines);
-            StringAssert.Contains("|T|LowPolyWorldbuilder.WorldManager", text);
-            StringAssert.Contains("|S|LowPolyWorldbuilder.WorldBootstrap._world : LowPolyWorldbuilder.WorldAsset", text);
-            StringAssert.Contains("|E|LowPolyWorldbuilder.Streaming.WorldContainerMode.AdditiveScene=", text);
+            foreach (string expected in new[]
+                     {
+                         "LowPolyWorldbuilder.Runtime|T|LowPolyWorldbuilder.WorldManager",
+                         "LowPolyWorldbuilder.Runtime|S|LowPolyWorldbuilder.WorldBootstrap._world : LowPolyWorldbuilder.WorldAsset",
+                         "LowPolyWorldbuilder.Runtime|E|LowPolyWorldbuilder.Streaming.WorldContainerMode.AdditiveScene=0",
+                     })
+            {
+                Assert.That(lines.Contains(expected), "the list contains " + expected);
+            }
+
             Assert.That(lines.Any(l => l.Contains("|I|") && l.Contains("IWorldBakeProcessor.OnChunkBaked")), "interface members are marked");
 
             string path = Environment.GetEnvironmentVariable(SurfaceVariable);
@@ -42,7 +48,7 @@ namespace LowPolyWorldbuilder.Tests
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".");
-            File.WriteAllText(path, text + "\n");
+            File.WriteAllText(path, string.Join("\n", lines) + "\n");
         }
 
         [Test]
