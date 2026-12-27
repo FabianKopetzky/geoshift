@@ -50,6 +50,16 @@ Status per ticket. "Done" means the agent's review gate passed; "Approved" means
 | T-43 | Performance hardening and large-world support | Done | Full suite EditMode 427/427, PlayMode 54 passed, 4 skipped (Explicit audits pass when run by filter); reference world benchmark Docs/Benchmarks/T-43_ReferenceWorld.md; PERFORMANCE.md; 0 warnings. **A world shifted by 20 km has 7.6 µm vertex error and 0.16 mm physics drift, nothing reloads; a damaged chunk logs one error and is skipped; NF-P02 to NF-P05, NF-P08, BK-09 (incremental 3.83 s, full 58.9 s), NF-Q03, NF-Q04 pass. Approved exceptions (product owner 2026-12-19): NF-P01 (avg 0.59 ms, p99 0.97 ms, 0.8 % of steady frames above 1 ms), NF-P06 open time (Unity's scene load of 20,000 prefabs), NF-P07/RT-13 streaming spikes (worst 5.2 ms).** Decisions T43-1 to T43-15. Manual: Window > Geoshift > Development > Run Reference World Benchmark (T-43) |
 | T-45 | Package conversion and release readiness | Done, IL2CPP open | Empty 6000.6.6f1 project, package installed by Git URL: EditMode 431/431, PlayMode 53 passed, 5 skipped (need benchmark worlds), 0 warnings; Mono player builds, runs and streams, instanced alpha clip variants in all four passes. **Not passed: the IL2CPP build.** This PC's Visual Studio lacks its installer component, so Unity finds no C++ toolchain; repair it, then run `./release.ps1 -CheckOnly -Il2Cpp`. Done before T-44 at the product owner's request (2026-12-25), so the manual is one page. Decisions T45-1 to T45-8. Manual: `release.cmd` |
 
+## Before the Asset Store
+Upload format: the classic asset, `Geoshift-x.y.z.unitypackage` (DECISIONS T45-9).
+
+- [ ] **Licence:** `LICENSE.md` is a placeholder that grants no licence. It ships in the Git package, not in the classic
+  asset. Decide on the text before anyone else gets the package.
+- [ ] **IL2CPP build:** untested. Repair Visual Studio's C++ tools on this PC, then run `./release.ps1 -CheckOnly -Il2Cpp`
+  (add `-AllowBreaking` while the next release has breaking changes).
+- [ ] **Bake processor sample:** only in the Git package, because in a classic asset it would run in every bake. Decide
+  whether the asset gets it in a form that is off by default, or leaves it out.
+
 ## Next session
 **T-24 to T-43 are done (awaiting product owner review).** Full suite at the end of the 2026-12-19 session (after
 T-43): EditMode 427/427, PlayMode 54 passed, 4 skipped (the 3 Explicit audits, run filtered: pass), 0 warnings. Next: **T-44** (T-45 was done first; only its IL2CPP check is open).
