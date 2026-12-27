@@ -1,6 +1,6 @@
 {
   "name": "com.fabiankopetzky.geoshift",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Geoshift",
   "description": "Build and ship volumetric low poly open worlds in URP: sculpt one seamless world with caves and overhangs in the editor, paint terrain and foliage, bake it, and stream it at runtime through one API.",
   "unity": "6000.6",

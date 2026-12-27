@@ -4,6 +4,8 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 ### T-45 follow-up · Clean releases and classic asset
 - Releases contain no development files any more: no benchmarks and *Development* menu, benchmark and trace recorders,
   tests, ticket demo scenes or developer notes. **Breaking** for projects that used one of them.
