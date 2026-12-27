@@ -31,6 +31,10 @@ namespace LowPolyWorldbuilder.Tests
 
         private static readonly Aabb Everywhere = new Aabb(new float3(-1e6f), new float3(1e6f));
 
+        // One step of the stored positions (128 m tiles): an instance on a region's edge may be rounded just outside. The layout
+        // depends on the type's GUID, which is new in every run.
+        private const float PositionStep = 128f / 65535f;
+
         [SetUp]
         public void SetUp()
         {
@@ -157,7 +161,7 @@ namespace LowPolyWorldbuilder.Tests
             int outside = 0, inPolygon = 0, inBox = 0;
             ForEach(grid, (p, inst) =>
             {
-                outside += buffer.AsSet().ContainsAny(p) ? 0 : 1;
+                outside += buffer.AsSet().ContainsAnyNear(p, PositionStep) ? 0 : 1;
                 inPolygon += p.x < -19f && p.z < -19f ? 1 : 0;
                 inBox += p.x > 10f ? 1 : 0;
             });
@@ -189,7 +193,7 @@ namespace LowPolyWorldbuilder.Tests
             _dispose.Add(buffer);
             buffer.Add(polygon, Matrix4x4.identity);
             int outside = 0;
-            ForEach(grid, (p, inst) => outside += buffer.AsSet().ContainsAny(p) ? 0 : 1);
+            ForEach(grid, (p, inst) => outside += buffer.AsSet().ContainsAnyNear(p, PositionStep) ? 0 : 1);
             float target = 2f * 7500f;
             Debug.Log($"T-28 L-shaped polygon: {placed} placed (target {target}), {outside} outside");
             Assert.That(outside, Is.Zero, "only inside the polygon");
