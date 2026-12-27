@@ -49,7 +49,9 @@ namespace LowPolyWorldbuilder.Tests
                 .Select(Path.GetFileNameWithoutExtension).OrderBy(n => n).ToArray();
             string[] asmrefs = Directory.GetFiles(ToolRoot, "*.asmref", SearchOption.AllDirectories);
 
-            CollectionAssert.AreEquivalent(ArchitectureRules.AllowedAssemblies, asmdefs);
+            // A release has no tests (T45-9).
+            IEnumerable<string> expected = ArchitectureRules.AllowedAssemblies.Where(n => !PackagePaths.IsPackage || !n.Contains(".Tests."));
+            CollectionAssert.AreEquivalent(expected, asmdefs);
             Assert.That(asmrefs, Is.Empty, "Assembly definition references (.asmref) are not allowed.");
         }
 
