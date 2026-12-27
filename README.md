@@ -14,6 +14,14 @@ stored in `Assets/_WorldData/`, outside this folder. The notes below refer to fi
 - Implementation plan: `Docs/Low Poly Worldbuilder Implementation Tickets.md`
 - Progress: `PROGRESS.md` · Decisions: `DECISIONS.md` · Changes: `CHANGELOG.md` · Backlog: `BACKLOG.md`
 
+### On another PC
+
+1. Create a Unity 6000.6 project from the Universal 3D template and close it.
+2. In its folder: `git clone <url> Assets/LowPolyWorldbuilder`. Keep this folder name.
+3. Open the project. Copy `Assets/_WorldData` over as well if you need your worlds: they are not in this repository.
+
+Push with `git push --follow-tags`. The version tags are needed to restore releases.
+
 ## Releasing the package
 
 Commit your work, then double-click `release.cmd` or run `./release.ps1` (PowerShell 7). It builds the package from the
@@ -31,11 +39,15 @@ type or test is left in it.
 | Option | Effect |
 |---|---|
 | `-CheckOnly` | Everything except publishing |
+| `-RestoreOnly` | Only restores the last release if `geoshift-releases` is missing |
 | `-Il2Cpp` | Also builds and runs an IL2CPP player (needs Visual Studio with C++) |
 | `-SkipTests`, `-SkipPlayer` | Faster, less certain |
 | `-AllowBreaking` | Releases breaking changes as a new minor version (major from 1.0.0 on) |
 | `-Version 0.3.0`, `-Bump Minor` | Chooses the version |
 | `-FreshProject` | Recreates the check project from nothing |
+
+`geoshift-releases` needs no backup. If it is missing, the script restores the last release from its version tag and
+`Release~/api-surface.txt`, so the next release is still checked against it. Older releases are not restored.
 
 To keep an update compatible: never delete or recreate a `.meta` file, move files together with theirs, rename serialized
 fields with `[FormerlySerializedAs]`, only append enum values, and add a migrator when a file format changes.

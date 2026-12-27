@@ -4,6 +4,13 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-45 follow-up · Repository ready for a remote
+- `release.ps1` restores the last release from its version tag if `geoshift-releases` is missing. Before, it would have
+  started over without any compatibility check.
+- Files are byte-exact in every clone (`.gitattributes`); world backups (`.bak`) are no longer tracked.
+
+**How to use:** `git push --follow-tags`; on another PC follow *On another PC* in `README.md`.
+
 ## [0.2.0] - 2026-12-27
 
 ### T-45 follow-up · Clean releases and classic asset

@@ -17,6 +17,7 @@
 .EXAMPLE
     ./release.ps1                  # next patch version
     ./release.ps1 -CheckOnly       # everything except publishing
+    ./release.ps1 -RestoreOnly     # restores the last release if the release repository is missing
     ./release.ps1 -Il2Cpp          # also builds and runs an IL2CPP player
     ./release.ps1 -AllowBreaking   # breaking release: next minor version (major from 1.0.0 on)
 #>
@@ -26,6 +27,7 @@ param(
     [ValidateSet('Patch', 'Minor', 'Major')][string]$Bump = 'Patch',
     [switch]$AllowBreaking,
     [switch]$CheckOnly,
+    [switch]$RestoreOnly,
     [switch]$SkipTests,
     [switch]$SkipPlayer,
     [switch]$Il2Cpp,
@@ -67,6 +69,7 @@ $cache = Join-Path $env:LOCALAPPDATA 'Geoshift'
 $work = Join-Path $cache 'Work'
 $check = Join-Path $cache 'Check'
 $logs = Join-Path $cache 'Logs'
+$surfaceSource = Join-Path $tool 'Release~/api-surface.txt'
 
 # --- Source state ----------------------------------------------------------------------------------------------------
 $changed = @(Invoke-Git $tool status --porcelain --untracked-files=no)
@@ -78,11 +81,96 @@ $head = Invoke-Git $tool rev-parse --short HEAD
 $sourceManifest = Get-Content (Join-Path $tool 'package.json') -Raw | ConvertFrom-Json
 $packageName = $sourceManifest.name
 
+# --- Release content -------------------------------------------------------------------------------------------------
+$export = Join-Path $cache 'Export'
+
+# Fills the empty working copy with the release of a source revision, without development files.
+function Copy-Release([string]$revision) {
+    if (Test-Path $export) { Remove-Item $export -Recurse -Force }
+    $zip = Join-Path $cache 'export.zip'
+    Invoke-Git $tool -c core.autocrlf=false archive --format=zip -o $zip $revision
+    Expand-Archive $zip $export
+    Remove-Item $zip
+
+    foreach ($folder in 'Runtime', 'Editor', 'Shaders', 'Resources') {
+        Copy-Item (Join-Path $export $folder) $work -Recurse
+        Copy-Item (Join-Path $export "$folder.meta") $work
+    }
+    foreach ($file in 'package.json', 'CHANGELOG.md', 'LICENSE.md') {
+        Copy-Item (Join-Path $export $file), (Join-Path $export "$file.meta") $work
+    }
+    Remove-Item (Join-Path $work $developmentFolder), (Join-Path $work "$developmentFolder.meta") -Recurse -Force
+    Remove-Item (Join-Path $work $developmentScripts), (Join-Path $work "$developmentScripts.meta") -Force
+    $samples = Join-Path $work 'Samples~'
+    New-Item -ItemType Directory $samples | Out-Null
+    Copy-Item (Join-Path $export 'Samples/BakeProcessors') (Join-Path $samples 'BakeProcessor') -Recurse
+    Copy-Item (Join-Path $export 'Documentation') (Join-Path $work 'Documentation~') -Recurse
+    Get-ChildItem (Join-Path $work 'Documentation~') -Recurse -File -Filter '*.meta' | Remove-Item
+    $leaks = @(Get-ChildItem $work -Recurse -File -Include '*.cs', '*.asmdef', '*.asmref' | Select-String -Pattern 'Geoshift/Development', 'LowPolyWorldbuilder\.Tests"', 'nunit' -SimpleMatch:$false |
+            Where-Object { $_.Path -notmatch 'AssemblyInfo\.cs$' })
+    if ($leaks) { throw "Development code in the release:`n$(($leaks | ForEach-Object { "$($_.Path):$($_.LineNumber) $($_.Line.Trim())" }) -join "`n")" }
+    [IO.File]::WriteAllText((Join-Path $work '.gitattributes'), "* -text`n")
+}
+
+# The classic asset: a .unitypackage (gzipped tar, one folder per GUID) that installs to Assets/Geoshift.
+function New-UnityPackage([string]$file) {
+    $stage = Join-Path $cache 'UnityPackage'
+    $content = Join-Path $cache 'Asset'
+    foreach ($old in $stage, $content, $file) { if (Test-Path $old) { Remove-Item $old -Recurse -Force } }
+    New-Item -ItemType Directory $stage, $content | Out-Null
+    foreach ($item in 'Runtime', 'Editor', 'Shaders', 'Resources', 'package.json') { Copy-Item (Join-Path $work $item), (Join-Path $work "$item.meta") $content -Recurse }
+    Copy-Item (Join-Path $export 'Documentation'), (Join-Path $export 'Documentation.meta') $content -Recurse
+    Remove-Item (Join-Path $content 'Editor/Core/PackageUpdater.cs*') # only for the package form
+    [IO.File]::WriteAllText("$content.meta", "fileFormatVersion: 2`nguid: 6c1f0f3f6c0b4d0e9a5e2b7d41c8a9f3`nfolderAsset: yes`nDefaultImporter:`n  externalObjects: {}`n  userData: `n  assetBundleName: `n  assetBundleVariant: `n")
+    $guids = [Collections.Generic.HashSet[string]]::new()
+    foreach ($meta in @(Get-Item "$content.meta") + @(Get-ChildItem $content -Recurse -File -Filter '*.meta')) {
+        $source = $meta.FullName.Substring(0, $meta.FullName.Length - 5)
+        $guid = [regex]::Match([IO.File]::ReadAllText($meta.FullName), '(?m)^guid: ([0-9a-f]{32})').Groups[1].Value
+        if (-not $guid -or -not $guids.Add($guid)) { throw "Missing or duplicate GUID: $($meta.FullName)" }
+        $entry = New-Item -ItemType Directory (Join-Path $stage $guid)
+        Copy-Item $meta.FullName (Join-Path $entry 'asset.meta')
+        if (Test-Path $source -PathType Leaf) { Copy-Item $source (Join-Path $entry 'asset') }
+        [IO.File]::WriteAllText((Join-Path $entry 'pathname'), ('Assets/Geoshift' + $source.Substring($content.Length).Replace('\', '/')))
+    }
+    $list = Join-Path $cache 'UnityPackage.txt'
+    [IO.File]::WriteAllText($list, ($guids -join "`n") + "`n")
+    & "$env:SystemRoot\System32\tar.exe" -czf $file -C $stage -T $list
+    if ($LASTEXITCODE -ne 0) { throw 'Creating the .unitypackage failed.' }
+    Remove-Item $stage, $content, "$content.meta", $list -Recurse -Force
+}
+
+# The release repository is not backed up: if it is missing, the last release is made again from its tag in this repository.
+# The API list comes from Release~/api-surface.txt, which every release updates.
+function Restore-LastRelease {
+    $last = Invoke-Git $tool tag --list 'v*' | ForEach-Object { [version]$_.Substring(1) } | Sort-Object | Select-Object -Last 1
+    if (-not $last) {
+        if (Test-Path $surfaceSource) { throw 'The release repository is missing, and so are the version tags to restore it from. Run: git fetch --tags' }
+        return
+    }
+    Say "Restore release $last from its tag"
+    Invoke-Git $work init --quiet -b main
+    Invoke-Git $work config core.autocrlf false
+    Copy-Release "v$last"
+    New-Item -ItemType Directory (Join-Path $work '.release') | Out-Null
+    Copy-Item $surfaceSource (Join-Path $work '.release/api-surface.txt')
+    Invoke-Git $work add -A
+    Invoke-Git $work commit --quiet -m "Geoshift $last" -m "Restored from source tag v$last"
+    Invoke-Git $work tag -a "v$last" -m "Geoshift $last"
+    New-Item -ItemType Directory -Force $ReleaseRoot | Out-Null
+    Invoke-Git $work archive --format=tar.gz --prefix=package/ -o (Join-Path $ReleaseRoot "$packageName-$last.tgz") HEAD
+    New-UnityPackage (Join-Path $ReleaseRoot "Geoshift-$last.unitypackage")
+    Invoke-Git $cache clone --quiet --bare $work $releaseRepo
+    Remove-Item $work -Recurse -Force
+    New-Item -ItemType Directory $work | Out-Null
+}
+
 # --- Previous release and new version --------------------------------------------------------------------------------
 New-Item -ItemType Directory -Force $cache, $logs | Out-Null
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory $work | Out-Null
 $previous = $null
+if (-not (Test-Path $releaseRepo)) { Restore-LastRelease }
+if ($RestoreOnly) { Say "The last release is in $ReleaseRoot" 'Green'; exit 0 }
 if (Test-Path $releaseRepo) {
     Invoke-Git $cache clone --quiet -c core.autocrlf=false $releaseRepo $work
     $previous = Invoke-Git $work tag --list 'v*' | ForEach-Object { [version]$_.Substring(1) } | Sort-Object | Select-Object -Last 1
@@ -142,32 +230,7 @@ if ($previous) {
     $oldSurface = [IO.File]::ReadAllLines((Join-Path $work '.release/api-surface.txt'))
 }
 Get-ChildItem $work -Force | Where-Object Name -ne '.git' | Remove-Item -Recurse -Force
-
-$export = Join-Path $cache 'Export'
-if (Test-Path $export) { Remove-Item $export -Recurse -Force }
-$zip = Join-Path $cache 'export.zip'
-Invoke-Git $tool -c core.autocrlf=false archive --format=zip -o $zip HEAD
-Expand-Archive $zip $export
-Remove-Item $zip
-
-foreach ($folder in 'Runtime', 'Editor', 'Shaders', 'Resources') {
-    Copy-Item (Join-Path $export $folder) $work -Recurse
-    Copy-Item (Join-Path $export "$folder.meta") $work
-}
-foreach ($file in 'package.json', 'CHANGELOG.md', 'LICENSE.md') {
-    Copy-Item (Join-Path $export $file), (Join-Path $export "$file.meta") $work
-}
-Remove-Item (Join-Path $work $developmentFolder), (Join-Path $work "$developmentFolder.meta") -Recurse -Force
-Remove-Item (Join-Path $work $developmentScripts), (Join-Path $work "$developmentScripts.meta") -Force
-$samples = Join-Path $work 'Samples~'
-New-Item -ItemType Directory $samples | Out-Null
-Copy-Item (Join-Path $export 'Samples/BakeProcessors') (Join-Path $samples 'BakeProcessor') -Recurse
-Copy-Item (Join-Path $export 'Documentation') (Join-Path $work 'Documentation~') -Recurse
-Get-ChildItem (Join-Path $work 'Documentation~') -Recurse -File -Filter '*.meta' | Remove-Item
-$leaks = @(Get-ChildItem $work -Recurse -File -Include '*.cs', '*.asmdef', '*.asmref' | Select-String -Pattern 'Geoshift/Development', 'LowPolyWorldbuilder\.Tests"', 'nunit' -SimpleMatch:$false |
-        Where-Object { $_.Path -notmatch 'AssemblyInfo\.cs$' })
-if ($leaks) { throw "Development code in the release:`n$(($leaks | ForEach-Object { "$($_.Path):$($_.LineNumber) $($_.Line.Trim())" }) -join "`n")" }
-[IO.File]::WriteAllText((Join-Path $work '.gitattributes'), "* -text`n")
+Copy-Release 'HEAD'
 
 $today = Get-Date -Format 'yyyy-MM-dd'
 function Set-Version([string]$root) {
@@ -252,33 +315,6 @@ function Add-Development {
 function Remove-Development {
     Remove-FromCheck $developmentInCheck
     Remove-Item "$check/Assets/Editor/PlayerCheck.cs*" -Force
-}
-
-# The classic asset: a .unitypackage (gzipped tar, one folder per GUID) that installs to Assets/Geoshift.
-function New-UnityPackage([string]$file) {
-    $stage = Join-Path $cache 'UnityPackage'
-    $content = Join-Path $cache 'Asset'
-    foreach ($old in $stage, $content, $file) { if (Test-Path $old) { Remove-Item $old -Recurse -Force } }
-    New-Item -ItemType Directory $stage, $content | Out-Null
-    foreach ($item in 'Runtime', 'Editor', 'Shaders', 'Resources', 'package.json') { Copy-Item (Join-Path $work $item), (Join-Path $work "$item.meta") $content -Recurse }
-    Copy-Item (Join-Path $export 'Documentation'), (Join-Path $export 'Documentation.meta') $content -Recurse
-    Remove-Item (Join-Path $content 'Editor/Core/PackageUpdater.cs*') # only for the package form
-    [IO.File]::WriteAllText("$content.meta", "fileFormatVersion: 2`nguid: 6c1f0f3f6c0b4d0e9a5e2b7d41c8a9f3`nfolderAsset: yes`nDefaultImporter:`n  externalObjects: {}`n  userData: `n  assetBundleName: `n  assetBundleVariant: `n")
-    $guids = [Collections.Generic.HashSet[string]]::new()
-    foreach ($meta in @(Get-Item "$content.meta") + @(Get-ChildItem $content -Recurse -File -Filter '*.meta')) {
-        $source = $meta.FullName.Substring(0, $meta.FullName.Length - 5)
-        $guid = [regex]::Match([IO.File]::ReadAllText($meta.FullName), '(?m)^guid: ([0-9a-f]{32})').Groups[1].Value
-        if (-not $guid -or -not $guids.Add($guid)) { throw "Missing or duplicate GUID: $($meta.FullName)" }
-        $entry = New-Item -ItemType Directory (Join-Path $stage $guid)
-        Copy-Item $meta.FullName (Join-Path $entry 'asset.meta')
-        if (Test-Path $source -PathType Leaf) { Copy-Item $source (Join-Path $entry 'asset') }
-        [IO.File]::WriteAllText((Join-Path $entry 'pathname'), ('Assets/Geoshift' + $source.Substring($content.Length).Replace('\', '/')))
-    }
-    $list = Join-Path $cache 'UnityPackage.txt'
-    [IO.File]::WriteAllText($list, ($guids -join "`n") + "`n")
-    & "$env:SystemRoot\System32\tar.exe" -czf $file -C $stage -T $list
-    if ($LASTEXITCODE -ne 0) { throw 'Creating the .unitypackage failed.' }
-    Remove-Item $stage, $content, "$content.meta", $list -Recurse -Force
 }
 
 function Invoke-Unity([string]$id, [string[]]$arguments) {
@@ -422,7 +458,9 @@ Copy-Item $assetPackage $published
 Invoke-Git $work push --quiet --atomic $releaseRepo HEAD:main "v$Version"
 
 Set-Version $tool
-Invoke-Git $tool commit --quiet -m "Release $Version" '--' package.json CHANGELOG.md
+Copy-Item (Join-Path $work '.release/api-surface.txt') $surfaceSource -Force
+Invoke-Git $tool add '--' $surfaceSource
+Invoke-Git $tool commit --quiet -m "Release $Version" '--' package.json CHANGELOG.md 'Release~/api-surface.txt'
 Invoke-Git $tool tag -a "v$Version" -m "Geoshift $Version"
 
 Say "Released Geoshift $Version" 'Green'
