@@ -1,7 +1,13 @@
 using System;
 using System.Collections.Generic;
 using LowPolyWorldbuilder.Core;
+using LowPolyWorldbuilder.Dynamics;
+using LowPolyWorldbuilder.Editor.Brushes;
 using LowPolyWorldbuilder.Editor.Core;
+using LowPolyWorldbuilder.Foliage;
+using LowPolyWorldbuilder.Maps;
+using LowPolyWorldbuilder.Objects;
+using LowPolyWorldbuilder.Settings;
 using LowPolyWorldbuilder.Terrain.Materials;
 using LowPolyWorldbuilder.Zones;
 using NUnit.Framework;
@@ -11,7 +17,7 @@ using Object = UnityEngine.Object;
 
 namespace LowPolyWorldbuilder.Tests
 {
-    /// <summary>X-2: new assets start with one slot, and every script has the Geoshift icon.</summary>
+    /// <summary>X-2: new assets start with one slot, and scripts and assets have the icon of their area.</summary>
     public class NewAssetTests
     {
         private readonly List<Object> _created = new List<Object>();
@@ -62,21 +68,44 @@ namespace LowPolyWorldbuilder.Tests
         }
 
         [Test]
-        public void EveryScriptHasTheIcon()
+        public void EveryScriptHasAGeoshiftIcon()
         {
-            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(PackagePaths.GetToolPath("Editor/Icons/Geoshift.png"));
-            Assert.That(icon, Is.Not.Null);
+            string icons = PackagePaths.GetToolPath("Editor/Icons") + "/";
             var missing = new List<string>();
             foreach (string guid in AssetDatabase.FindAssets("t:MonoScript", new[] { PackagePaths.ToolRoot }))
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
-                if (AssetImporter.GetAtPath(path) is MonoImporter importer && importer.GetIcon() != icon)
+                if (AssetImporter.GetAtPath(path) is MonoImporter importer && !AssetDatabase.GetAssetPath(importer.GetIcon()).StartsWith(icons, StringComparison.Ordinal))
                 {
                     missing.Add(path);
                 }
             }
 
-            Assert.That(missing, Is.Empty, "select the scripts and set Editor/Icons/Geoshift.png as icon in the inspector");
+            Assert.That(missing, Is.Empty, "select the scripts and set an icon from Editor/Icons in the inspector");
+        }
+
+        [TestCase(typeof(WorldAsset), "World")]
+        [TestCase(typeof(MaterialPalette), "Materials")]
+        [TestCase(typeof(MaterialRule), "Materials")]
+        [TestCase(typeof(MaterialRuleSet), "Materials")]
+        [TestCase(typeof(ZoneSchema), "Zone")]
+        [TestCase(typeof(FoliageType), "Foliage")]
+        [TestCase(typeof(FoliageSet), "Foliage")]
+        [TestCase(typeof(ObjectSet), "Prefabs")]
+        [TestCase(typeof(MapAsset), "Map")]
+        [TestCase(typeof(MapMarkerType), "MapMarker")]
+        [TestCase(typeof(BrushDefinition), "Brush")]
+        [TestCase(typeof(WorldSettings), "Settings")]
+        [TestCase(typeof(QualityPreset), "Settings")]
+        [TestCase(typeof(DynamicProfile), "Settings")]
+        public void AssetsShowTheIconOfTheirArea(Type type, string icon)
+        {
+            ScriptableObject asset = ScriptableObject.CreateInstance(type);
+            _created.Add(asset);
+            MonoScript script = MonoScript.FromScriptableObject(asset);
+            Assert.That(script, Is.Not.Null, "the class needs its own file, or its assets cannot be loaded");
+            var importer = (MonoImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(script));
+            Assert.That(importer.GetIcon().name, Is.EqualTo(icon));
         }
 
         [Test]

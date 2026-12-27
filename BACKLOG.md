@@ -262,6 +262,10 @@ Things noticed outside the current ticket's scope. Each item names where it came
   not checked whether a player's first frame is affected.
 - (X-2) `BakeTests.CancelKeepsTheArchiveAndTheNextBakeContinues` failed once in a full suite run (2026-12-27: archive 7 bytes
   shorter than a fresh bake) and passed in every repeat. Cause unknown; check whether baking is fully deterministic.
+- (X-2) Tests in an open editor (`unity command test run`): `CrashRecoversCompletedStrokesFromTheJournal` always fails there,
+  because `StrokeJournal.OnWorldLoaded` discards a journal of the same process outside batch mode;
+  `FiveKilometreFlightStaysWithinBudgetWithoutAllocations` exceeds its allocation limit; `TerrainStaysVisibleInPlayMode`
+  failed once in a full run. All three pass in batch mode (`run_tests.ps1`).
 - (T-45) `run_tests.ps1` still uses `Start-Process -Wait`, which can hang on helper processes Unity leaves running. Use
   `WaitForExit` as `release.ps1` does.
 - (T-45) Support for editors older than 6000.6 (several projects use 6000.3): needs a `Unity.Mathematics` reference and

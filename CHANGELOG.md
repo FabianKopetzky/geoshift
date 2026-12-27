@@ -5,11 +5,14 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 ## [Unreleased]
 
 ### X-2 · Script icon and plain new assets
-- Every script and every Geoshift asset shows the Geoshift logo as its icon. The icon is not drawn in the Scene view at
+- Scripts and Geoshift assets show an icon for their area: world, materials, zones, foliage, objects, prefabs (object
+  sets), map, map markers, brushes, wind and settings; other scripts show a code icon. The icons are not drawn in the Scene view at
   objects with Geoshift components (switched off once per project; the Gizmos menu can switch it on).
 - New assets start with one slot instead of premade content: a *Material Palette* with one grey entry, a *Zone Schema*
   with one placeholder property, a *Material Rule Set* with one rule. The same applies to *Create Zone Schema* in the Zones
   window, the new rule set button and *Reset* of a palette. Existing assets do not change.
+- Fixed: *Material Rule Set* assets and *World Interest* components had no script file of their own, so Unity could not
+  load saved ones again.
 - New worlds use palette entry 0 as base material (before: 1), so a one-slot palette covers the ground.
 - Materials 0 to 7 that a palette does not have show its first entry instead of grey.
 

@@ -2585,7 +2585,7 @@ itself), because those commands write into the tool folder. Benchmark reports of
 
 ## Script icon and plain new assets
 
-### X-2 · One slot in new assets, logo as script icon (product owner request, 2026-12-27)
+### X-2 · One slot in new assets, icons per area (product owner request, 2026-12-27)
 - New palettes, zone schemas and rule sets have one slot. `ZoneSchema.ApplyStarterTemplate`, `CreateStarter` and
   `MaterialRuleSet.ResetToMountainPreset` stay as API for scripts and tests. ZN-02's starter template is no longer the default.
 - The built-in palette of worlds *without* a palette asset keeps its eight colours: existing worlds and samples use it.
@@ -2595,8 +2595,11 @@ itself), because those commands write into the tool folder. Benchmark reports of
   entry for missing indices 0 to 7; from 8 on the coloured ramp still marks missing materials.
 - Not changed: quality presets (Low to Ultra) and the brush library. They are working parts of the tool, not placeholder
   content, and projects refer to them.
-- The icon is set in each script's `.meta`; `NewAssetTests` fails for a script without it. `SceneIconDefaults` turns the
-  Scene view icons off, or every placed object would show one.
+- Icons (`Editor/Icons`, 256 px) are set in each script's `.meta`, by area; code without an area has `Generic`.
+  `NewAssetTests` fails for a script without an icon and checks the icon of every asset type. The World window keeps its
+  own glyphs (`LpwIcons`). `SceneIconDefaults` turns the Scene view icons off, or every placed object would show one.
+- `MaterialRuleSet` and `WorldInterest` moved to their own files: Unity finds the script of an asset or component only
+  in a file with the same name.
 
 ## Rename
 
