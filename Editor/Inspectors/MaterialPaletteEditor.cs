@@ -45,7 +45,7 @@ namespace LowPolyWorldbuilder.Editor.Inspectors
             var buttons = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 6 } };
             buttons.Add(new Button(AddEntry) { text = "Add Entry", tooltip = "Append a new solid entry (at most 32)." });
             buttons.Add(new Button(RemoveLast) { text = "Remove Last", tooltip = "Remove the last entry. Entries in the middle keep their index." });
-            buttons.Add(new Button(ResetDefaults) { text = "Reset to Defaults", tooltip = "Replace all entries with the default colours." });
+            buttons.Add(new Button(ResetDefaults) { text = "Reset", tooltip = "Replace all entries with a single default one." });
             root.Add(buttons);
 
             Rebuild();
@@ -177,7 +177,7 @@ namespace LowPolyWorldbuilder.Editor.Inspectors
         private void ResetDefaults()
         {
             var palette = (MaterialPalette)target;
-            if (!EditorUtility.DisplayDialog("Reset Palette", "Replace all entries with the default colours?", "Reset", "Cancel"))
+            if (!EditorUtility.DisplayDialog("Reset Palette", "Replace all entries with a single default one?", "Reset", "Cancel"))
             {
                 return;
             }

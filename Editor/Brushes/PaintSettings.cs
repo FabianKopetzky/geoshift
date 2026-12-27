@@ -26,7 +26,7 @@ namespace LowPolyWorldbuilder.Editor.Brushes
     [Serializable]
     public sealed class PaintSettings
     {
-        [SerializeField] private int _activeMaterial = 1;
+        [SerializeField] private int _activeMaterial;
         [SerializeField] private bool _sculptWithActiveMaterial;
         [SerializeField] private SurfaceFilter _filter = SurfaceFilter.CameraFacing;
         [SerializeField] private NormalFilterDirection _normalDirection = NormalFilterDirection.Down;

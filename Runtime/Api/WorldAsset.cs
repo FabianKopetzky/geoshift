@@ -55,7 +55,7 @@ namespace LowPolyWorldbuilder
         [SerializeField] private List<Vector2Int> _tiles = new List<Vector2Int>();
         [SerializeField] private MaterialPalette _palette;
         [SerializeField] private MaterialBlendMode _materialBlendMode = MaterialBlendMode.Blended;
-        [SerializeField, Range(0, MaterialPalette.MaxEntries - 1)] private int _baseMaterial = 1;
+        [SerializeField, Range(0, MaterialPalette.MaxEntries - 1)] private int _baseMaterial;
         [SerializeField, Tooltip("Runtime settings for this world; empty uses the project's (Project Settings > Geoshift).")]
         private WorldSettings _settings;
         [SerializeField, Tooltip("Foliage types used by this world. The index is the type ID stored with every instance: entries are only appended, never reordered.")]

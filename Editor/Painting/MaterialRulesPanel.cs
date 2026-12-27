@@ -96,7 +96,7 @@ namespace LowPolyWorldbuilder.Editor.Painting
             }
 
             var set = ScriptableObject.CreateInstance<MaterialRuleSet>();
-            set.ResetToMountainPreset(1, 3, 4, 6, 80f);
+            set.ResetToDefaults();
             AssetDatabase.CreateAsset(set, path);
             AssetDatabase.SaveAssets();
             _set.value = set;

@@ -189,7 +189,7 @@ namespace LowPolyWorldbuilder.Zones
 
     /// <summary>
     /// The properties zones can carry (ZN-02, T-34). Create it with <i>Assets > Create > Geoshift > Zone Schema</i>
-    /// (the starter template has Temperature, Humidity, Danger Level and Ambient Audio) and assign it to the world.
+    /// (a new schema has one placeholder property) and assign it to the world.
     /// Values are stored per zone by property key, so adding or reordering properties keeps existing values.
     /// </summary>
     [CreateAssetMenu(fileName = "ZoneSchema", menuName = "Geoshift/Zone Schema")]
@@ -229,7 +229,14 @@ namespace LowPolyWorldbuilder.Zones
             }
         }
 
-        /// <summary>Fills the schema with the starter template of ZN-02.</summary>
+        /// <summary>Replaces all properties with a single placeholder, as in a new asset.</summary>
+        public void ResetToDefaults()
+        {
+            _properties.Clear();
+            _properties.Add(new ZonePropertyDefinition());
+        }
+
+        /// <summary>Fills the schema with the starter template of ZN-02 (Temperature, Humidity, Danger Level, Ambient Audio).</summary>
         public void ApplyStarterTemplate()
         {
             _properties.Clear();
@@ -247,6 +254,6 @@ namespace LowPolyWorldbuilder.Zones
             return schema;
         }
 
-        private void Reset() => ApplyStarterTemplate();
+        private void Reset() => ResetToDefaults();
     }
 }

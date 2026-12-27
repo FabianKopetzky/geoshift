@@ -14,7 +14,7 @@ namespace LowPolyWorldbuilder.Terrain.Materials
     public sealed class MaterialRule : ScriptableObject
     {
         /// <summary>Rule settings as the paint job reads them.</summary>
-        public MaterialRuleData Data = MaterialRuleData.Everywhere(1);
+        public MaterialRuleData Data = MaterialRuleData.Everywhere(0);
 
         /// <summary>The rule's runtime data.</summary>
         public MaterialRuleData ToData() => Data;
@@ -34,7 +34,7 @@ namespace LowPolyWorldbuilder.Terrain.Materials
         public MaterialRule Asset;
 
         /// <summary>Settings used when no asset is assigned.</summary>
-        public MaterialRuleData Inline = MaterialRuleData.Everywhere(1);
+        public MaterialRuleData Inline = MaterialRuleData.Everywhere(0);
 
         /// <summary>The effective rule data.</summary>
         public MaterialRuleData Data => Asset != null ? Asset.ToData() : Inline;
@@ -82,6 +82,15 @@ namespace LowPolyWorldbuilder.Terrain.Materials
                 return s;
             }
         }
+
+        /// <summary>Replaces all rules with a single one that paints material 0 everywhere, as in a new asset.</summary>
+        public void ResetToDefaults()
+        {
+            Rules.Clear();
+            Rules.Add(new MaterialRuleEntry());
+        }
+
+        private void Reset() => ResetToDefaults();
 
         /// <summary>
         /// Fills the set with a mountain preset: grass on gentle slopes, rock on steep slopes, snow above

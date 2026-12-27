@@ -169,7 +169,8 @@ namespace LowPolyWorldbuilder.Terrain.Materials
             int count = Math.Min(palette.Count, Size);
             for (int i = 0; i < Size; i++)
             {
-                PaletteEntry entry = i < count ? palette[i] : null;
+                // The indices the tools use by default show the first entry until the palette has them.
+                PaletteEntry entry = i < count ? palette[i] : i < 8 && count > 0 ? palette[0] : null;
                 if (entry == null)
                 {
                     Color ramp = i < 8 ? new Color32(150, 150, 150, 255) : Color.HSVToRGB((i - 8f) / (Size - 8f), 0.55f, 0.85f);

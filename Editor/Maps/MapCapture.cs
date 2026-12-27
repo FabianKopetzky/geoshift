@@ -354,6 +354,11 @@ namespace LowPolyWorldbuilder.Editor.Maps
 
         private static Color32 PaletteColour(MaterialPalette palette, int index)
         {
+            if (palette != null && index >= palette.Count && index < 8 && palette.Count > 0)
+            {
+                index = 0; // as the terrain shows it (PaletteBinder)
+            }
+
             if (palette == null || index >= palette.Count)
             {
                 return new Color32(128, 128, 128, 255);

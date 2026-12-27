@@ -509,7 +509,7 @@ namespace LowPolyWorldbuilder.Editor.Zones
 
             var box = new VisualElement { style = { marginTop = 8 } };
             box.Add(new Label("This world has no zone schema, so zones carry no properties.") { style = { whiteSpace = WhiteSpace.Normal } });
-            box.Add(new Button(CreateSchema) { text = "Create Zone Schema (starter template)" });
+            box.Add(new Button(CreateSchema) { text = "Create Zone Schema" });
             _details.Add(box);
         }
 
@@ -520,7 +520,7 @@ namespace LowPolyWorldbuilder.Editor.Zones
             string folder = string.IsNullOrEmpty(assetPath) ? "Assets" : System.IO.Path.GetDirectoryName(assetPath).Replace('\\', '/');
             string path = AssetDatabase.GenerateUniqueAssetPath(folder + "/" + asset.name + " ZoneSchema.asset");
             var schema = ScriptableObject.CreateInstance<ZoneSchema>();
-            schema.ApplyStarterTemplate();
+            schema.ResetToDefaults();
             AssetDatabase.CreateAsset(schema, path);
             Undo.RecordObject(asset, "Assign Zone Schema");
             asset.ZoneSchema = schema;

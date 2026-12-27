@@ -2583,6 +2583,21 @@ Found by running the suite in an empty project: `WorldSceneTests` needed *Domain
 *Window > Geoshift > Development* is compiled out of the package (`GEOSHIFT_PACKAGE`, a version define on the package
 itself), because those commands write into the tool folder. Benchmark reports of an installed package go to `Logs/LPW`.
 
+## Script icon and plain new assets
+
+### X-2 · One slot in new assets, logo as script icon (product owner request, 2026-12-27)
+- New palettes, zone schemas and rule sets have one slot. `ZoneSchema.ApplyStarterTemplate`, `CreateStarter` and
+  `MaterialRuleSet.ResetToMountainPreset` stay as API for scripts and tests. ZN-02's starter template is no longer the default.
+- The built-in palette of worlds *without* a palette asset keeps its eight colours: existing worlds and samples use it.
+- `WorldAsset` base material and the active paint material default to 0. The demo worlds T-08 to T-12 never stored a base
+  material, so the old value 1 is written into them.
+- Tools still default to indices up to 6 (cliff faces, cave surfaces). `PaletteBinder` and the map capture show the first
+  entry for missing indices 0 to 7; from 8 on the coloured ramp still marks missing materials.
+- Not changed: quality presets (Low to Ultra) and the brush library. They are working parts of the tool, not placeholder
+  content, and projects refer to them.
+- The icon is set in each script's `.meta`; `NewAssetTests` fails for a script without it. `SceneIconDefaults` turns the
+  Scene view icons off, or every placed object would show one.
+
 ## Rename
 
 ### R-1 · Product name Geoshift (product owner, 2026-12-15)

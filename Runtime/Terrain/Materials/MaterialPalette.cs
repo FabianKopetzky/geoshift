@@ -111,8 +111,9 @@ namespace LowPolyWorldbuilder.Terrain.Materials
     /// material bytes. Bound to the terrain shader by <see cref="PaletteBinder"/>; changes show immediately.
     /// </summary>
     /// <remarks>
-    /// Indices are stable: tools and saved worlds refer to entries by position. The default palette keeps the indices
-    /// the earlier tickets use (0 default, 1 grass, 2 rock, 3 cave rock, 4 sand, 5 snow, 6 dirt, 7 moss).
+    /// Indices are stable: tools and saved worlds refer to entries by position. A new asset has one entry. The built-in
+    /// palette of worlds without one (<see cref="CreateDefault"/>) keeps the indices the earlier tickets use (0 default,
+    /// 1 grass, 2 rock, 3 cave rock, 4 sand, 5 snow, 6 dirt, 7 moss).
     /// </remarks>
     [CreateAssetMenu(menuName = "Geoshift/Material Palette", fileName = "NewMaterialPalette", order = 1)]
     public sealed class MaterialPalette : ScriptableObject
@@ -257,26 +258,31 @@ namespace LowPolyWorldbuilder.Terrain.Materials
             return issues;
         }
 
-        /// <summary>Replaces all entries with the default solid colours.</summary>
+        /// <summary>Replaces all entries with a single plain one, as in a new asset.</summary>
         public void ResetToDefaults()
         {
             _entries.Clear();
-            FillDefaults(_entries);
+            _entries.Add(PaletteEntry.CreateSolid("Default", new Color32(150, 150, 150, 255), "Default"));
             MarkChanged();
         }
 
-        /// <summary>A new, unsaved palette with the default entries (hidden, not saved; the caller destroys it).</summary>
+        /// <summary>
+        /// The built-in palette of worlds without a palette asset, with the entries of <see cref="FillDefaults"/> (hidden, not
+        /// saved; the caller destroys it).
+        /// </summary>
         public static MaterialPalette CreateDefault()
         {
             var palette = CreateInstance<MaterialPalette>();
             palette.name = "LPW Default Palette";
             palette.hideFlags = HideFlags.DontSave;
-            palette.ResetToDefaults();
+            palette._entries.Clear();
+            FillDefaults(palette._entries);
+            palette.MarkChanged();
             return palette;
         }
 
         /// <summary>
-        /// The default entries: 0 default grey, 1 grass, 2 rock, 3 cave rock, 4 sand, 5 snow, 6 dirt, 7 moss (the
+        /// The built-in entries: 0 default grey, 1 grass, 2 rock, 3 cave rock, 4 sand, 5 snow, 6 dirt, 7 moss (the
         /// indices the sculpt tools and samples rely on).
         /// </summary>
         public static void FillDefaults(List<PaletteEntry> entries)

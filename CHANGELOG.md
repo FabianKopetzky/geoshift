@@ -4,6 +4,17 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### X-2 · Script icon and plain new assets
+- Every script and every Geoshift asset shows the Geoshift logo as its icon. The icon is not drawn in the Scene view at
+  objects with Geoshift components (switched off once per project; the Gizmos menu can switch it on).
+- New assets start with one slot instead of premade content: a *Material Palette* with one grey entry, a *Zone Schema*
+  with one placeholder property, a *Material Rule Set* with one rule. The same applies to *Create Zone Schema* in the Zones
+  window, the new rule set button and *Reset* of a palette. Existing assets do not change.
+- New worlds use palette entry 0 as base material (before: 1), so a one-slot palette covers the ground.
+- Materials 0 to 7 that a palette does not have show its first entry instead of grey.
+
+**How to use:** create an asset with *Assets > Create > Geoshift* and add entries as needed.
+
 ## [0.1.0] - 2026-12-25
 
 ### T-45 · Package and releases
