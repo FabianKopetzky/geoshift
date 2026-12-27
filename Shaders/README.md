@@ -1,8 +1,8 @@
 # Shaders
 
-URP shaders and HLSL includes. `Include/` holds shared code: `LPWCommon.hlsl` (T-05) and the wind (T-27).
+URP shaders and HLSL includes. `Include/` holds shared code: `LPWCommon.hlsl` and the wind.
 
-## Wind (T-27)
+## Wind
 - `Include/LPWWind.hlsl`: `LPW_ApplyWind(positionWS, pivotWS, upWS, flex, phase, mode, response)` moves a vertex by the
   wind the `WindSystem` writes as global shader data (time, quality, global wind, 16 zones, the `_LPW_WindNoise` gust
   texture). Helpers: `LPW_WindPivot` (instance origin and up from the object matrix), `LPW_WindMask`, and
