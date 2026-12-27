@@ -59,9 +59,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const uint Seed = 20261207u;
 
         /// <summary>Runs the benchmark and writes the report. Menu entry for interactive use.</summary>
-#if !GEOSHIFT_PACKAGE
         [MenuItem("Window/Geoshift/Development/Run Field Benchmark (T-02)")]
-#endif
         public static void RunAndReport()
         {
             WarmUp();
@@ -74,9 +72,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         /// Runs the benchmark at the 1 m target resolution (DECISIONS.md P-3) with 8³ and 16³ bricks
         /// (32³ already fails the budget at 2 m) and writes <c>Docs/Benchmarks/T-02_BrickSize_1m.md</c>.
         /// </summary>
-#if !GEOSHIFT_PACKAGE
         [MenuItem("Window/Geoshift/Development/Run Field Benchmark at 1 m (T-02)")]
-#endif
         public static void RunAndReportOneMetre()
         {
             WarmUp();
@@ -230,7 +226,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             sb.AppendLine("- *Storage*: distances 2 bytes per voxel, materials uniform, 16-entry palette with 4-bit indices, or raw 4 bytes (DECISIONS.md T02-3).");
             sb.AppendLine("- *Total memory*: data blocks plus brick table capacity. TR-02 budget: under 1 GB (1024 MB).");
 
-            string folder = PackagePaths.BenchmarkFolder;
+            string folder = BenchmarkReports.Folder;
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder, fileName);
             File.WriteAllText(path, sb.ToString().Replace("\r\n", "\n"));

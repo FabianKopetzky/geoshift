@@ -31,11 +31,6 @@
   },
   "samples": [
     {
-      "displayName": "Demo Scenes",
-      "description": "Small scenes that show terrain, caves, cliffs, sculpting and storage, one per feature.",
-      "path": "Samples~/DemoScenes"
-    },
-    {
       "displayName": "Bake Processor",
       "description": "A custom bake processor that logs statistics for every chunk (Tools > Geoshift > Samples).",
       "path": "Samples~/BakeProcessor"

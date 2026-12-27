@@ -4,6 +4,15 @@ All notable changes per implementation ticket. Format based on Keep a Changelog.
 
 ## [Unreleased]
 
+### T-45 follow-up · Clean releases and classic asset
+- Releases contain no development files any more: no benchmarks and *Development* menu, benchmark and trace recorders,
+  tests, ticket demo scenes or developer notes. **Breaking** for projects that used one of them.
+- Each release is also a classic asset, `Geoshift-x.y.z.unitypackage`, which installs to `Assets/Geoshift`. The release
+  check switches a project from the package to the asset and opens its worlds.
+
+**How to use:** release as before; import the `.unitypackage` from `geoshift-releases`. Updating: see
+`Documentation/index.md`.
+
 ### X-2 · Script icon and plain new assets
 - Scripts and Geoshift assets show an icon for their area: world, materials, zones, foliage, objects, prefabs (object
   sets), map, map markers, brushes, wind and settings; other scripts show a code icon. The icons are not drawn in the Scene view at

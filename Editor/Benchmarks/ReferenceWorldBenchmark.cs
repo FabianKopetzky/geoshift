@@ -128,9 +128,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         }
 
         /// <summary>Creates the world, bakes it, measures the editor, builds and runs the player and writes the report.</summary>
-#if !GEOSHIFT_PACKAGE
         [MenuItem("Window/Geoshift/Development/Run Reference World Benchmark (T-43)")]
-#endif
         public static bool Run()
         {
             if (!FoliagePackAssets.Available)
@@ -807,7 +805,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             sb.AppendLine("```");
             sb.Append(log);
             sb.AppendLine("```");
-            File.WriteAllText(PackagePaths.BenchmarkFolder + "/T-43_ReferenceWorld.md", sb.ToString());
+            File.WriteAllText(BenchmarkReports.Folder + "/T-43_ReferenceWorld.md", sb.ToString());
         }
 
         private static string Seconds(Stopwatch clock) => clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);

@@ -24,9 +24,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const float HalfExtent = 2000f;
 
         /// <summary>Runs the benchmark and writes the report.</summary>
-#if !GEOSHIFT_PACKAGE
         [MenuItem("Window/Geoshift/Development/Run Map Capture Benchmark (T-36)")]
-#endif
         public static void RunAndReport()
         {
             var ci = CultureInfo.InvariantCulture;
@@ -91,7 +89,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                     sb.AppendLine(string.Format(ci, "| Capture, one style, written as PNG assets with import (mips: {1}) | {0:F1} s |", toAssets, mips));
                     sb.AppendLine();
                     sb.AppendLine(string.Format(ci, "Unity {0}, {1}, {2}.", Application.unityVersion, SystemInfo.processorType.Trim(), DateTime.Now.ToString("yyyy-MM-dd", ci)));
-                    string folder = PackagePaths.BenchmarkFolder;
+                    string folder = BenchmarkReports.Folder;
                     Directory.CreateDirectory(folder);
                     File.WriteAllText(folder + "/T-36_MapCapture.md", sb.ToString().Replace("\r\n", "\n"));
                     UnityEngine.Debug.Log("[Geoshift] Map capture benchmark: " + oneStyle.ToString("F2", ci) + " s one style, " + toAssets.ToString("F1", ci) + " s with assets");

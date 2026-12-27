@@ -55,7 +55,7 @@ namespace LowPolyWorldbuilder.Maps
         [SerializeField] private float _maxHeight = 100f;
         [SerializeField] private List<MapLayer> _layers = new List<MapLayer>();
         [SerializeField] private bool _showZoneOverlay = true;
-        [SerializeField, Tooltip("Marker types this map offers (T-37).")] private List<MapMarkerType> _markerTypes = new List<MapMarkerType>();
+        [SerializeField, Tooltip("Marker types this map offers.")] private List<MapMarkerType> _markerTypes = new List<MapMarkerType>();
 
         /// <summary>GUID of the world the map was captured from.</summary>
         public string WorldGuid { get => _worldGuid; set => _worldGuid = value ?? ""; }

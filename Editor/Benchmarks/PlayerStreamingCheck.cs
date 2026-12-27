@@ -77,9 +77,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         }
 
         /// <summary>Creates the world and scene, bakes, builds the player and records its trace. True on success.</summary>
-#if !GEOSHIFT_PACKAGE
         [MenuItem("Window/Geoshift/Development/Run Player Streaming Check (T-22)")]
-#endif
         public static bool Run()
         {
             Directory.CreateDirectory(OutputFolder);

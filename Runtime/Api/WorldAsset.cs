@@ -67,7 +67,7 @@ namespace LowPolyWorldbuilder
         [SerializeField, Tooltip("Properties zones of this world can carry (ZN-02). Empty: zones have no properties.")]
         private ZoneSchema _zoneSchema;
 
-        [SerializeField, Tooltip("The captured map of this world (T-36), shown by the map UI and used by world.Map.")]
+        [SerializeField, Tooltip("The captured map of this world, shown by the map UI and used by world.Map.")]
         private MapAsset _map;
 
         /// <summary>The captured map (T-36); null means <c>world.Map</c> has markers but no map coordinates.</summary>

@@ -20,6 +20,14 @@ Commit your work, then double-click `release.cmd` or run `./release.ps1` (PowerS
 last commit, checks that it does not break projects using the previous release, tests it in a separate project and
 publishes it to `geoshift-releases` next to the Unity project. Unity may stay open.
 
+Each release has two forms with the same files: the package (`geoshift.git`, `.tgz`) and the classic asset
+(`Geoshift-x.y.z.unitypackage`, installs to `Assets/Geoshift`). For the Asset Store, import the `.unitypackage` into an
+empty URP project and upload `Assets/Geoshift` from there.
+
+Development files never ship: `Tests`, `Editor/Benchmarks`, `Runtime/Debugging/*Recorder.cs`, the demo scenes in `Samples/Tickets`
+and the notes in this folder. Put new development tools into `Editor/Benchmarks`. The release stops if a development menu,
+type or test is left in it.
+
 | Option | Effect |
 |---|---|
 | `-CheckOnly` | Everything except publishing |

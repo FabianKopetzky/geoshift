@@ -96,12 +96,6 @@ namespace LowPolyWorldbuilder.Core
             }
         }
 
-        /// <summary>
-        /// Folder benchmark reports are written to: <c>Docs/Benchmarks</c> of the tool, or <c>Logs/LPW/Benchmarks</c> of the
-        /// project when the tool is a (read-only) package. Editor only.
-        /// </summary>
-        public static string BenchmarkFolder => IsPackage ? "Logs/LPW/Benchmarks" : GetToolPath("Docs/Benchmarks");
-
         [System.Serializable]
         private struct Manifest
         {

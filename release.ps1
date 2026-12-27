@@ -3,13 +3,14 @@
     Builds, checks and publishes a new version of the Geoshift package from the committed state of this repository.
 
 .DESCRIPTION
-    1. Assembles the package from HEAD (Samples -> Samples~, Documentation -> Documentation~, no development files).
+    1. Assembles the release from HEAD, without development files (tests, benchmarks, demo scenes, developer notes).
     2. Compares it with the previous release: asset GUIDs, public API, serialized fields, enum values, shader properties.
        Anything that could break a project using the package stops the release, unless -AllowBreaking is given.
     3. Installs it in a separate Unity project (%LOCALAPPDATA%\Geoshift\Check): updates worlds made with the previous
-       release, runs the tests, builds and runs a player.
-    4. Publishes to the release repository (default: geoshift-releases next to the Unity project) as a commit and tag, and
-       as a .tgz, then commits version and changelog here ("Release x.y.z") with a tag.
+       release, adds the development files there to run the tests, builds and runs a player. Then replaces the package
+       by the classic asset (.unitypackage, installs to Assets/Geoshift) and opens the same worlds with it.
+    4. Publishes to the release repository (default: geoshift-releases next to the Unity project) as a commit and tag, as
+       a .tgz and as a .unitypackage, then commits version and changelog here ("Release x.y.z") with a tag.
     Nothing is published if a step fails. Nothing is pushed to a server.
     This project may stay open in Unity; only committed files are released.
 
@@ -57,6 +58,11 @@ if (-not $UnityPath) { $UnityPath = "C:\Program Files\Unity\Hub\Editor\$unityVer
 if (-not (Test-Path $UnityPath)) { throw "Unity editor not found at '$UnityPath'. Set -UnityPath or `$env:UNITY_EDITOR." }
 if (-not $ReleaseRoot) { $ReleaseRoot = Join-Path (Split-Path $project -Parent) 'geoshift-releases' }
 $releaseRepo = Join-Path $ReleaseRoot 'geoshift.git'
+
+# Development files in the shipped folders. They never ship; the check project gets them back to run the tests.
+$developmentFolder = 'Editor/Benchmarks'
+$developmentScripts = 'Runtime/Debugging/*Recorder.cs'
+$developmentApi = '\|LowPolyWorldbuilder\.(Editor\.Benchmarks\.|Debugging\.\w+Recorder\b)'
 $cache = Join-Path $env:LOCALAPPDATA 'Geoshift'
 $work = Join-Path $cache 'Work'
 $check = Join-Path $cache 'Check'
@@ -144,23 +150,23 @@ Invoke-Git $tool -c core.autocrlf=false archive --format=zip -o $zip HEAD
 Expand-Archive $zip $export
 Remove-Item $zip
 
-foreach ($folder in 'Runtime', 'Editor', 'Shaders', 'Resources', 'Tests') {
+foreach ($folder in 'Runtime', 'Editor', 'Shaders', 'Resources') {
     Copy-Item (Join-Path $export $folder) $work -Recurse
     Copy-Item (Join-Path $export "$folder.meta") $work
 }
-foreach ($file in 'package.json', 'CHANGELOG.md', 'LICENSE.md', 'README.md') {
+foreach ($file in 'package.json', 'CHANGELOG.md', 'LICENSE.md') {
     Copy-Item (Join-Path $export $file), (Join-Path $export "$file.meta") $work
 }
+Remove-Item (Join-Path $work $developmentFolder), (Join-Path $work "$developmentFolder.meta") -Recurse -Force
+Remove-Item (Join-Path $work $developmentScripts), (Join-Path $work "$developmentScripts.meta") -Force
 $samples = Join-Path $work 'Samples~'
 New-Item -ItemType Directory $samples | Out-Null
-Copy-Item (Join-Path $export 'Samples/Tickets') (Join-Path $samples 'DemoScenes') -Recurse
 Copy-Item (Join-Path $export 'Samples/BakeProcessors') (Join-Path $samples 'BakeProcessor') -Recurse
-# The builders of the demo scenes, review screenshots and backups are development files.
-$development = @(Get-ChildItem (Join-Path $samples 'DemoScenes') -Recurse | Where-Object { $_.Name -match '^(Editor|Editor\.meta|Screenshots~)$|\.bak(\.meta)?$' })
-foreach ($item in $development) { if (Test-Path $item.FullName) { Remove-Item $item.FullName -Recurse -Force } }
 Copy-Item (Join-Path $export 'Documentation') (Join-Path $work 'Documentation~') -Recurse
 Get-ChildItem (Join-Path $work 'Documentation~') -Recurse -File -Filter '*.meta' | Remove-Item
-Remove-Item $export -Recurse -Force
+$leaks = @(Get-ChildItem $work -Recurse -File -Include '*.cs', '*.asmdef', '*.asmref' | Select-String -Pattern 'Geoshift/Development', 'LowPolyWorldbuilder\.Tests"', 'nunit' -SimpleMatch:$false |
+        Where-Object { $_.Path -notmatch 'AssemblyInfo\.cs$' })
+if ($leaks) { throw "Development code in the release:`n$(($leaks | ForEach-Object { "$($_.Path):$($_.LineNumber) $($_.Line.Trim())" }) -join "`n")" }
 [IO.File]::WriteAllText((Join-Path $work '.gitattributes'), "* -text`n")
 
 $today = Get-Date -Format 'yyyy-MM-dd'
@@ -208,9 +214,14 @@ Assert-Compatible
 # --- Check project ---------------------------------------------------------------------------------------------------
 if ($FreshProject -and (Test-Path $check)) { Remove-Item $check -Recurse -Force }
 New-Item -ItemType Directory -Force "$check/Assets/Editor", "$check/Packages", "$check/ProjectSettings", "$check/Logs" | Out-Null
-foreach ($old in 'Assets/_WorldData', 'Assets/_WorldData.meta', 'Assets/Samples', 'Assets/Samples.meta') {
-    if (Test-Path "$check/$old") { Remove-Item "$check/$old" -Recurse -Force }
+function Remove-FromCheck([string[]]$folders) {
+    foreach ($folder in $folders) {
+        foreach ($path in "$check/Assets/$folder", "$check/Assets/$folder.meta") { if (Test-Path $path) { Remove-Item $path -Recurse -Force } }
+    }
 }
+$developmentInCheck = 'GeoshiftDevelopment', 'Samples'
+Remove-FromCheck ($developmentInCheck + 'Geoshift' + '_WorldData')
+Remove-Item "$check/Assets/Editor/*" -Recurse -Force -ErrorAction SilentlyContinue
 [IO.File]::WriteAllText("$check/ProjectSettings/ProjectVersion.txt", "m_EditorVersion: $unityVersion`n")
 Copy-Item (Join-Path $tool 'Release~/PackageCheck.cs') "$check/Assets/Editor/PackageCheck.cs" -Force
 $pack = Join-Path $project 'Assets/PolyG' # test foliage
@@ -218,9 +229,56 @@ if ((Test-Path $pack) -and -not (Test-Path "$check/Assets/PolyG")) { Copy-Item $
 
 function Install([string]$revision) {
     $url = 'file:///' + $work.Replace('\', '/') + '/.git#' + $revision
-    $manifest = [ordered]@{ dependencies = [ordered]@{ $packageName = $url }; testables = @($packageName) }
+    $manifest = [ordered]@{ dependencies = [ordered]@{ $packageName = $url } }
     [IO.File]::WriteAllText("$check/Packages/manifest.json", ($manifest | ConvertTo-Json -Depth 5))
     Remove-Item "$check/Packages/packages-lock.json" -ErrorAction SilentlyContinue
+}
+
+# Puts benchmarks, recorders (into the package's own assemblies, by .asmref), tests and demo scenes into the check project.
+function Add-Development {
+    $dev = "$check/Assets/GeoshiftDevelopment"
+    New-Item -ItemType Directory -Force "$dev/Runtime", "$check/Assets/Samples/Geoshift" | Out-Null
+    Copy-Item (Join-Path $export $developmentFolder) "$dev/Editor" -Recurse
+    Copy-Item (Join-Path $export $developmentScripts), (Join-Path $export "$developmentScripts.meta") "$dev/Runtime"
+    [IO.File]::WriteAllText("$dev/Editor/Development.asmref", '{ "reference": "LowPolyWorldbuilder.Editor" }')
+    [IO.File]::WriteAllText("$dev/Runtime/Development.asmref", '{ "reference": "LowPolyWorldbuilder.Runtime" }')
+    Copy-Item (Join-Path $export 'Tests') "$dev/Tests" -Recurse
+    Copy-Item (Join-Path $tool 'Release~/PlayerCheck.cs') "$check/Assets/Editor/PlayerCheck.cs" -Force
+    Copy-Item (Join-Path $export 'Samples/Tickets') "$check/Assets/Samples/Geoshift/DemoScenes" -Recurse
+    Get-ChildItem "$check/Assets/Samples/Geoshift/DemoScenes" -Recurse | Where-Object { $_.Name -match '^(Editor|Editor\.meta|Screenshots~)$|\.bak(\.meta)?$' } |
+        ForEach-Object { if (Test-Path $_.FullName) { Remove-Item $_.FullName -Recurse -Force } }
+}
+
+function Remove-Development {
+    Remove-FromCheck $developmentInCheck
+    Remove-Item "$check/Assets/Editor/PlayerCheck.cs*" -Force
+}
+
+# The classic asset: a .unitypackage (gzipped tar, one folder per GUID) that installs to Assets/Geoshift.
+function New-UnityPackage([string]$file) {
+    $stage = Join-Path $cache 'UnityPackage'
+    $content = Join-Path $cache 'Asset'
+    foreach ($old in $stage, $content, $file) { if (Test-Path $old) { Remove-Item $old -Recurse -Force } }
+    New-Item -ItemType Directory $stage, $content | Out-Null
+    foreach ($item in 'Runtime', 'Editor', 'Shaders', 'Resources', 'package.json') { Copy-Item (Join-Path $work $item), (Join-Path $work "$item.meta") $content -Recurse }
+    Copy-Item (Join-Path $export 'Documentation'), (Join-Path $export 'Documentation.meta') $content -Recurse
+    Remove-Item (Join-Path $content 'Editor/Core/PackageUpdater.cs*') # only for the package form
+    [IO.File]::WriteAllText("$content.meta", "fileFormatVersion: 2`nguid: 6c1f0f3f6c0b4d0e9a5e2b7d41c8a9f3`nfolderAsset: yes`nDefaultImporter:`n  externalObjects: {}`n  userData: `n  assetBundleName: `n  assetBundleVariant: `n")
+    $guids = [Collections.Generic.HashSet[string]]::new()
+    foreach ($meta in @(Get-Item "$content.meta") + @(Get-ChildItem $content -Recurse -File -Filter '*.meta')) {
+        $source = $meta.FullName.Substring(0, $meta.FullName.Length - 5)
+        $guid = [regex]::Match([IO.File]::ReadAllText($meta.FullName), '(?m)^guid: ([0-9a-f]{32})').Groups[1].Value
+        if (-not $guid -or -not $guids.Add($guid)) { throw "Missing or duplicate GUID: $($meta.FullName)" }
+        $entry = New-Item -ItemType Directory (Join-Path $stage $guid)
+        Copy-Item $meta.FullName (Join-Path $entry 'asset.meta')
+        if (Test-Path $source -PathType Leaf) { Copy-Item $source (Join-Path $entry 'asset') }
+        [IO.File]::WriteAllText((Join-Path $entry 'pathname'), ('Assets/Geoshift' + $source.Substring($content.Length).Replace('\', '/')))
+    }
+    $list = Join-Path $cache 'UnityPackage.txt'
+    [IO.File]::WriteAllText($list, ($guids -join "`n") + "`n")
+    & "$env:SystemRoot\System32\tar.exe" -czf $file -C $stage -T $list
+    if ($LASTEXITCODE -ne 0) { throw 'Creating the .unitypackage failed.' }
+    Remove-Item $stage, $content, "$content.meta", $list -Recurse -Force
 }
 
 function Invoke-Unity([string]$id, [string[]]$arguments) {
@@ -238,8 +296,8 @@ function Invoke-Unity([string]$id, [string[]]$arguments) {
 
 function Invoke-Check([string]$title, [string]$method) {
     Say $title
-    $id = $method + ($method -eq 'BuildPlayer' ? "-$env:GEOSHIFT_CHECK_BACKEND" : '')
-    $code = Invoke-Unity $id @('-executeMethod', "PackageCheck.$method")
+    $id = $method + ($method -eq 'BuildPlayer' ? "-$env:GEOSHIFT_CHECK_BACKEND" : "-$env:GEOSHIFT_CHECK_FORM")
+    $code = Invoke-Unity $id @('-executeMethod', "$($method -eq 'BuildPlayer' ? 'PlayerCheck' : 'PackageCheck').$method")
     if ($code -ne 0) { throw "$title failed (exit code $code), see $(Join-Path $logs "$id.log")" }
 }
 
@@ -268,6 +326,7 @@ Invoke-Git $work add -A
 Invoke-Git $work commit --quiet -m "Geoshift $Version" -m "Source commit $head"
 $candidate = Invoke-Git $work rev-parse HEAD
 
+$env:GEOSHIFT_CHECK_FORM = 'package'
 if ($previous) {
     Install "v$previous"
     Invoke-Check "Install $previous" 'Prepare'
@@ -281,14 +340,18 @@ else {
     Invoke-Check 'Create worlds' 'CreateWorlds'
     Invoke-Check 'Open the worlds again' 'VerifyWorlds'
 }
+Invoke-Check 'No development files in the package' 'VerifyRelease'
+if (-not $SkipTests) { Invoke-Check 'Import the samples' 'ImportSamples' }
+Remove-FromCheck 'Samples'
 
 # --- Compatibility: API and serialized data --------------------------------------------------------------------------
 Say 'List the API and serialized data'
+Add-Development
 $surfaceFile = Join-Path $cache 'api-surface.txt'
 Remove-Item $surfaceFile -ErrorAction SilentlyContinue
 $env:LPW_API_SURFACE = $surfaceFile
 Invoke-Tests 'EditMode' 'PackageTests'
-$surface = [IO.File]::ReadAllLines($surfaceFile)
+$surface = @([IO.File]::ReadAllLines($surfaceFile) | Where-Object { $_ -notmatch $developmentApi })
 if ($previous) {
     $kinds = @{ T = 'type'; M = 'method'; F = 'field'; I = 'interface member'; E = 'enum value'; S = 'serialized field' }
     $new = [Collections.Generic.HashSet[string]]::new([string[]]$surface)
@@ -310,9 +373,8 @@ Assert-Compatible
 New-Item -ItemType Directory -Force (Join-Path $work '.release') | Out-Null
 [IO.File]::WriteAllText((Join-Path $work '.release/api-surface.txt'), ($surface -join "`n") + "`n")
 
-# --- Samples, tests, players -----------------------------------------------------------------------------------------
+# --- Tests, players --------------------------------------------------------------------------------------------------
 if (-not $SkipTests) {
-    Invoke-Check 'Import the samples' 'ImportSamples'
     Say 'Run all tests against the installed package'
     Invoke-Tests 'EditMode'
     Invoke-Tests 'PlayMode'
@@ -323,6 +385,22 @@ if (-not $SkipPlayer) {
         Invoke-Check "Build and run a $backend player" 'BuildPlayer'
     }
 }
+
+# --- Classic asset ---------------------------------------------------------------------------------------------------
+# Switches the check project from the package to the asset, as a project would, and opens the same worlds.
+Say 'Replace the package by the classic asset'
+Remove-Development
+$assetPackage = Join-Path $cache "Geoshift-$Version.unitypackage"
+New-UnityPackage $assetPackage
+$dependencies = (Get-Content (Join-Path $work 'package.json') -Raw | ConvertFrom-Json).dependencies
+[IO.File]::WriteAllText("$check/Packages/manifest.json", (@{ dependencies = $dependencies } | ConvertTo-Json -Depth 5))
+Remove-Item "$check/Packages/packages-lock.json" -ErrorAction SilentlyContinue
+Remove-Item "$check/Assets/Editor/PackageCheck.cs*" -Force # does not compile while the tool is not installed
+if ((Invoke-Unity 'ImportAsset' @('-importPackage', "`"$assetPackage`"", '-quit')) -ne 0) { throw "Importing the asset failed, see $(Join-Path $logs 'ImportAsset.log')" }
+Copy-Item (Join-Path $tool 'Release~/PackageCheck.cs') "$check/Assets/Editor/PackageCheck.cs"
+$env:GEOSHIFT_CHECK_FORM = 'asset'
+Invoke-Check 'No development files in the asset' 'VerifyRelease'
+Invoke-Check 'Open the worlds with the asset' 'VerifyWorlds'
 
 if ($CheckOnly) { Say 'All checks passed. Nothing was published (-CheckOnly).' 'Green'; exit 0 }
 
@@ -339,6 +417,8 @@ if (-not (Test-Path $releaseRepo)) {
 }
 $tgz = Join-Path $ReleaseRoot "$packageName-$Version.tgz"
 Invoke-Git $work archive --format=tar.gz --prefix=package/ -o $tgz HEAD
+$published = Join-Path $ReleaseRoot (Split-Path $assetPackage -Leaf)
+Copy-Item $assetPackage $published
 Invoke-Git $work push --quiet --atomic $releaseRepo HEAD:main "v$Version"
 
 Set-Version $tool
@@ -348,4 +428,5 @@ Invoke-Git $tool tag -a "v$Version" -m "Geoshift $Version"
 Say "Released Geoshift $Version" 'Green'
 Write-Host "  New project:      Package Manager > + > Install package from git URL > file:///$($releaseRepo.Replace('\', '/'))"
 Write-Host '  Existing project: Tools > Geoshift > Update Package'
+Write-Host "  Classic asset:    $published (installs to Assets/Geoshift; also for the Asset Store upload)"
 Write-Host "  Archive:          $tgz"

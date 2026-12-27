@@ -5,10 +5,13 @@ the Linear colour space (the default of Unity's URP templates; Gamma is not test
 
 ## Install
 
-1. Open **Window > Package Management > Package Manager**, choose **+ > Install package from git URL**.
-2. Enter the URL the release script printed, for example `file:///C:/path/to/geoshift-releases/geoshift.git`.
+**As an asset:** import Geoshift from the Asset Store or from its `.unitypackage`. It goes to `Assets/Geoshift`. The
+project needs the Universal Render Pipeline.
 
-To stay on one version, add it to the URL: `...geoshift.git#v0.1.0`.
+**As a package:** in **Window > Package Management > Package Manager**, choose **+ > Install package from git URL** and
+enter the URL of the Geoshift repository. To stay on one version, add it to the URL: `...geoshift.git#v0.2.0`.
+
+Use one form at a time. With both, every script exists twice and nothing compiles.
 
 ## First world
 
@@ -16,31 +19,32 @@ To stay on one version, add it to the URL: `...geoshift.git#v0.1.0`.
 2. **Tools > Geoshift > World** holds all tools: sculpt, paint, foliage, objects, zones, map, bake.
 3. Press Play. The world is baked and streamed around the main camera. Player builds include it automatically.
 
-Samples are in the Package Manager, on the package's **Samples** tab.
-
 ## Update
 
-**Tools > Geoshift > Update Package** installs the newest release. The Package Manager's *Update* button does the same.
+Commit your project first. Your worlds live in `Assets/_WorldData`. An update never changes them; the first bake
+afterwards rebuilds the baked data once.
 
-- Commit your project first. To go back, restore `Packages/manifest.json` and `Packages/packages-lock.json`.
-- Your worlds live in `Assets/_WorldData`. An update never changes them; the first bake afterwards rebuilds the baked
-  data once.
-- Imported samples are copies and are not updated. Remove the old folder in `Assets/Samples/Geoshift` before you import
-  the samples of a newer version.
+- **Asset:** close your scenes, delete the folder `Assets/Geoshift` and import the new version. Importing over the old
+  folder would keep files that no longer exist.
+- **Package:** **Tools > Geoshift > Update Package** installs the newest release. To go back, restore
+  `Packages/manifest.json` and `Packages/packages-lock.json`.
+
+To switch between asset and package, close your scenes, remove the one form and install the other in the same or a newer
+version. Scenes, prefabs and worlds keep their references. Do not save scenes while Geoshift is missing.
 
 ## What stays compatible
 
-Before each release, the release script compares it with the previous one and stops if one of these is gone:
+Every release keeps what your project refers to:
 
-- assets and scripts your scenes, prefabs and materials refer to,
+- assets and scripts used by your scenes, prefabs and materials,
 - the runtime API, serialized fields and enum values, shader names and properties.
 
-It also opens and bakes worlds made with the previous release. Versions below 1.0.0 break compatibility only when the
-middle number changes (0.1.x to 0.2.0), later versions only when the first one does; the changelog says what to do.
+Versions below 1.0.0 break compatibility only when the
+middle number changes (0.1.x to 0.2.0), later versions only when the first one does; the release notes say what to do.
 Public editor classes may change in any release, except interfaces such as `IWorldBakeProcessor`.
 
 ## Good to know
 
-- Do not edit files inside the package: Unity discards the changes. Change them in the source project and release.
+- Do not edit Geoshift's own files: an update replaces them.
 - A build with a world sets **Project Settings > Graphics > BatchRendererGroup Variants** to **Keep All**. Without it,
   foliage is invisible in builds.

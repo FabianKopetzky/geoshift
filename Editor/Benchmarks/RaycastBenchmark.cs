@@ -45,9 +45,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const float MaxDistance = 6000f;
 
         /// <summary>Runs the benchmark and writes the report.</summary>
-#if !GEOSHIFT_PACKAGE
         [MenuItem("Window/Geoshift/Development/Run Raycast Benchmark (T-08)")]
-#endif
         public static void RunAndReport()
         {
             var sw = Stopwatch.StartNew();
@@ -164,7 +162,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
             sb.AppendLine();
             sb.AppendLine(string.Format(ci, "Unity {0}, {1}, {2}.", UnityEngine.Application.unityVersion,
                 UnityEngine.SystemInfo.processorType.Trim(), DateTime.Now.ToString("yyyy-MM-dd", ci)));
-            string folder = PackagePaths.BenchmarkFolder;
+            string folder = BenchmarkReports.Folder;
             Directory.CreateDirectory(folder);
             string path = folder + "/T-08_Raycast.md";
             File.WriteAllText(path, sb.ToString().Replace("\r\n", "\n"));

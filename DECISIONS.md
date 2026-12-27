@@ -2579,6 +2579,13 @@ Found by running the suite in an empty project: `WorldSceneTests` needed *Domain
 `CutawayRenderTests` compared the first draw after shader compilation, which has wrong colours with an empty shader cache
 (it renders once before comparing now; BACKLOG).
 
+### T45-9 · Development files are left out, not switched off (product owner, 2026-12-27)
+Replaces the first half of T45-8. A classic asset under `Assets` does not get the `GEOSHIFT_PACKAGE` define, so the menus
+would have come back there. `release.ps1` leaves the files out of both forms. The check project tests the clean release first
+(types, menus, assemblies, worlds), then adds the development files through `.asmref` files to run tests and players.
+Demo scenes are development files too (see P-8); the bake processor sample ships only in the package, because in a classic
+asset it would run in every bake. Asset Store: classic format, since paid UPM packages are not available there yet.
+
 ### T45-8 · Development menus and reports
 *Window > Geoshift > Development* is compiled out of the package (`GEOSHIFT_PACKAGE`, a version define on the package
 itself), because those commands write into the tool folder. Benchmark reports of an installed package go to `Logs/LPW`.

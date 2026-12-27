@@ -27,9 +27,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
         private const uint Seed = 20261207u;
 
         /// <summary>Runs the benchmark and writes the report.</summary>
-#if !GEOSHIFT_PACKAGE
         [MenuItem("Window/Geoshift/Development/Run Bake Benchmark (T-16)")]
-#endif
         public static void RunAndReport()
         {
             string root = Path.Combine(Path.GetTempPath(), "LPW_T16_Bench_" + Guid.NewGuid().ToString("N"));
@@ -138,7 +136,7 @@ namespace LowPolyWorldbuilder.Editor.Benchmarks
                 }
             }
 
-            string folder = PackagePaths.BenchmarkFolder;
+            string folder = BenchmarkReports.Folder;
             Directory.CreateDirectory(folder);
             string path = folder + "/T-16_Bake.md";
             File.WriteAllText(path, string.Join("\n", lines) + "\n");
